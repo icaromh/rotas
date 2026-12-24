@@ -298,6 +298,10 @@ export function buildOsmElementsFromTiles(
       if (onewayDir !== 'both') {
         tags.oneway = 'yes';
       }
+      const rawName = props['@name'] || props.name;
+      if (typeof rawName === 'string' && rawName.trim()) {
+        tags.name = rawName.trim();
+      }
 
       for (const rawLine of lines) {
         if (rawLine.length < 2) continue;

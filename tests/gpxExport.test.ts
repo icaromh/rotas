@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { buildGpxContent } from '../src/utils/gpxExport';
+import { buildGpxContent, extractTurnWaypoints } from '../src/utils/gpxExport';
 
 describe('buildGpxContent (GPX export)', () => {
   const samplePath = [
@@ -84,5 +84,23 @@ describe('buildGpxContent (GPX export)', () => {
     const matches = result.match(/<trkpt /g);
     expect(matches).toHaveLength(1);
     expect(result).toContain('lat="48.8566"');
+  });
+
+  it('extracts watch-ready Start, Turn, and Finish <wpt> cues', () => {
+    // North -> East (90° right turn) -> West (180° U-turn)
+    const turnPath = [
+      { lat: 41.3870, lng: 2.1680 },
+      { lat: 41.3880, lng: 2.1680 }, // ~111m north
+      { lat: 41.3880, lng: 2.1695 }, // ~125m east -> right turn
+      { lat: 41.3880, lng: 2.1680 }, // ~125m west -> U-turn
+    ];
+    const waypoints = extractTurnWaypoints(turnPath);
+    expect(waypoints.map(w => w.type)).toEqual(['Start', 'Right', 'U-Turn', 'Finish']);
+
+    const gpx = buildGpxContent(turnPath, 'Eixample Loop');
+    expect(gpx).toContain('<wpt lat="41.388" lon="2.168">');
+    expect(gpx).toContain('<sym>Right</sym>');
+    expect(gpx).toContain('<sym>U-Turn</sym>');
+    expect(gpx).toContain('<sym>Flag, Checkered</sym>');
   });
 });
