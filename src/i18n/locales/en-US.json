@@ -126,6 +126,26 @@
     "remaining": "{{km}} km left",
     "ariaValue": "{{current}} km of {{total}} km ({{percent}}%)"
   },
+  "auth": {
+    "signInTitle": "Sign In",
+    "createAccountTitle": "Create Account",
+    "subtitle": "Save your Strava / GPX activities in your account so they load automatically across devices.",
+    "nameLabel": "Name",
+    "namePlaceholder": "Your name",
+    "emailLabel": "Email",
+    "passwordLabel": "Password (min. 8 characters)",
+    "signInButton": "Sign In",
+    "createAccountButton": "Create Account",
+    "submitting": "Please wait...",
+    "noAccount": "Don't have an account?",
+    "hasAccount": "Already have an account?",
+    "switchToRegister": "Create one",
+    "switchToLogin": "Sign in",
+    "signInShort": "Sign In",
+    "signOut": "Sign out",
+    "guestNotice": "Saved locally only",
+    "genericError": "Authentication failed. Please try again."
+  },
   "common": {
     "close": "Close"
   }

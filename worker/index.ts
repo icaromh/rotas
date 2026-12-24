@@ -1,8 +1,11 @@
 import { handleOverpassRequest } from './overpass';
 import { handleNeighborhoodsRequest, handleRoadsRequest } from './overture';
+import { handleAuthRequest } from './auth';
+import { handleActivitiesRequest } from './activities';
 
 export interface Env {
   ASSETS: Fetcher;
+  DB: D1Database;
 }
 
 export default {
@@ -11,6 +14,14 @@ export default {
 
     if (url.pathname === '/api/health') {
       return Response.json({ status: 'ok', runtime: 'cloudflare-workers' });
+    }
+
+    if (url.pathname.startsWith('/api/auth/')) {
+      return handleAuthRequest(request, env.DB, url.pathname);
+    }
+
+    if (url.pathname === '/api/activities') {
+      return handleActivitiesRequest(request, env.DB);
     }
 
     if (url.pathname === '/api/roads') {

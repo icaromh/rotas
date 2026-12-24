@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { InfoIcon } from './icons';
 import { Button } from './ui/Button';
 import { LanguageSelector } from './LanguageSelector';
 import { ActivityOverlayMenu } from './ActivityOverlayMenu';
+import { AuthModal } from './AuthModal';
+import { useAppStore } from '../store/useAppStore';
 
 interface Props {
   onOpenAbout: () => void;
@@ -20,9 +22,12 @@ export const TopNav: React.FC<Props> = ({
   setShowStravaPaths
 }) => {
   const { t } = useTranslation();
+  const user = useAppStore((state) => state.user);
+  const [isAuthOpen, setIsAuthOpen] = useState(false);
 
   return (
-    <nav className="h-16 bg-[#f4f1ea] border-b border-[#e5e0d4] flex items-center justify-between px-6 z-[9999] shrink-0 shadow-sm relative">
+    <>
+    <nav className="h-16 bg-[#f4f1ea] border-b border-[#e5e0d4] flex items-center justify-between px-4 md:px-6 z-[9999] shrink-0 shadow-sm relative">
       <div className="flex items-center gap-6">
         <div className="flex items-center gap-2">
           <img src="/logo.svg" alt="Rotas Logo" className="h-8 w-auto drop-shadow-sm" />
@@ -33,12 +38,30 @@ export const TopNav: React.FC<Props> = ({
           <Button id="about-btn" variant="ghost-text" size="none" onClick={onOpenAbout}>{t('nav.about')}</Button>
         </div>
       </div>
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2.5 md:gap-4">
         <ActivityOverlayMenu 
           onPathsFetched={onStravaPathsFetched}
           showPaths={showStravaPaths}
           setShowPaths={setShowStravaPaths}
+          onOpenAuth={() => setIsAuthOpen(true)}
         />
+        {!user ? (
+          <button
+            type="button"
+            id="nav-signin-btn"
+            onClick={() => setIsAuthOpen(true)}
+            className="text-xs font-bold text-gray-700 hover:text-[#4a6b46] bg-white/80 hover:bg-white border border-gray-200 px-3 py-1.5 rounded-full transition-colors cursor-pointer"
+          >
+            {t('auth.signInShort')}
+          </button>
+        ) : (
+          <span
+            title={user.email}
+            className="w-8 h-8 rounded-full bg-[#4a6b46] text-white text-xs font-extrabold flex items-center justify-center uppercase shrink-0"
+          >
+            {(user.name || user.email).slice(0, 2)}
+          </span>
+        )}
         <LanguageSelector />
 
         <Button id="mobile-about-btn" onClick={onOpenAbout} variant="icon-secondary" size="icon-sm" className="md:hidden p-2">
@@ -46,5 +69,7 @@ export const TopNav: React.FC<Props> = ({
         </Button>
       </div>
     </nav>
+    <AuthModal isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} />
+    </>
   );
 };

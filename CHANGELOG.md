@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.8.0] - 2026-12-24
+### Added
+- **User Accounts & Cloud Activity Sync (Cloudflare D1)**: Added `rotas-db` Cloudflare D1 database (`migrations/0001_initial.sql`) with `users`, `sessions`, and `activities` tables.
+- **Worker Auth & Activities API**: Implemented PBKDF2-SHA256 authentication (`/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`) in `worker/auth.ts` with HttpOnly session cookies, plus batched activity sync (`/api/activities` `GET`/`POST`/`DELETE`) in `worker/activities.ts`.
+- **Automatic Activity Overlay & Auth UI**: Added `AuthModal.tsx`, `src/api/auth.ts`, and TopNav account controls; signed-in users automatically sync local IndexedDB activities to D1 and see all uploaded Strava/GPX paths overlaid on the map on load. Localized in `en-US`, `pt-BR`, and `es-ES` with unit tests (`tests/auth.test.ts`).
+
 ## [2.7.1] - 2026-12-24
 ### Fixed
 - **Mobile Viewport Layout**: Changed `RouteTimeline.tsx` from `fixed top-4` (which was hidden underneath the 64px `TopNav` bar at `z-[9999]`) to `absolute top-3 inset-x-3` inside the map container, and compacted mobile `Sidebar.tsx` spacing/padding (`max-h-[58vh]`) so the Bike/Walk switcher, route stats, and timeline scrubber all fit cleanly on mobile viewports without overlapping or clipping.

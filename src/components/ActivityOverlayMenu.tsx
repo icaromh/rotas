@@ -14,19 +14,30 @@ import {
   loadStoredActivities,
   saveStoredActivities,
 } from '../utils/activityStorage';
+import {
+  clearCloudActivities,
+  fetchCloudActivities,
+  fetchCurrentUser,
+  logoutUser,
+  uploadCloudActivities,
+} from '../api/auth';
 
 interface Props {
   onPathsFetched?: (paths: ActivityFeatureCollection) => void;
   showPaths?: boolean;
   setShowPaths?: (show: boolean) => void;
+  onOpenAuth?: () => void;
 }
 
 export const ActivityOverlayMenu: React.FC<Props> = ({
   onPathsFetched,
   showPaths = false,
   setShowPaths,
+  onOpenAuth,
 }) => {
   const { t } = useTranslation();
+  const user = useAppStore((state) => state.user);
+  const setUser = useAppStore((state) => state.setUser);
   const [activities, setActivities] = useState<LocalActivity[]>([]);
   const [isImporting, setIsImporting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -39,10 +50,13 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
   const setStravaColor = useAppStore((state) => state.setStravaColor);
   const setStravaOpacity = useAppStore((state) => state.setStravaOpacity);
 
+  // Check session on mount & close dropdown on outside click
   useEffect(() => {
-    loadStoredActivities()
-      .then((stored) => setActivities(stored))
-      .catch((err) => console.warn('Failed to load local activities:', err));
+    fetchCurrentUser()
+      .then((u) => {
+        if (u) setUser(u);
+      })
+      .catch(() => {});
 
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
@@ -52,6 +66,45 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  // Load activities (from cloud when signed in, or IndexedDB when guest) and auto-show on map
+  useEffect(() => {
+    let cancelled = false;
+
+    const syncActivities = async () => {
+      try {
+        const local = await loadStoredActivities();
+        if (user) {
+          if (local.length > 0) {
+            await uploadCloudActivities(local).catch((err) =>
+              console.warn('Failed to migrate local activities to cloud:', err)
+            );
+          }
+          const cloud = await fetchCloudActivities();
+          if (cancelled) return;
+          setActivities(cloud);
+          if (cloud.length > 0) {
+            onPathsFetched?.(activitiesToFeatureCollection(cloud));
+            setShowPaths?.(true);
+          }
+        } else {
+          if (cancelled) return;
+          setActivities(local);
+          if (local.length > 0) {
+            onPathsFetched?.(activitiesToFeatureCollection(local));
+            setShowPaths?.(true);
+          }
+        }
+      } catch (err) {
+        console.warn('Failed to load activities:', err);
+      }
+    };
+
+    syncActivities();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -66,7 +119,13 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
         setStatusMessage(t('activities.noTracksFound'));
       } else {
         await saveStoredActivities(parsed);
-        const updated = await loadStoredActivities();
+        let updated: LocalActivity[];
+        if (user) {
+          await uploadCloudActivities(parsed);
+          updated = await fetchCloudActivities();
+        } else {
+          updated = await loadStoredActivities();
+        }
         setActivities(updated);
         setStatusMessage(t('activities.importSuccess', { count: parsed.length }));
 
@@ -99,11 +158,20 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
 
   const handleClear = async () => {
     await clearStoredActivities();
+    if (user) {
+      await clearCloudActivities();
+    }
     setActivities([]);
     onPathsFetched?.({ type: 'FeatureCollection', features: [] });
     setShowPaths?.(false);
     setStatusMessage(t('activities.cleared'));
     setTimeout(() => setStatusMessage(null), 3000);
+  };
+
+  const handleLogout = async () => {
+    await logoutUser();
+    setUser(null);
+    setIsOpen(false);
   };
 
   return (
@@ -138,6 +206,39 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
               <span className="text-xs font-medium text-gray-500">
                 {t('activities.storedCount', { count: activities.length })}
               </span>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-gray-50 border border-gray-100 text-xs">
+            {user ? (
+              <>
+                <span className="truncate font-medium text-gray-700" title={user.email}>
+                  {user.email}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="text-gray-500 hover:text-gray-800 font-bold shrink-0 cursor-pointer"
+                >
+                  {t('auth.signOut')}
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="text-gray-500">{t('auth.guestNotice')}</span>
+                {onOpenAuth && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsOpen(false);
+                      onOpenAuth();
+                    }}
+                    className="text-[#4a6b46] hover:underline font-bold shrink-0 cursor-pointer"
+                  >
+                    {t('auth.signInShort')}
+                  </button>
+                )}
+              </>
             )}
           </div>
 

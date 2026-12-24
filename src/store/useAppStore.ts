@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { z } from 'zod';
+import type { AuthUser } from '../api/auth';
 
 const AppStateSchema = z.object({
   sportMode: z.enum(['bike', 'walk']),
@@ -12,6 +13,8 @@ const AppStateSchema = z.object({
 type AppState = z.infer<typeof AppStateSchema>;
 
 interface AppStore extends AppState {
+  user: AuthUser | null;
+  setUser: (user: AuthUser | null) => void;
   setSportMode: (mode: AppState['sportMode']) => void;
   setBufferMeters: (meters: number) => void;
   setSafetyPreference: (pref: AppState['safetyPreference']) => void;
@@ -43,12 +46,14 @@ export const useAppStore = create<AppStore>((set) => {
   }
 
   return {
+    user: null,
     sportMode: 'bike',
     bufferMeters: initialBuffer,
     safetyPreference: initialSafety,
     stravaOpacity: initialStravaOpacity,
     stravaColor: initialStravaColor,
 
+    setUser: (user) => set({ user }),
     setSportMode: (mode) => set({ sportMode: mode }),
     
     setBufferMeters: (meters) => {

@@ -12,7 +12,18 @@
     { "pattern": "www.rotas.cc/*", "zone_name": "rotas.cc" },
     { "pattern": "rotas.icaromh.com", "custom_domain": true }
   ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rotas-db",
+      "database_id": "6c866874-73f9-4a5d-83ce-d72851c7dce1",
+      "migrations_dir": "migrations"
+    }
+  ],
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
   }
 }
