@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
 import { fetchNeighborhoods } from '../api/overpass';
 import { useAppStore } from '../store/useAppStore';
+import { buildCumulativeDistances, slicePathAtDistance } from '../utils/routeTimeline';
 
 // Fix Leaflet's default icon paths for Vite
 import icon from 'leaflet/dist/images/marker-icon.png';
@@ -68,8 +69,7 @@ interface Props {
   onPolygonDeleted: () => void;
   setGlobalLoader: (loading: boolean, title?: string, sub?: string) => void;
   currentPolylineData: { lat: number, lng: number }[];
-  isPreviewing: boolean;
-  onPreviewFinished: () => void;
+  timelineDistanceKm: number | null;
   isSharedView: boolean;
   isDoneMode: boolean;
   stravaPaths?: any;
@@ -81,8 +81,7 @@ export const MapContainer: React.FC<Props> = ({
   onPolygonDeleted, 
   setGlobalLoader,
   currentPolylineData,
-  isPreviewing,
-  onPreviewFinished,
+  timelineDistanceKm,
   isSharedView,
   isDoneMode,
   stravaPaths,
@@ -102,9 +101,10 @@ export const MapContainer: React.FC<Props> = ({
 
   const neighborhoodsMutation = useMutation({ mutationFn: fetchNeighborhoods });
   const pathLayerRef = useRef<L.Polyline | null>(null);
-  const animPolylineRef = useRef<L.Polyline | null>(null);
-  const animMarkerRef = useRef<L.CircleMarker | null>(null);
-  const animReqIdRef = useRef<number | null>(null);
+  const traveledPolylineRef = useRef<L.Polyline | null>(null);
+  const remainingPolylineRef = useRef<L.Polyline | null>(null);
+  const timelineMarkerRef = useRef<L.CircleMarker | null>(null);
+  const cumulativeKmRef = useRef<number[]>([]);
   const stravaLayerRef = useRef<L.GeoJSON | null>(null);
   const stravaRendererRef = useRef<L.Canvas | null>(null);
 
@@ -380,6 +380,8 @@ export const MapContainer: React.FC<Props> = ({
 
   // Handle currentPathData updates (Drawing the route polyline)
   useEffect(() => {
+    cumulativeKmRef.current = buildCumulativeDistances(currentPolylineData);
+
     if (!mapInstance.current) return;
     const map = mapInstance.current;
 
@@ -427,77 +429,101 @@ export const MapContainer: React.FC<Props> = ({
         mapInstance.current?.removeLayer(pathLayerRef.current);
         pathLayerRef.current = null;
       }
-      if (animReqIdRef.current !== null) {
-        cancelAnimationFrame(animReqIdRef.current);
-        animReqIdRef.current = null;
-        if (animPolylineRef.current) mapInstance.current?.removeLayer(animPolylineRef.current);
-        if (animMarkerRef.current) mapInstance.current?.removeLayer(animMarkerRef.current);
+      if (traveledPolylineRef.current) {
+        mapInstance.current?.removeLayer(traveledPolylineRef.current);
+        traveledPolylineRef.current = null;
+      }
+      if (remainingPolylineRef.current) {
+        mapInstance.current?.removeLayer(remainingPolylineRef.current);
+        remainingPolylineRef.current = null;
+      }
+      if (timelineMarkerRef.current) {
+        mapInstance.current?.removeLayer(timelineMarkerRef.current);
+        timelineMarkerRef.current = null;
       }
     }
   }, [isDoneMode, isSharedView]);
 
-  // Handle Animation Preview
+  // Handle Timeline Preview (Dark red = already traveled, Pinkish-red = remaining/upcoming)
   useEffect(() => {
     const map = mapInstance.current;
     if (!map) return;
 
-    if (!isPreviewing) {
-      if (animReqIdRef.current !== null) {
-        cancelAnimationFrame(animReqIdRef.current);
-        animReqIdRef.current = null;
+    if (timelineDistanceKm === null || currentPolylineData.length === 0) {
+      if (traveledPolylineRef.current) {
+        map.removeLayer(traveledPolylineRef.current);
+        traveledPolylineRef.current = null;
       }
-      if (animPolylineRef.current) map.removeLayer(animPolylineRef.current);
-      if (animMarkerRef.current) map.removeLayer(animMarkerRef.current);
-      if (pathLayerRef.current) pathLayerRef.current.setStyle({ opacity: 0.8 });
+      if (remainingPolylineRef.current) {
+        map.removeLayer(remainingPolylineRef.current);
+        remainingPolylineRef.current = null;
+      }
+      if (timelineMarkerRef.current) {
+        map.removeLayer(timelineMarkerRef.current);
+        timelineMarkerRef.current = null;
+      }
+      if (pathLayerRef.current) {
+        pathLayerRef.current.setStyle({ opacity: 0.8 });
+      }
       return;
     }
 
-    if (currentPolylineData.length === 0) return;
+    // Hide the base polyline while timeline layers are displayed
+    if (pathLayerRef.current) {
+      pathLayerRef.current.setStyle({ opacity: 0 });
+    }
 
-    if (pathLayerRef.current) pathLayerRef.current.setStyle({ opacity: 0.2 });
+    const slice = slicePathAtDistance(
+      currentPolylineData,
+      cumulativeKmRef.current,
+      timelineDistanceKm
+    );
 
-    animPolylineRef.current = L.polyline([], {
-      color: '#ef4444', weight: 5, opacity: 1, lineJoin: 'round'
-    }).addTo(map);
+    const remainingLatLngs = slice.remainingPath.map(p => [p.lat, p.lng] as [number, number]);
+    const traveledLatLngs = slice.traveledPath.map(p => [p.lat, p.lng] as [number, number]);
 
-    animMarkerRef.current = L.circleMarker(currentPolylineData[0], {
-      color: '#b91c1c', fillColor: '#ef4444', fillOpacity: 1, radius: 6, weight: 2
-    }).addTo(map);
+    // Remaining route: pinkish-red underneath
+    if (!remainingPolylineRef.current) {
+      remainingPolylineRef.current = L.polyline(remainingLatLngs, {
+        color: '#fb7185',
+        weight: 4,
+        opacity: 0.75,
+        lineJoin: 'round',
+      }).addTo(map);
+    } else {
+      remainingPolylineRef.current.setLatLngs(remainingLatLngs);
+    }
 
-    let startTime: number | null = null;
-    const duration = 10000;
-    const totalPoints = currentPolylineData.length;
+    // Traveled route: darker red on top
+    if (!traveledPolylineRef.current) {
+      traveledPolylineRef.current = L.polyline(traveledLatLngs, {
+        color: '#991b1b',
+        weight: 5,
+        opacity: 1,
+        lineJoin: 'round',
+      }).addTo(map);
+    } else {
+      traveledPolylineRef.current.setLatLngs(traveledLatLngs);
+      traveledPolylineRef.current.bringToFront();
+    }
 
-    const animate = (timestamp: number) => {
-      if (!startTime) startTime = timestamp;
-      const progress = (timestamp - startTime) / duration;
-
-      if (progress >= 1) {
-        animPolylineRef.current?.setLatLngs(currentPolylineData);
-        animReqIdRef.current = null;
-        if (pathLayerRef.current) pathLayerRef.current.setStyle({ opacity: 0.8 });
-        if (animMarkerRef.current) map.removeLayer(animMarkerRef.current);
-        onPreviewFinished();
-        return;
+    // Active position pin
+    if (slice.currentPosition) {
+      const pinPos: [number, number] = [slice.currentPosition.lat, slice.currentPosition.lng];
+      if (!timelineMarkerRef.current) {
+        timelineMarkerRef.current = L.circleMarker(pinPos, {
+          color: '#ffffff',
+          fillColor: '#991b1b',
+          fillOpacity: 1,
+          radius: 7,
+          weight: 2.5,
+        }).addTo(map);
+      } else {
+        timelineMarkerRef.current.setLatLng(pinPos);
+        timelineMarkerRef.current.bringToFront();
       }
-
-      const targetIndex = Math.floor(progress * totalPoints);
-      animPolylineRef.current?.setLatLngs(currentPolylineData.slice(0, targetIndex + 1));
-      animMarkerRef.current?.setLatLng(currentPolylineData[targetIndex]);
-
-      animReqIdRef.current = requestAnimationFrame(animate);
-    };
-
-    animReqIdRef.current = requestAnimationFrame(animate);
-
-    // Cleanup on unmount or when previewing changes
-    return () => {
-      if (animReqIdRef.current !== null) {
-        cancelAnimationFrame(animReqIdRef.current);
-        animReqIdRef.current = null;
-      }
-    };
-  }, [isPreviewing, currentPolylineData, onPreviewFinished]);
+    }
+  }, [timelineDistanceKm, currentPolylineData]);
 
   // Handle Strava Paths rendering
   useEffect(() => {

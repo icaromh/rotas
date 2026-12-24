@@ -7,6 +7,8 @@ import { Toolbar } from '../components/Toolbar';
 import { PreferencesModal } from '../components/PreferencesModal';
 import { AboutModal } from '../components/AboutModal';
 import { Loader } from '../components/Loader';
+import { RouteTimeline } from '../components/RouteTimeline';
+import { useRouteTimeline } from '../hooks/useRouteTimeline';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
 import { fetchRoadNetwork } from '../api/overpass';
@@ -33,9 +35,10 @@ export const Planner: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [loader, setLoader] = useState({ isLoading: false, title: '', subtitle: '' });
-  const [isPreviewing, setIsPreviewing] = useState(false);
   const [stravaPaths, setStravaPaths] = useState<any>(null);
   const [showStravaPaths, setShowStravaPaths] = useState(false);
+
+  const timeline = useRouteTimeline(routeData.path);
 
   const currentPolygonBounds = useRef<{ lat: number, lng: number }[] | null>(null);
   const currentNeighborhoodNameRef = useRef<string | null>(null);
@@ -156,8 +159,7 @@ export const Planner: React.FC = () => {
           onPolygonDeleted={handlePolygonDeleted}
           setGlobalLoader={(l, t, s) => setLoader({ isLoading: l, title: t || '', subtitle: s || '' })}
           currentPolylineData={routeData.path}
-          isPreviewing={isPreviewing}
-          onPreviewFinished={() => setIsPreviewing(false)}
+          timelineDistanceKm={timeline.timelineDistanceKm}
           isSharedView={false}
           isDoneMode={isDoneMode}
           stravaPaths={stravaPaths}
@@ -166,8 +168,8 @@ export const Planner: React.FC = () => {
 
         <div className="absolute inset-0 pointer-events-none p-4 md:p-6 z-[1000] flex items-start gap-4">
           <Sidebar 
-            onPreviewToggle={() => setIsPreviewing(!isPreviewing)}
-            isPreviewing={isPreviewing}
+            onPreviewToggle={timeline.togglePreview}
+            isPreviewing={timeline.isOpen}
             isSharedView={false}
             isDoneMode={isDoneMode}
             currentDistanceKm={routeData.distanceKm}
@@ -181,6 +183,18 @@ export const Planner: React.FC = () => {
             isDoneMode={isDoneMode}
           />
         </div>
+
+        <RouteTimeline
+          isOpen={timeline.isOpen}
+          isPlaying={timeline.isPlaying}
+          currentKm={timeline.currentKm}
+          totalKm={timeline.totalKm}
+          speed={timeline.speed}
+          onTogglePlay={timeline.togglePlay}
+          onSeek={timeline.seek}
+          onCycleSpeed={timeline.cycleSpeed}
+          onClose={timeline.close}
+        />
       </div>
 
       <PreferencesModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />

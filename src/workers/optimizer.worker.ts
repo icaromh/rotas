@@ -290,33 +290,39 @@ export function buildBaseData(overpassData: any, mode: string, polygon: {lat: nu
   
   for (const element of overpassData.elements) {
     if (element.type === 'way' && element.nodes) {
-      const isOneway = mode === 'walk' ? false : (element.tags?.oneway === 'yes' || element.tags?.oneway === '1' || element.tags?.oneway === '-1');
-      
+      const rawOneway = element.tags?.oneway;
+      const isOneway = mode === 'walk' ? false : (rawOneway === 'yes' || rawOneway === '1' || rawOneway === '-1');
+      const isReverseOneway = mode !== 'walk' && rawOneway === '-1';
+
       for (let i = 0; i < element.nodes.length - 1; i++) {
-        const u = element.nodes[i];
-        const v = element.nodes[i+1];
-        
+        const rawU = element.nodes[i];
+        const rawV = element.nodes[i + 1];
+        const u = isReverseOneway ? rawV : rawU;
+        const v = isReverseOneway ? rawU : rawV;
+
         const posU = nodes.get(u);
         const posV = nodes.get(v);
-        
+
         if (!posU || !posV) continue;
 
         const dist = haversine(posU.lat, posU.lon, posV.lat, posV.lon);
-        
+
         const midLat = (posU.lat + posV.lat) / 2;
         const midLng = (posU.lon + posV.lon) / 2;
-        
-        // Verifica se o meio, início ou fim da rua está dentro ou MUITO perto do polígono (gordura configurada)
-        const isTarget = isPointInOrNearPolygon({lat: midLat, lng: midLng}, polygon, bufferDegrees)
-                      || isPointInOrNearPolygon({lat: posU.lat, lng: posU.lon}, polygon, bufferDegrees)
-                      || isPointInOrNearPolygon({lat: posV.lat, lng: posV.lon}, polygon, bufferDegrees);
+
+        // Require the midpoint (or both endpoints) to be inside/near the polygon
+        // so long boundary-touching segments outside the polygon don't protrude.
+        const isTarget =
+          isPointInOrNearPolygon({ lat: midLat, lng: midLng }, polygon, bufferDegrees) ||
+          (isPointInOrNearPolygon({ lat: posU.lat, lng: posU.lon }, polygon, bufferDegrees) &&
+            isPointInOrNearPolygon({ lat: posV.lat, lng: posV.lon }, polygon, bufferDegrees));
 
         baseEdges.push({
           u: String(u),
           v: String(v),
           dist,
           isTarget,
-          id: String(element.id),
+          id: `${element.id}_${i}`,
           isOneway
         });
       }
@@ -347,9 +353,10 @@ function solveMCPPHeuristic(nodes: Map<number, any>, sccGraph: CustomMultiGraph,
       balances.set(e.v, balances.get(e.v)! + 1);
     }
     
-    adj.get(e.u)!.push({ to: e.v, dist: e.dist, id: e.id, penalty: 1 });
-    const penalty = (e.isOneway && mode === 'bike') ? 2000 : 1;
-    adj.get(e.v)!.push({ to: e.u, dist: e.dist * penalty, id: e.id, penalty: penalty });
+    const outsidePenalty = e.isTarget ? 1 : 5;
+    adj.get(e.u)!.push({ to: e.v, dist: e.dist, id: e.id, penalty: outsidePenalty });
+    const revPenalty = ((e.isOneway && mode === 'bike') ? 2000 : 1) * outsidePenalty;
+    adj.get(e.v)!.push({ to: e.u, dist: e.dist, id: e.id, penalty: revPenalty });
   });
 
   // Calculate shortest path trees from every node that needs outgoing edges (balance > 0)
@@ -362,9 +369,9 @@ function solveMCPPHeuristic(nodes: Map<number, any>, sccGraph: CustomMultiGraph,
   for (const src of sources) {
     while (src.amt > 0) {
       // Find shortest path to any sink with amt > 0
-      const dists = new Map<string, { dist: number, prev: string | null, edgeId: string | null }>();
-      sccGraph.forEachNode(n => dists.set(n, { dist: Infinity, prev: null, edgeId: null }));
-      dists.set(src.node, { dist: 0, prev: null, edgeId: null });
+      const dists = new Map<string, { dist: number, prev: string | null, edgeId: string | null, edgeDist: number }>();
+      sccGraph.forEachNode(n => dists.set(n, { dist: Infinity, prev: null, edgeId: null, edgeDist: 0 }));
+      dists.set(src.node, { dist: 0, prev: null, edgeId: null, edgeDist: 0 });
       
       const q = new Set<string>(sccGraph.nodes());
       let closestSink: typeof sinks[0] | null = null;
@@ -394,7 +401,7 @@ function solveMCPPHeuristic(nodes: Map<number, any>, sccGraph: CustomMultiGraph,
           if (!q.has(edge.to)) continue;
           const alt = minD + (edge.dist * edge.penalty);
           if (alt < dists.get(edge.to)!.dist) {
-            dists.set(edge.to, { dist: alt, prev: u, edgeId: edge.id });
+            dists.set(edge.to, { dist: alt, prev: u, edgeId: edge.id, edgeDist: edge.dist });
           }
         }
       }
@@ -406,10 +413,10 @@ function solveMCPPHeuristic(nodes: Map<number, any>, sccGraph: CustomMultiGraph,
 
       // Add path to eulerGraph
       let curr = closestSink.node;
-      const path: {from: string, to: string, id: string}[] = [];
+      const path: {from: string, to: string, id: string, dist: number}[] = [];
       while (curr !== src.node) {
         const p = dists.get(curr)!;
-        path.push({ from: p.prev!, to: curr, id: p.edgeId! });
+        path.push({ from: p.prev!, to: curr, id: p.edgeId!, dist: p.edgeDist });
         curr = p.prev!;
       }
       
@@ -418,7 +425,7 @@ function solveMCPPHeuristic(nodes: Map<number, any>, sccGraph: CustomMultiGraph,
         const e = path[i];
         eulerGraph.addNode(e.from, nodes.get(Number(e.from)));
         eulerGraph.addNode(e.to, nodes.get(Number(e.to)));
-        eulerGraph.addDirectedEdge(e.from, e.to, { id: e.id, distance: 0 }); // dist doesn't strictly matter for drawing
+        eulerGraph.addDirectedEdge(e.from, e.to, { id: e.id, distance: e.dist });
       }
 
       src.amt--;
@@ -453,14 +460,15 @@ export function solveMCPPAndBuildEulerianGraph(nodes: Map<number, any>, sccGraph
 
   sccEdges.forEach(e => {
     model.constraints[`req_${e.id}`] = { min: e.isTarget ? 1 : 0 };
+    const outsidePenalty = e.isTarget ? 1 : 5;
     
     model.variables[`fwd_${e.id}`] = {
-      cost: e.dist,
+      cost: e.dist * outsidePenalty,
       [`req_${e.id}`]: 1,
       [`bal_${e.u}`]: -1,
       [`bal_${e.v}`]: 1
     };
-    const penalty = (e.isOneway && mode === 'bike') ? 2000 : 1;
+    const penalty = ((e.isOneway && mode === 'bike') ? 2000 : 1) * outsidePenalty;
     model.variables[`rev_${e.id}`] = {
       cost: e.dist * penalty,
       [`req_${e.id}`]: 1,
@@ -660,7 +668,8 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
       let curr = bestTarget;
       while (!mainComp.has(curr)) {
         const p = prev.get(curr)!;
-        pathFwd.push({ u: p.node, v: curr, id: p.edgeId, dist: 0 });
+        const edgeInfo = sccAdj.get(p.node)?.find(e => e.to === curr && e.id === p.edgeId);
+        pathFwd.push({ u: p.node, v: curr, id: p.edgeId, dist: edgeInfo?.dist || 0 });
         curr = p.node;
       }
       pathFwd.reverse();
@@ -670,7 +679,7 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
 
       // Run Dijkstra from endNode to startNode to perfectly balance degrees
       const distsBack = new Map<string, number>();
-      const prevBack = new Map<string, {node: string, edgeId: string}>();
+      const prevBack = new Map<string, {node: string, edgeId: string, dist: number}>();
       const qBack = new Set<string>();
       
       sccGraph.forEachNode(n => {
@@ -699,7 +708,7 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
           const alt = d + edge.dist;
           if (alt < (distsBack.get(edge.to) || Infinity)) {
             distsBack.set(edge.to, alt);
-            prevBack.set(edge.to, { node: u, edgeId: edge.id });
+            prevBack.set(edge.to, { node: u, edgeId: edge.id, dist: edge.dist });
             qBack.add(edge.to);
           }
         }
@@ -711,14 +720,14 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
           const p = prevBack.get(currBack)!;
           eulerGraph.addNode(p.node, sccGraph.getNodeAttributes(p.node));
           eulerGraph.addNode(currBack, sccGraph.getNodeAttributes(currBack));
-          eulerGraph.addDirectedEdge(p.node, currBack, { id: p.edgeId, distance: 0 });
+          eulerGraph.addDirectedEdge(p.node, currBack, { id: p.edgeId, distance: p.dist });
           currBack = p.node;
         }
         
         for (const e of pathFwd) {
           eulerGraph.addNode(e.u, sccGraph.getNodeAttributes(e.u));
           eulerGraph.addNode(e.v, sccGraph.getNodeAttributes(e.v));
-          eulerGraph.addDirectedEdge(e.u, e.v, { id: e.id, distance: 0 });
+          eulerGraph.addDirectedEdge(e.u, e.v, { id: e.id, distance: e.dist });
         }
         
         for (const n of targetComp) {

@@ -115,6 +115,16 @@
     "clearAll": "Borrar Actividades Importadas",
     "cleared": "Todas las actividades importadas fueron eliminadas."
   },
+  "timeline": {
+    "label": "Línea de Tiempo de la Ruta",
+    "scrubberLabel": "Control de distancia de la ruta",
+    "play": "Reproducir previa",
+    "pause": "Pausar previa",
+    "speed": "Velocidad de reproducción",
+    "traveled": "Recorrido",
+    "remaining": "Faltan {{km}} km",
+    "ariaValue": "{{current}} km de {{total}} km ({{percent}}%)"
+  },
   "common": {
     "close": "Cerrar"
   }

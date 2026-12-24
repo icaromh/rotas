@@ -429,6 +429,49 @@ describe('buildBaseData (OSM → base edges)', () => {
     const { baseEdges } = buildBaseData(overpassData, 'bike', polygon);
     expect(baseEdges).toHaveLength(0);
   });
+
+  it('assigns unique edge IDs to each segment of a multi-node way', () => {
+    const overpassData = {
+      elements: [
+        { type: 'node', id: 1, lat: 0, lon: 0 },
+        { type: 'node', id: 2, lat: 0.001, lon: 0 },
+        { type: 'node', id: 3, lat: 0.002, lon: 0 },
+        { type: 'way', id: 99, nodes: [1, 2, 3], tags: {} },
+      ],
+    };
+    const { baseEdges } = buildBaseData(overpassData, 'bike', polygon);
+    expect(baseEdges).toHaveLength(2);
+    expect(baseEdges[0].id).not.toBe(baseEdges[1].id);
+  });
+
+  it('does not mark an outside segment as isTarget just because one endpoint touches the polygon', () => {
+    const overpassData = {
+      elements: [
+        { type: 'node', id: 1, lat: 0, lon: 0 },       // inside
+        { type: 'node', id: 2, lat: 0.0099, lon: 0 },  // near border (inside)
+        { type: 'node', id: 3, lat: 0.03, lon: 0 },    // far outside
+        { type: 'way', id: 10, nodes: [1, 2, 3], tags: {} },
+      ],
+    };
+    const { baseEdges } = buildBaseData(overpassData, 'bike', polygon, 0);
+    expect(baseEdges).toHaveLength(2);
+    expect(baseEdges[0].isTarget).toBe(true);
+    expect(baseEdges[1].isTarget).toBe(false);
+  });
+
+  it('reverses u and v when oneway=-1 in bike mode', () => {
+    const overpassData = {
+      elements: [
+        { type: 'node', id: 1, lat: 0, lon: 0 },
+        { type: 'node', id: 2, lat: 0.001, lon: 0 },
+        { type: 'way', id: 10, nodes: [1, 2], tags: { oneway: '-1' } },
+      ],
+    };
+    const { baseEdges } = buildBaseData(overpassData, 'bike', polygon);
+    expect(baseEdges[0].isOneway).toBe(true);
+    expect(baseEdges[0].u).toBe('2');
+    expect(baseEdges[0].v).toBe('1');
+  });
 });
 
 // ---------------------------------------------------------------------------

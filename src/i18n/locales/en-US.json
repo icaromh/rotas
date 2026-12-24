@@ -115,6 +115,16 @@
     "clearAll": "Clear Imported Activities",
     "cleared": "All imported activities cleared."
   },
+  "timeline": {
+    "label": "Route Timeline",
+    "scrubberLabel": "Route distance scrubber",
+    "play": "Play preview",
+    "pause": "Pause preview",
+    "speed": "Playback speed",
+    "traveled": "Traveled",
+    "remaining": "{{km}} km left",
+    "ariaValue": "{{current}} km of {{total}} km ({{percent}}%)"
+  },
   "common": {
     "close": "Close"
   }

@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0] - 2026-12-24
+### Added
+- **Route Timeline Preview**: Added an interactive kilometer-based timeline scrubber (`RouteTimeline.tsx`, `useRouteTimeline.ts`, `routeTimeline.ts`) for both the Planner and shared Preview pages, featuring Play/Pause, playback speed (`1x` / `2x` / `4x`), exact distance interpolation, and dual-color map rendering (dark red `#991b1b` for already-traveled segments, pinkish-red `#fb7185` for remaining segments) with full localization (`en-US`, `pt-BR`, `es-ES`) and unit tests (`tests/routeTimeline.test.ts`).
+
+### Fixed
+- **Route Optimizer (Iteration 1)**: Assigned unique per-segment edge IDs (`${wayId}_${index}`) in `optimizer.worker.ts` so LP solver constraints/variables no longer collide across multi-node ways; tightened `isTarget` polygon boundary filtering to prevent outside-polygon spikes; added a 5x outside-polygon transit penalty; reversed `oneway=-1` segments in bike mode; and recorded true edge distances on deadhead/bridging edges.
+
 ## [2.2.1] - 2026-11-20
 ### Fixed
 - **PostHog Analytics**: Guarded `posthog.init()` in `src/lib/posthog.tsx` when `VITE_PUBLIC_POSTHOG_KEY` is missing, fixed `ui_host` to `https://eu.posthog.com`, passed `VITE_PUBLIC_POSTHOG_KEY` and `VITE_PUBLIC_POSTHOG_HOST` into the GitHub Actions production build (`.github/workflows/deploy.yml`), and added `.env.example`.

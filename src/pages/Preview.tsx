@@ -4,6 +4,8 @@ import { TopNav } from '../components/TopNav';
 import { MapContainer } from '../components/MapContainer';
 import { Sidebar } from '../components/Sidebar';
 import { AboutModal } from '../components/AboutModal';
+import { RouteTimeline } from '../components/RouteTimeline';
+import { useRouteTimeline } from '../hooks/useRouteTimeline';
 import { decodeRoute } from '../utils/routeSharing';
 import { previewRoute } from '../router';
 import { usePostHog } from 'posthog-js/react';
@@ -25,7 +27,7 @@ export const Preview: React.FC = () => {
   });
 
   const [isAboutOpen, setIsAboutOpen] = useState(false);
-  const [isPreviewing, setIsPreviewing] = useState(false);
+  const timeline = useRouteTimeline(routeData.path);
 
   useEffect(() => {
     // TanStack Router might aggressively decode URI components, so we extract the raw param directly
@@ -70,16 +72,15 @@ export const Preview: React.FC = () => {
           onPolygonDeleted={() => {}}
           setGlobalLoader={() => {}}
           currentPolylineData={routeData.path}
-          isPreviewing={isPreviewing}
-          onPreviewFinished={() => setIsPreviewing(false)}
+          timelineDistanceKm={timeline.timelineDistanceKm}
           isSharedView={true}
           isDoneMode={true}
         />
 
         <div className="absolute inset-0 pointer-events-none p-4 md:p-6 z-[1000] flex items-start gap-4">
           <Sidebar 
-            onPreviewToggle={() => setIsPreviewing(!isPreviewing)}
-            isPreviewing={isPreviewing}
+            onPreviewToggle={timeline.togglePreview}
+            isPreviewing={timeline.isOpen}
             isSharedView={true}
             isDoneMode={true}
             currentDistanceKm={routeData.distanceKm}
@@ -87,6 +88,18 @@ export const Preview: React.FC = () => {
             currentPathData={routeData.path}
           />
         </div>
+
+        <RouteTimeline
+          isOpen={timeline.isOpen}
+          isPlaying={timeline.isPlaying}
+          currentKm={timeline.currentKm}
+          totalKm={timeline.totalKm}
+          speed={timeline.speed}
+          onTogglePlay={timeline.togglePlay}
+          onSeek={timeline.seek}
+          onCycleSpeed={timeline.cycleSpeed}
+          onClose={timeline.close}
+        />
       </div>
 
       <AboutModal isOpen={isAboutOpen} onClose={() => setIsAboutOpen(false)} />
