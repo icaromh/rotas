@@ -89,14 +89,14 @@ export const Sidebar: React.FC<Props> = ({
   };
 
   return (
-    <aside id="sidebar" className="fixed bottom-6 inset-x-4 md:inset-auto md:relative md:w-80 bg-white shadow-2xl md:shadow-xl flex flex-col pointer-events-auto h-auto max-h-[50vh] md:max-h-none md:h-full rounded-3xl overflow-hidden z-[1002] md:z-50">
+    <aside id="sidebar" className="fixed bottom-3 inset-x-3 md:inset-auto md:relative md:w-80 bg-white shadow-2xl md:shadow-xl flex flex-col pointer-events-auto h-auto max-h-[58vh] md:max-h-none md:h-full rounded-3xl overflow-hidden z-[1002] md:z-50">
 
       <div className="hidden md:block p-5 bg-white border-b border-gray-100 shrink-0">
         <h1 className="text-xl font-bold text-gray-800 tracking-tight">{t('sidebar.title')}</h1>
         <p className="text-xs text-gray-400 mt-1">{t('sidebar.description')}</p>
       </div>
 
-      <div className="p-4 md:p-5 flex-grow overflow-y-auto flex flex-col gap-4 md:gap-6 bg-white md:bg-[#f8f7f5] custom-scrollbar relative">
+      <div className="p-3 md:p-5 flex-grow overflow-y-auto flex flex-col gap-2.5 md:gap-6 bg-white md:bg-[#f8f7f5] custom-scrollbar relative">
         {!isSharedView && onReset && (
           <Button 
             id="mobile-new-plan-btn"
@@ -109,16 +109,16 @@ export const Sidebar: React.FC<Props> = ({
             {t('toolbar.newPlan')}
           </Button>
         )}
-        <div id="results-panel" className="flex-col gap-4 pt-6 md:pt-4 md:border-t border-gray-100 flex-grow flex">
-          <h2 id="neighborhood-title" className="flex justify-center items-center gap-2 mt-2 mb-1">
-            <span id="neighborhood-name" className="text-xl font-extrabold text-gray-900">
+        <div id="results-panel" className="flex-col gap-2.5 md:gap-4 pt-6 md:pt-4 md:border-t border-gray-100 flex-grow flex">
+          <h2 id="neighborhood-title" className="flex justify-center items-center gap-2 mt-0.5 md:mt-2 mb-0 md:mb-1">
+            <span id="neighborhood-name" className="text-lg md:text-xl font-extrabold text-gray-900 truncate max-w-[200px] md:max-w-none">
               {currentNeighborhoodName || t('sidebar.customRoute')}
             </span>
-            <span id="sport-tag" className="bg-[#4a6b46] text-white text-[10px] px-2 py-1 rounded-md uppercase tracking-wider font-extrabold">
+            <span id="sport-tag" className="bg-[#4a6b46] text-white text-[10px] px-2 py-1 rounded-md uppercase tracking-wider font-extrabold shrink-0">
               {sportMode === 'bike' ? t('sidebar.sport.bike') : t('sidebar.sport.walk')}
             </span>
           </h2>
-          <div className="flex justify-around items-center pt-2 pb-1">
+          <div className="flex justify-around items-center pt-1 md:pt-2 pb-0.5 md:pb-1">
             <div className="flex flex-col items-center text-center">
               <div className="text-2xl font-extrabold text-gray-900" id="result-distance">
                 {currentDistanceKm.toFixed(2)} <span className="text-sm font-medium text-gray-500">km</span>
@@ -176,7 +176,7 @@ export const Sidebar: React.FC<Props> = ({
         </div>
       </div>
 
-      <div id="actions-footer" className="shrink-0 flex flex-col gap-3 p-4 md:p-5 bg-white md:bg-[#f8f7f5] border-t border-gray-100">
+      <div id="actions-footer" className="shrink-0 flex flex-col gap-2.5 md:gap-3 p-3 md:p-5 bg-white md:bg-[#f8f7f5] border-t border-gray-100">
         <div className="grid grid-cols-2 gap-2">
           <Button
             id="preview-btn"

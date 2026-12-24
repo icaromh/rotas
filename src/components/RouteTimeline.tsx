@@ -58,25 +58,25 @@ export const RouteTimeline: React.FC<Props> = ({
       id="route-timeline"
       role="region"
       aria-label={t('timeline.label')}
-      className="fixed top-4 inset-x-4 md:top-auto md:bottom-6 md:left-[22rem] md:right-6 md:max-w-xl md:mx-auto z-[1001] pointer-events-auto"
+      className="absolute top-3 inset-x-3 md:top-auto md:bottom-6 md:left-[22rem] md:right-6 md:max-w-xl md:mx-auto z-[1001] pointer-events-auto"
     >
-      <div className="bg-white/95 backdrop-blur-md shadow-2xl border border-gray-200/80 rounded-2xl px-4 py-3 flex flex-col gap-2">
+      <div className="bg-white/95 backdrop-blur-md shadow-2xl border border-gray-200/80 rounded-2xl px-3 py-2.5 md:px-4 md:py-3 flex flex-col gap-1.5 md:gap-2">
         {/* Top row: Play/Pause, Distance Readout, Speed, Close */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center justify-between gap-2 md:gap-3">
+          <div className="flex items-center gap-2 md:gap-2.5 min-w-0">
             <button
               type="button"
               id="timeline-play-btn"
               onClick={onTogglePlay}
               aria-label={isPlaying ? t('timeline.pause') : t('timeline.play')}
-              className="w-9 h-9 rounded-full bg-[#991b1b] hover:bg-[#7f1d1d] text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#991b1b]"
+              className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-[#991b1b] hover:bg-[#7f1d1d] text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#991b1b]"
             >
-              {isPlaying ? <StopCircleIcon size={20} /> : <PlayCircleIcon size={20} />}
+              {isPlaying ? <StopCircleIcon size={18} /> : <PlayCircleIcon size={18} />}
             </button>
 
             <div className="flex flex-col min-w-0">
-              <div className="flex items-baseline gap-1.5 tabular-nums">
-                <span id="timeline-current-km" className="text-base font-extrabold text-[#991b1b]">
+              <div className="flex items-baseline gap-1.5 tabular-nums flex-wrap">
+                <span id="timeline-current-km" className="text-sm md:text-base font-extrabold text-[#991b1b]">
                   {clampedKm.toFixed(2)} km
                 </span>
                 <span className="text-xs font-medium text-gray-400">/</span>
@@ -87,7 +87,7 @@ export const RouteTimeline: React.FC<Props> = ({
                   {percent}%
                 </span>
               </div>
-              <div className="flex items-center gap-3 text-[11px] text-gray-500 font-medium">
+              <div className="hidden sm:flex items-center gap-3 text-[11px] text-gray-500 font-medium">
                 <span className="flex items-center gap-1">
                   <span className="inline-block w-2.5 h-1.5 rounded-full bg-[#991b1b]" aria-hidden="true" />
                   {t('timeline.traveled')}

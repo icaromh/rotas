@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.7.1] - 2026-12-24
+### Fixed
+- **Mobile Viewport Layout**: Changed `RouteTimeline.tsx` from `fixed top-4` (which was hidden underneath the 64px `TopNav` bar at `z-[9999]`) to `absolute top-3 inset-x-3` inside the map container, and compacted mobile `Sidebar.tsx` spacing/padding (`max-h-[58vh]`) so the Bike/Walk switcher, route stats, and timeline scrubber all fit cleanly on mobile viewports without overlapping or clipping.
+
 ## [2.7.0] - 2026-12-24
 ### Added
 - **In-Preview Sport Switcher**: Added a Bike/Walk segmented toggle (`#switch-sport-bike` / `#switch-sport-walk`) in `Sidebar.tsx` when viewing a generated route in `Planner.tsx`, allowing users to switch between cycling and walking and immediately regenerate the route for the same polygon without redrawing. Localized in `en-US`, `pt-BR`, and `es-ES`.
