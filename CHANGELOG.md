@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.5.0] - 2026-12-24
+### Added
+- **Exact Eulerian Degree Balancing (`balanceEulerianDegrees`)**: Added a binary-heap Min-Cost Flow Dijkstra repair pass in `optimizer.worker.ts` that repairs any vertex degree imbalance (`inDegree !== outDegree`) from LP fractional rounding, guaranteeing a valid closed Eulerian circuit on all graphs.
+- **Integer MILP & Balanced Heuristic**: Enabled integer constraints (`model.ints`) in `javascript-lp-solver` for contracted graphs up to 200 super-edges, upgraded `solveMCPPHeuristic` to orient bidirectional edges to minimize initial vertex imbalance, and added `inDegree === outDegree` assertions on all integration fixtures.
+
 ## [2.4.0] - 2026-12-24
 ### Added
 - **Topological Graph Contraction (`contractGraph`)**: Collapsed degree-2 geometry node chains into super-edges in `optimizer.worker.ts` while preserving full intermediate polyline curvature, shrinking LP solver problem sizes by ~4x–5x (e.g., 2,235 segments → 593 super-edges) and eliminating unnecessary greedy fallbacks.

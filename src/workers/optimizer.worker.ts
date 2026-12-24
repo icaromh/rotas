@@ -490,107 +490,188 @@ export function buildBaseData(overpassData: any, mode: string, polygon: {lat: nu
   return { nodes, baseEdges };
 }
 
-function solveMCPPHeuristic(nodes: Map<number, any>, sccGraph: CustomMultiGraph, baseEdges: BaseEdge[], mode: string): CustomMultiGraph {
-  const eulerGraph = new CustomMultiGraph();
-  
-  const balances = new Map<string, number>();
-  sccGraph.forEachNode(n => balances.set(n, 0));
+// Lightweight binary Min-Heap for O((V + E) log V) Dijkstra shortest paths
+class MinHeap<T> {
+  private data: { key: number; val: T }[] = [];
 
-  const adj = new Map<string, {to: string, dist: number, id: string, penalty: number}[]>();
-  sccGraph.forEachNode(n => adj.set(n, []));
+  get size() { return this.data.length; }
 
-  baseEdges.forEach(e => {
-    if (!sccGraph.hasNode(e.u) || !sccGraph.hasNode(e.v)) return;
-
-    if (e.isTarget) {
-      eulerGraph.addNode(e.u, nodes.get(Number(e.u)));
-      eulerGraph.addNode(e.v, nodes.get(Number(e.v)));
-      eulerGraph.addDirectedEdge(e.u, e.v, { id: e.id, distance: e.dist });
-      balances.set(e.u, balances.get(e.u)! - 1);
-      balances.set(e.v, balances.get(e.v)! + 1);
-    }
-    
-    const outsidePenalty = e.isTarget ? 1 : 5;
-    adj.get(e.u)!.push({ to: e.v, dist: e.dist, id: e.id, penalty: outsidePenalty });
-    const revPenalty = ((e.isOneway && mode === 'bike') ? 2000 : 1) * outsidePenalty;
-    adj.get(e.v)!.push({ to: e.u, dist: e.dist, id: e.id, penalty: revPenalty });
-  });
-
-  // Calculate shortest path trees from every node that needs outgoing edges (balance > 0)
-  // to nodes that need incoming edges (balance < 0)
-  
-  const sources = Array.from(balances.entries()).filter(b => b[1] > 0).map(b => ({ node: b[0], amt: b[1] }));
-  const sinks = Array.from(balances.entries()).filter(b => b[1] < 0).map(b => ({ node: b[0], amt: -b[1] }));
-
-  // Simplistic greedy matching
-  for (const src of sources) {
-    while (src.amt > 0) {
-      // Find shortest path to any sink with amt > 0
-      const dists = new Map<string, { dist: number, prev: string | null, edgeId: string | null, edgeDist: number }>();
-      sccGraph.forEachNode(n => dists.set(n, { dist: Infinity, prev: null, edgeId: null, edgeDist: 0 }));
-      dists.set(src.node, { dist: 0, prev: null, edgeId: null, edgeDist: 0 });
-      
-      const q = new Set<string>(sccGraph.nodes());
-      let closestSink: typeof sinks[0] | null = null;
-      let minDistToSink = Infinity;
-
-      while (q.size > 0) {
-        let u: string | null = null;
-        let minD = Infinity;
-        for (const n of q) {
-          if (dists.get(n)!.dist < minD) {
-            minD = dists.get(n)!.dist;
-            u = n;
-          }
-        }
-        
-        if (!u || minD === Infinity) break;
-        q.delete(u);
-
-        const possibleSink = sinks.find(s => s.node === u && s.amt > 0);
-        if (possibleSink && minD < minDistToSink) {
-          closestSink = possibleSink;
-          minDistToSink = minD;
-          break; // Since edges are positive, first reached sink isn't necessarily absolute closest without full search, but this is a heuristic
-        }
-
-        for (const edge of adj.get(u)!) {
-          if (!q.has(edge.to)) continue;
-          const alt = minD + (edge.dist * edge.penalty);
-          if (alt < dists.get(edge.to)!.dist) {
-            dists.set(edge.to, { dist: alt, prev: u, edgeId: edge.id, edgeDist: edge.dist });
-          }
-        }
-      }
-
-      if (!closestSink) {
-        // No reachable sink, which shouldn't happen in a strongly connected component
-        break;
-      }
-
-      // Add path to eulerGraph
-      let curr = closestSink.node;
-      const path: {from: string, to: string, id: string, dist: number}[] = [];
-      while (curr !== src.node) {
-        const p = dists.get(curr)!;
-        path.push({ from: p.prev!, to: curr, id: p.edgeId!, dist: p.edgeDist });
-        curr = p.prev!;
-      }
-      
-      // Path is built from sink to source, so reverse it
-      for (let i = path.length - 1; i >= 0; i--) {
-        const e = path[i];
-        eulerGraph.addNode(e.from, nodes.get(Number(e.from)));
-        eulerGraph.addNode(e.to, nodes.get(Number(e.to)));
-        eulerGraph.addDirectedEdge(e.from, e.to, { id: e.id, distance: e.dist });
-      }
-
-      src.amt--;
-      closestSink.amt--;
+  push(key: number, val: T) {
+    this.data.push({ key, val });
+    let i = this.data.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (this.data[p].key <= this.data[i].key) break;
+      [this.data[p], this.data[i]] = [this.data[i], this.data[p]];
+      i = p;
     }
   }
 
-  console.log(`[Worker] Heurística gulosa gerou um Grafo Euleriano com ${eulerGraph.order} nós e ${eulerGraph.size} arestas.`);
+  pop(): { key: number; val: T } | undefined {
+    if (this.data.length === 0) return undefined;
+    const top = this.data[0];
+    const last = this.data.pop()!;
+    if (this.data.length > 0) {
+      this.data[0] = last;
+      let i = 0;
+      const n = this.data.length;
+      while (true) {
+        let smallest = i;
+        const l = 2 * i + 1;
+        const r = 2 * i + 2;
+        if (l < n && this.data[l].key < this.data[smallest].key) smallest = l;
+        if (r < n && this.data[r].key < this.data[smallest].key) smallest = r;
+        if (smallest === i) break;
+        [this.data[i], this.data[smallest]] = [this.data[smallest], this.data[i]];
+        i = smallest;
+      }
+    }
+    return top;
+  }
+}
+
+/**
+ * Repairs any vertex degree imbalance (inDegree !== outDegree) in `eulerGraph`
+ * by routing surplus flow from nodes with inDegree > outDegree to nodes with
+ * outDegree > inDegree along minimum-cost paths in `sccGraph`.
+ */
+export function balanceEulerianDegrees(
+  eulerGraph: CustomMultiGraph,
+  nodes: Map<number, any>,
+  sccGraph: CustomMultiGraph,
+  baseEdges: BaseEdge[],
+  mode: string
+): void {
+  const adj = new Map<string, { to: string; cost: number; dist: number; id: string; geometry?: { lat: number; lon: number }[] }[]>();
+  sccGraph.forEachNode(n => adj.set(n, []));
+
+  for (const e of baseEdges) {
+    if (!sccGraph.hasNode(e.u) || !sccGraph.hasNode(e.v)) continue;
+    const outsidePenalty = e.isTarget ? 1 : 5;
+    adj.get(e.u)!.push({
+      to: e.v,
+      cost: e.dist * outsidePenalty,
+      dist: e.dist,
+      id: e.id,
+      geometry: e.geometry,
+    });
+    const revPenalty = ((e.isOneway && mode === 'bike') ? 2000 : 1) * outsidePenalty;
+    adj.get(e.v)!.push({
+      to: e.u,
+      cost: e.dist * revPenalty,
+      dist: e.dist,
+      id: e.id,
+      geometry: e.geometry ? [...e.geometry].reverse() : undefined,
+    });
+  }
+
+  const balances = new Map<string, number>();
+  eulerGraph.forEachNode(n => {
+    const bal = eulerGraph.inDegree(n) - eulerGraph.outDegree(n);
+    if (bal !== 0) balances.set(n, bal);
+  });
+
+  if (balances.size === 0) return;
+
+  const sources = Array.from(balances.entries())
+    .filter(([, b]) => b > 0)
+    .map(([node, amt]) => ({ node, amt }));
+  const sinks = new Map<string, number>();
+  for (const [node, b] of balances.entries()) {
+    if (b < 0) sinks.set(node, -b);
+  }
+
+  for (const src of sources) {
+    while (src.amt > 0) {
+      const dists = new Map<string, number>();
+      const prev = new Map<string, { from: string; edge: { dist: number; id: string; geometry?: { lat: number; lon: number }[] } }>();
+      const heap = new MinHeap<string>();
+
+      dists.set(src.node, 0);
+      heap.push(0, src.node);
+
+      let foundSink: string | null = null;
+
+      while (heap.size > 0) {
+        const top = heap.pop()!;
+        const u = top.val;
+        const d = top.key;
+        if (d > (dists.get(u) ?? Infinity)) continue;
+
+        if ((sinks.get(u) ?? 0) > 0) {
+          foundSink = u;
+          break;
+        }
+
+        for (const edge of adj.get(u) || []) {
+          const alt = d + edge.cost;
+          if (alt < (dists.get(edge.to) ?? Infinity)) {
+            dists.set(edge.to, alt);
+            prev.set(edge.to, { from: u, edge: { dist: edge.dist, id: edge.id, geometry: edge.geometry } });
+            heap.push(alt, edge.to);
+          }
+        }
+      }
+
+      if (!foundSink) break;
+
+      const path: { from: string; to: string; id: string; dist: number; geometry?: { lat: number; lon: number }[] }[] = [];
+      let curr = foundSink;
+      while (curr !== src.node) {
+        const p = prev.get(curr)!;
+        path.push({ from: p.from, to: curr, id: p.edge.id, dist: p.edge.dist, geometry: p.edge.geometry });
+        curr = p.from;
+      }
+
+      for (let i = path.length - 1; i >= 0; i--) {
+        const e = path[i];
+        eulerGraph.addNode(e.from, sccGraph.getNodeAttributes(e.from) || nodes.get(Number(e.from)));
+        eulerGraph.addNode(e.to, sccGraph.getNodeAttributes(e.to) || nodes.get(Number(e.to)));
+        eulerGraph.addDirectedEdge(e.from, e.to, { id: e.id, distance: e.dist, geometry: e.geometry });
+      }
+
+      src.amt--;
+      sinks.set(foundSink, sinks.get(foundSink)! - 1);
+    }
+  }
+}
+
+function solveMCPPHeuristic(nodes: Map<number, any>, sccGraph: CustomMultiGraph, baseEdges: BaseEdge[], mode: string): CustomMultiGraph {
+  const eulerGraph = new CustomMultiGraph();
+
+  // Orient bidirectional target edges toward the direction that keeps vertex balances closest to 0
+  const runningBalance = new Map<string, number>();
+  sccGraph.forEachNode(n => runningBalance.set(n, 0));
+
+  for (const e of baseEdges) {
+    if (!sccGraph.hasNode(e.u) || !sccGraph.hasNode(e.v)) continue;
+    if (!e.isTarget) continue;
+
+    let from = e.u;
+    let to = e.v;
+    let geom = e.geometry;
+
+    if (!e.isOneway) {
+      const balU = runningBalance.get(e.u) ?? 0;
+      const balV = runningBalance.get(e.v) ?? 0;
+      // Prefer going from a node with surplus incoming edges (bal > 0) to one with surplus outgoing (bal < 0)
+      if (balV > balU) {
+        from = e.v;
+        to = e.u;
+        geom = e.geometry ? [...e.geometry].reverse() : undefined;
+      }
+    }
+
+    eulerGraph.addNode(from, nodes.get(Number(from)));
+    eulerGraph.addNode(to, nodes.get(Number(to)));
+    eulerGraph.addDirectedEdge(from, to, { id: e.id, distance: e.dist, geometry: geom });
+    runningBalance.set(from, (runningBalance.get(from) ?? 0) - 1);
+    runningBalance.set(to, (runningBalance.get(to) ?? 0) + 1);
+  }
+
+  balanceEulerianDegrees(eulerGraph, nodes, sccGraph, baseEdges, mode);
+
+  console.log(`[Worker] Heurística gulosa otimizada gerou um Grafo Euleriano com ${eulerGraph.order} nós e ${eulerGraph.size} arestas.`);
   return eulerGraph;
 }
 
@@ -610,6 +691,11 @@ export function solveMCPPAndBuildEulerianGraph(nodes: Map<number, any>, sccGraph
     constraints: {},
     variables: {}
   };
+
+  // Enforce exact integer flows on smaller graphs; larger graphs use LP + exact degree repair
+  if (sccEdges.length <= 200) {
+    model.ints = {};
+  }
 
   sccGraph.forEachNode(node => {
     model.constraints[`bal_${node}`] = { equal: 0 };
@@ -632,6 +718,10 @@ export function solveMCPPAndBuildEulerianGraph(nodes: Map<number, any>, sccGraph
       [`bal_${e.v}`]: -1,
       [`bal_${e.u}`]: 1
     };
+    if (model.ints) {
+      model.ints[`fwd_${e.id}`] = 1;
+      model.ints[`rev_${e.id}`] = 1;
+    }
   });
 
   console.log('[Worker] Enviando modelo matemático para o Solver LP. Isso pode levar alguns segundos...');
@@ -675,6 +765,9 @@ export function solveMCPPAndBuildEulerianGraph(nodes: Map<number, any>, sccGraph
       });
     }
   });
+
+  // Repair any vertex degree imbalance caused by LP fractional rounding
+  balanceEulerianDegrees(eulerGraph, nodes, sccGraph, baseEdges, mode);
 
   console.log(`[Worker] Grafo Euleriano construído com ${eulerGraph.order} nós e ${eulerGraph.size} arestas para a rota contínua.`);
   return eulerGraph;

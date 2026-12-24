@@ -719,7 +719,12 @@ describe('Full Pipeline Integration (fixtures)', () => {
 
     const { circuit, eulerGraph } = result;
 
-    // 1. Circuit is non-empty
+    // 1. Every node in eulerGraph must satisfy Eulerian balance
+    eulerGraph.forEachNode((nodeId: string) => {
+      expect(eulerGraph.inDegree(nodeId)).toBe(eulerGraph.outDegree(nodeId));
+    });
+
+    // 2. Circuit is non-empty
     expect(circuit.length).toBeGreaterThan(1);
 
     // 2. Circuit is closed: first and last node are the same
@@ -741,6 +746,10 @@ describe('Full Pipeline Integration (fixtures)', () => {
     if (!result) return;
 
     const { circuit, eulerGraph } = result;
+
+    eulerGraph.forEachNode((nodeId: string) => {
+      expect(eulerGraph.inDegree(nodeId)).toBe(eulerGraph.outDegree(nodeId));
+    });
 
     expect(circuit.length).toBeGreaterThan(1);
     expect(circuit[0]).toBe(circuit[circuit.length - 1]);
