@@ -19,6 +19,7 @@ export const Planner: React.FC = () => {
   const setSportMode = useAppStore(state => state.setSportMode);
   const bufferMeters = useAppStore(state => state.bufferMeters);
   const safetyPreference = useAppStore(state => state.safetyPreference);
+  const avoidCompleted = useAppStore(state => state.avoidCompleted);
   const { t } = useTranslation();
   const posthog = usePostHog();
 
@@ -26,6 +27,8 @@ export const Planner: React.FC = () => {
   const [routeData, setRouteData] = useState<{
     path: { lat: number; lng: number }[];
     distanceKm: number;
+    newDistanceKm?: number;
+    repeatedDistanceKm?: number;
     neighborhoodName: string | null;
   }>({
     path: [],
@@ -56,12 +59,14 @@ export const Planner: React.FC = () => {
     workerRef.current = new Worker(new URL('../workers/optimizer.worker.ts', import.meta.url), { type: 'module' });
 
     workerRef.current.onmessage = (e) => {
-      const { type, path, distance, message, rawInput } = e.data;
+      const { type, path, distance, newDistance, repeatedDistance, message, code, rawInput } = e.data;
       const activeMode = rawInput?.mode || useAppStore.getState().sportMode;
       if (type === 'success') {
         setRouteData({
           path,
           distanceKm: distance,
+          newDistanceKm: rawInput?.avoidCompleted ? newDistance : undefined,
+          repeatedDistanceKm: rawInput?.avoidCompleted ? repeatedDistance : undefined,
           neighborhoodName: currentNeighborhoodNameRef.current
         });
         setLoader({ isLoading: false, title: '', subtitle: '' });
@@ -75,7 +80,8 @@ export const Planner: React.FC = () => {
           waypoint_count: path.length,
         });
       } else if (type === 'error') {
-        alert(t('planner.errorGeneration') + ' ' + message);
+        const displayMsg = code === 'ALL_COMPLETED' ? t('planner.allCompleted') : (t('planner.errorGeneration') + ' ' + message);
+        alert(displayMsg);
         setLoader({ isLoading: false, title: '', subtitle: '' });
         posthog.capture('route_generation_failed', {
           sport_mode: activeMode,
@@ -121,12 +127,30 @@ export const Planner: React.FC = () => {
         safety: safetyPreference
       });
 
+      const activityPaths: [number, number][][] = [];
+      if (avoidCompleted && stravaPaths?.features) {
+        for (const f of stravaPaths.features) {
+          const coords = f?.geometry?.coordinates;
+          if (f?.geometry?.type === 'LineString' && Array.isArray(coords)) {
+            activityPaths.push(coords.map(([lng, lat]: [number, number]) => [lat, lng]));
+          } else if (f?.geometry?.type === 'MultiLineString' && Array.isArray(coords)) {
+            for (const line of coords) {
+              if (Array.isArray(line)) {
+                activityPaths.push(line.map(([lng, lat]: [number, number]) => [lat, lng]));
+              }
+            }
+          }
+        }
+      }
+
       workerRef.current?.postMessage({
         overpassData,
         polygon,
         mode,
         bufferMeters,
-        safety: safetyPreference
+        safety: safetyPreference,
+        avoidCompleted,
+        activityPaths
       });
     } catch (err: any) {
       alert(t('planner.errorGeneration') + ' ' + err.message);
@@ -195,6 +219,8 @@ export const Planner: React.FC = () => {
             isSharedView={false}
             isDoneMode={isDoneMode}
             currentDistanceKm={routeData.distanceKm}
+            newDistanceKm={routeData.newDistanceKm}
+            repeatedDistanceKm={routeData.repeatedDistanceKm}
             currentNeighborhoodName={routeData.neighborhoodName}
             currentPathData={routeData.path}
             onReset={handleGenerate}

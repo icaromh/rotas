@@ -14,6 +14,8 @@ interface Props {
   isDoneMode: boolean;
   isSharedView: boolean;
   currentDistanceKm: number;
+  newDistanceKm?: number;
+  repeatedDistanceKm?: number;
   currentNeighborhoodName: string | null;
   currentPathData: { lat: number; lng: number }[];
   onReset?: () => void;
@@ -26,6 +28,8 @@ export const Sidebar: React.FC<Props> = ({
   isDoneMode,
   isSharedView,
   currentDistanceKm,
+  newDistanceKm,
+  repeatedDistanceKm,
   currentNeighborhoodName,
   currentPathData,
   onReset,
@@ -136,6 +140,15 @@ export const Sidebar: React.FC<Props> = ({
               <div className="text-[12px] text-gray-500 font-medium mt-1">{t('sidebar.estTime')}</div>
             </div>
           </div>
+
+          {newDistanceKm !== undefined && repeatedDistanceKm !== undefined && (
+            <div className="text-center text-xs font-semibold text-[#4a6b46] bg-[#4a6b46]/10 rounded-lg py-1 px-2">
+              {t('sidebar.newVsRepeated', {
+                newKm: newDistanceKm.toFixed(2),
+                repeatKm: repeatedDistanceKm.toFixed(2),
+              })}
+            </div>
+          )}
 
           {!isSharedView && onSportChange && (
             <div

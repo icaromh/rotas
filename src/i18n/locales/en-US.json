@@ -9,6 +9,7 @@
     "customRoute": "Custom Route",
     "distance": "Distance",
     "estTime": "Est. time",
+    "newVsRepeated": "{{newKm}} km new · {{repeatKm}} km repeat",
     "switchSport": "Switch sport and regenerate route",
     "sport": {
       "bike": "Ride",
@@ -53,6 +54,8 @@
       "cycling": "Cycling",
       "walking": "Walking"
     },
+    "avoidCompleted": "Avoid Completed Streets",
+    "avoidCompletedHelp": "Skip streets you already walked or rode in your imported Strava/GPX activities, using them only as bridges when needed.",
     "save": "Save Settings"
   },
   "about": {
@@ -79,7 +82,8 @@
     "errorNoArea": "Please draw an area on the map first or use the Magic Wand to select a neighborhood.",
     "generatingRoute": "Generating Route",
     "analyzingBike": "Analyzing street network...",
-    "analyzingWalk": "Generating pedestrian paths..."
+    "analyzingWalk": "Generating pedestrian paths...",
+    "allCompleted": "You have already completed every street in this area!"
   },
   "draw": {
     "finish": "Finish",

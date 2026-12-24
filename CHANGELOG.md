@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.9.0] - 2026-12-24
+### Added
+- **Avoid Completed Streets (Gap-Filling Phase 1)**: Added spatial segment-coverage matching (`src/utils/coverageMatcher.ts`) comparing synced Strava/GPX activities against Overture/OSM street segments (`buildActivitySegmentGrid`, `isSegmentCompleted`).
+- **Preferences & Route Stats**: Added an **"Avoid Completed Streets"** toggle in `PreferencesModal.tsx` (`useAppStore.ts`) that skips already-completed streets as required targets in `optimizer.worker.ts` (keeping them as low-cost `1.5x` inside-polygon bridges), shows a **New vs. Repeated** km breakdown in `Sidebar.tsx`, and alerts cleanly when an area is 100% completed. Localized in `en-US`, `pt-BR`, and `es-ES` with unit tests (`tests/coverageMatcher.test.ts`).
+
 ## [2.8.0] - 2026-12-24
 ### Added
 - **User Accounts & Cloud Activity Sync (Cloudflare D1)**: Added `rotas-db` Cloudflare D1 database (`migrations/0001_initial.sql`) with `users`, `sessions`, and `activities` tables.

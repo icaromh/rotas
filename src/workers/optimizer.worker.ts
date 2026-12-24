@@ -1,4 +1,9 @@
 import solver from 'javascript-lp-solver';
+import {
+  buildActivitySegmentGrid,
+  isSegmentCompleted,
+  type ActivitySegmentGrid,
+} from '../utils/coverageMatcher';
 
 console.log('[Worker] Worker module carregado e inicializado com sucesso.');
 
@@ -243,6 +248,7 @@ export interface BaseEdge {
   dist: number;
   isOneway: boolean;
   isTarget: boolean;
+  isCompleted?: boolean;
   /** Intermediate node coordinates (excluding u and v) when contracted into a super-edge */
   geometry?: { lat: number; lon: number }[];
 }
@@ -299,6 +305,7 @@ export function contractGraph(
     if (
       e1.isTarget !== e2.isTarget ||
       e1.isOneway !== e2.isOneway ||
+      Boolean(e1.isCompleted) !== Boolean(e2.isCompleted) ||
       inc[0].other === inc[1].other
     ) {
       isAnchor.add(nodeId);
@@ -372,6 +379,7 @@ export function contractGraph(
         dist: totalDist,
         isOneway: firstEdge.isOneway,
         isTarget: firstEdge.isTarget,
+        isCompleted: firstEdge.isCompleted,
         geometry,
       });
     }
@@ -432,8 +440,15 @@ function isPointInOrNearPolygon(point: {lat: number, lng: number}, polygon: {lat
   return false;
 }
 
-export function buildBaseData(overpassData: any, mode: string, polygon: {lat: number, lng: number}[], bufferMeters: number = 20) {
-  console.log(`[Worker] Step 2: Construindo grafo base com bufferMeters: ${bufferMeters}m`);
+export function buildBaseData(
+  overpassData: any,
+  mode: string,
+  polygon: {lat: number, lng: number}[],
+  bufferMeters: number = 20,
+  completedGrid?: ActivitySegmentGrid,
+  avoidCompleted: boolean = false
+) {
+  console.log(`[Worker] Step 2: Construindo grafo base com bufferMeters: ${bufferMeters}m, avoidCompleted: ${avoidCompleted}`);
   const nodes = new Map<number, any>();
   
   for (const element of overpassData.elements) {
@@ -469,16 +484,24 @@ export function buildBaseData(overpassData: any, mode: string, polygon: {lat: nu
 
         // Require the midpoint (or both endpoints) to be inside/near the polygon
         // so long boundary-touching segments outside the polygon don't protrude.
-        const isTarget =
+        const inPolygon =
           isPointInOrNearPolygon({ lat: midLat, lng: midLng }, polygon, bufferDegrees) ||
           (isPointInOrNearPolygon({ lat: posU.lat, lng: posU.lon }, polygon, bufferDegrees) &&
             isPointInOrNearPolygon({ lat: posV.lat, lng: posV.lon }, polygon, bufferDegrees));
+
+        const isCompleted =
+          inPolygon && completedGrid
+            ? isSegmentCompleted(posU.lat, posU.lon, posV.lat, posV.lon, completedGrid)
+            : false;
+
+        const isTarget = inPolygon && !(avoidCompleted && isCompleted);
 
         baseEdges.push({
           u: String(u),
           v: String(v),
           dist,
           isTarget,
+          isCompleted,
           id: `${element.id}_${i}`,
           isOneway
         });
@@ -547,15 +570,15 @@ export function balanceEulerianDegrees(
 
   for (const e of baseEdges) {
     if (!sccGraph.hasNode(e.u) || !sccGraph.hasNode(e.v)) continue;
-    const outsidePenalty = e.isTarget ? 1 : 5;
+    const transitPenalty = e.isTarget ? 1 : (e.isCompleted ? 1.5 : 5);
     adj.get(e.u)!.push({
       to: e.v,
-      cost: e.dist * outsidePenalty,
+      cost: e.dist * transitPenalty,
       dist: e.dist,
       id: e.id,
       geometry: e.geometry,
     });
-    const revPenalty = ((e.isOneway && mode === 'bike') ? 2000 : 1) * outsidePenalty;
+    const revPenalty = ((e.isOneway && mode === 'bike') ? 2000 : 1) * transitPenalty;
     adj.get(e.v)!.push({
       to: e.u,
       cost: e.dist * revPenalty,
@@ -703,15 +726,15 @@ export function solveMCPPAndBuildEulerianGraph(nodes: Map<number, any>, sccGraph
 
   sccEdges.forEach(e => {
     model.constraints[`req_${e.id}`] = { min: e.isTarget ? 1 : 0 };
-    const outsidePenalty = e.isTarget ? 1 : 5;
+    const transitPenalty = e.isTarget ? 1 : (e.isCompleted ? 1.5 : 5);
     
     model.variables[`fwd_${e.id}`] = {
-      cost: e.dist * outsidePenalty,
+      cost: e.dist * transitPenalty,
       [`req_${e.id}`]: 1,
       [`bal_${e.u}`]: -1,
       [`bal_${e.v}`]: 1
     };
-    const penalty = ((e.isOneway && mode === 'bike') ? 2000 : 1) * outsidePenalty;
+    const penalty = ((e.isOneway && mode === 'bike') ? 2000 : 1) * transitPenalty;
     model.variables[`rev_${e.id}`] = {
       cost: e.dist * penalty,
       [`req_${e.id}`]: 1,
@@ -750,7 +773,12 @@ export function solveMCPPAndBuildEulerianGraph(nodes: Map<number, any>, sccGraph
     for (let i = 0; i < fwdCount; i++) {
       eulerGraph.addNode(e.u, nodes.get(Number(e.u)));
       eulerGraph.addNode(e.v, nodes.get(Number(e.v)));
-      eulerGraph.addDirectedEdge(e.u, e.v, { id: e.id, distance: e.dist, geometry: e.geometry });
+      eulerGraph.addDirectedEdge(e.u, e.v, {
+        id: e.id,
+        distance: e.dist,
+        isCompleted: e.isCompleted,
+        geometry: e.geometry,
+      });
     }
 
     // REV edges
@@ -761,6 +789,7 @@ export function solveMCPPAndBuildEulerianGraph(nodes: Map<number, any>, sccGraph
       eulerGraph.addDirectedEdge(e.v, e.u, {
         id: e.id,
         distance: e.dist,
+        isCompleted: e.isCompleted,
         geometry: e.geometry ? [...e.geometry].reverse() : undefined,
       });
     }
@@ -1024,7 +1053,15 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
 if (typeof self !== 'undefined') {
 self.onmessage = async (e: MessageEvent<any>) => {
   console.log('[Worker] Recebida solicitação de geração de rota:', e.data);
-  const { polygon, mode, overpassData, bufferMeters = 20, safety = 'any' } = e.data;
+  const {
+    polygon,
+    mode,
+    overpassData,
+    bufferMeters = 20,
+    safety = 'any',
+    avoidCompleted = false,
+    activityPaths = [],
+  } = e.data;
   
   if (!overpassData) {
     self.postMessage({ type: 'error', message: 'Faltam dados do Overpass API para processamento.', rawInput: { polygon, mode } });
@@ -1032,11 +1069,39 @@ self.onmessage = async (e: MessageEvent<any>) => {
   }
 
   try {
+    let completedGrid: ActivitySegmentGrid | undefined;
+    if (avoidCompleted && Array.isArray(activityPaths) && activityPaths.length > 0 && Array.isArray(polygon) && polygon.length > 0) {
+      let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+      for (const p of polygon) {
+        if (p.lat < minLat) minLat = p.lat;
+        if (p.lat > maxLat) maxLat = p.lat;
+        if (p.lng < minLng) minLng = p.lng;
+        if (p.lng > maxLng) maxLng = p.lng;
+      }
+      const pad = 0.005;
+      completedGrid = buildActivitySegmentGrid(activityPaths, {
+        minLat: minLat - pad,
+        maxLat: maxLat + pad,
+        minLng: minLng - pad,
+        maxLng: maxLng + pad,
+      });
+    }
+
     // 2. Build Base Data
-    const { nodes, baseEdges } = buildBaseData(overpassData, mode, polygon, bufferMeters);
+    const { nodes, baseEdges } = buildBaseData(overpassData, mode, polygon, bufferMeters, completedGrid, avoidCompleted);
     
     if (baseEdges.length === 0) {
       self.postMessage({ type: 'error', message: 'Nenhuma rua válida encontrada nesta região para o modo selecionado.', rawInput: { polygon, mode, overpassData } });
+      return;
+    }
+
+    if (avoidCompleted && !baseEdges.some(edge => edge.isTarget)) {
+      self.postMessage({
+        type: 'error',
+        code: 'ALL_COMPLETED',
+        message: 'All streets in this area are already completed!',
+        rawInput: { polygon, mode, overpassData }
+      });
       return;
     }
 
@@ -1071,6 +1136,8 @@ self.onmessage = async (e: MessageEvent<any>) => {
     
     // Calculate total distance and format path (unpacking super-edge geometries)
     let totalDistanceMeters = 0;
+    let newDistanceMeters = 0;
+    const seenEdgeIds = new Set<string>();
     const finalPath: {lat: number, lng: number}[] = [];
     
     for (let i = 0; i < circuitNodeIds.length - 1; i++) {
@@ -1084,7 +1151,12 @@ self.onmessage = async (e: MessageEvent<any>) => {
       const edges = eulerGraph.outEdges(u, v);
       if (edges.length > 0) {
           const edgeAttr = edges[0].attributes;
-          totalDistanceMeters += edgeAttr.distance || 0;
+          const segDist = edgeAttr.distance || 0;
+          totalDistanceMeters += segDist;
+          if (!edgeAttr.isCompleted && edgeAttr.id && !seenEdgeIds.has(edgeAttr.id)) {
+            seenEdgeIds.add(edgeAttr.id);
+            newDistanceMeters += segDist;
+          }
           if (Array.isArray(edgeAttr.geometry)) {
             for (const pt of edgeAttr.geometry) {
               finalPath.push({ lat: pt.lat, lng: pt.lon });
@@ -1098,17 +1170,21 @@ self.onmessage = async (e: MessageEvent<any>) => {
       finalPath.push({ lat: posV.lat, lng: posV.lon });
     }
     
+    const repeatedDistanceMeters = Math.max(0, totalDistanceMeters - newDistanceMeters);
     console.log(`[Worker] Rota finalizada. Distância total apurada: ${(totalDistanceMeters / 1000).toFixed(2)} km`);
     self.postMessage({ 
       type: 'success', 
       path: finalPath, 
       distance: totalDistanceMeters / 1000,
+      newDistance: newDistanceMeters / 1000,
+      repeatedDistance: repeatedDistanceMeters / 1000,
       rawInput: {
         polygon,
         mode,
         overpassData,
         bufferMeters,
-        safety
+        safety,
+        avoidCompleted
       }
     });
     

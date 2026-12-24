@@ -9,6 +9,7 @@
     "customRoute": "Ruta Personalizada",
     "distance": "Distancia",
     "estTime": "Tiempo est.",
+    "newVsRepeated": "{{newKm}} km nuevos · {{repeatKm}} km repetidos",
     "switchSport": "Cambiar deporte y regenerar ruta",
     "sport": {
       "bike": "Bici",
@@ -53,6 +54,8 @@
       "cycling": "Ciclismo",
       "walking": "Caminata"
     },
+    "avoidCompleted": "Evitar Calles Completadas",
+    "avoidCompletedHelp": "Omite calles que ya hayas recorrido en tus actividades de Strava/GPX, usándolas solo como puente cuando sea necesario.",
     "save": "Guardar Ajustes"
   },
   "about": {
@@ -79,7 +82,8 @@
     "errorNoArea": "Por favor, dibuje un área en el mapa primero o use la Varita Mágica para seleccionar un barrio.",
     "generatingRoute": "Generando Ruta",
     "analyzingBike": "Analizando la red de calles...",
-    "analyzingWalk": "Generando rutas peatonales..."
+    "analyzingWalk": "Generando rutas peatonales...",
+    "allCompleted": "¡Ya has recorrido todas las calles en esta área!"
   },
   "draw": {
     "finish": "Finalizar",

@@ -150,8 +150,6 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
     const next = !showPaths;
     if (next) {
       onPathsFetched?.(activitiesToFeatureCollection(activities));
-    } else {
-      onPathsFetched?.({ type: 'FeatureCollection', features: [] });
     }
     setShowPaths?.(next);
   };
