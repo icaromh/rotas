@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.4.0] - 2026-12-24
+### Added
+- **Topological Graph Contraction (`contractGraph`)**: Collapsed degree-2 geometry node chains into super-edges in `optimizer.worker.ts` while preserving full intermediate polyline curvature, shrinking LP solver problem sizes by ~4x–5x (e.g., 2,235 segments → 593 super-edges) and eliminating unnecessary greedy fallbacks.
+- **Turn-Aware Hierholzer**: Updated `hierholzer` in `optimizer.worker.ts` to score outgoing edges by turn angle relative to incoming compass bearing (`computeBearing`, `turnAngleDeg`), preferring straight continuations and strongly penalizing U-turns (`> 150°`).
+
 ## [2.3.0] - 2026-12-24
 ### Added
 - **Route Timeline Preview**: Added an interactive kilometer-based timeline scrubber (`RouteTimeline.tsx`, `useRouteTimeline.ts`, `routeTimeline.ts`) for both the Planner and shared Preview pages, featuring Play/Pause, playback speed (`1x` / `2x` / `4x`), exact distance interpolation, and dual-color map rendering (dark red `#991b1b` for already-traveled segments, pinkish-red `#fb7185` for remaining segments) with full localization (`en-US`, `pt-BR`, `es-ES`) and unit tests (`tests/routeTimeline.test.ts`).

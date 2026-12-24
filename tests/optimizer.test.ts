@@ -24,9 +24,12 @@ import {
   CustomMultiGraph,
   extractLargestSCC,
   buildBaseData,
+  contractGraph,
   solveMCPPAndBuildEulerianGraph,
   hierholzer,
   isPointInPolygon,
+  computeBearing,
+  turnAngleDeg,
   type BaseEdge,
 } from '../src/workers/optimizer.worker';
 
@@ -698,8 +701,11 @@ describe('Full Pipeline Integration (fixtures)', () => {
     const sccGraph = extractLargestSCC(sccCheckGraph);
     if (sccGraph.order === 0) return null;
 
+    // Step 3.5 – contract degree-2 geometry nodes
+    const { contractedEdges, contractedScc } = contractGraph(nodes, sccGraph, baseEdges);
+
     // Step 4 – solve MCPP → Eulerian graph
-    const eulerGraph = solveMCPPAndBuildEulerianGraph(nodes, sccGraph, baseEdges, mode);
+    const eulerGraph = solveMCPPAndBuildEulerianGraph(nodes, contractedScc, contractedEdges, mode);
 
     // Step 5 – extract Eulerian circuit
     const circuit = hierholzer(eulerGraph);
@@ -745,4 +751,56 @@ describe('Full Pipeline Integration (fixtures)', () => {
       expect(eulerGraph.hasDirectedEdge(u, v)).toBe(true);
     }
   }, 60_000);
+});
+
+// ---------------------------------------------------------------------------
+// Suite 8 – Graph Contraction & Bearing-Aware Hierholzer
+// ---------------------------------------------------------------------------
+
+describe('contractGraph & bearing utilities', () => {
+  it('computes compass bearings and turn angles accurately', () => {
+    const north = computeBearing(0, 0, 1, 0);
+    const east = computeBearing(0, 0, 0, 1);
+    const south = computeBearing(0, 0, -1, 0);
+    expect(north).toBeCloseTo(0, 1);
+    expect(east).toBeCloseTo(90, 1);
+    expect(south).toBeCloseTo(180, 1);
+    expect(turnAngleDeg(north, east)).toBeCloseTo(90, 1);
+    expect(turnAngleDeg(north, south)).toBeCloseTo(180, 1);
+  });
+
+  it('contracts a chain of degree-2 nodes into a single super-edge with preserved geometry', () => {
+    const nodes = new Map<number, any>([
+      [1, { lat: 0, lon: 0 }],
+      [2, { lat: 0.001, lon: 0 }],
+      [3, { lat: 0.002, lon: 0 }],
+      [4, { lat: 0.003, lon: 0 }],
+      // Branch at nodes 1 and 4 so both are anchors (deg = 3)
+      [5, { lat: 0.0015, lon: 0.001 }],
+    ]);
+
+    const baseEdges: BaseEdge[] = [
+      { id: '10_0', u: '1', v: '2', dist: 111, isOneway: false, isTarget: true },
+      { id: '10_1', u: '2', v: '3', dist: 111, isOneway: false, isTarget: true },
+      { id: '10_2', u: '3', v: '4', dist: 111, isOneway: false, isTarget: true },
+      { id: '11_0', u: '4', v: '5', dist: 111, isOneway: false, isTarget: true },
+      { id: '11_1', u: '5', v: '1', dist: 111, isOneway: false, isTarget: true },
+      { id: '12_0', u: '4', v: '1', dist: 333, isOneway: false, isTarget: true },
+    ];
+
+    const scc = new CustomMultiGraph();
+    for (const e of baseEdges) {
+      scc.addNode(e.u, nodes.get(Number(e.u)));
+      scc.addNode(e.v, nodes.get(Number(e.v)));
+      scc.addDirectedEdge(e.u, e.v, { distance: e.dist, id: e.id });
+      scc.addDirectedEdge(e.v, e.u, { distance: e.dist, id: e.id });
+    }
+
+    const { contractedEdges } = contractGraph(nodes, scc, baseEdges);
+    // The 3-segment chain 1-2-3-4 collapses into 1 super-edge (+ 4->5 + 4->1 = 3 super-edges total)
+    expect(contractedEdges).toHaveLength(3);
+    const chainEdge = contractedEdges.find(e => e.geometry && e.geometry.length === 2);
+    expect(chainEdge).toBeDefined();
+    expect(chainEdge!.dist).toBeCloseTo(333, 0);
+  });
 });
