@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAppStore } from '../store/useAppStore';
-import { StopCircleIcon, PlayCircleIcon, ShareIcon, RefreshIcon } from './icons';
+import { StopCircleIcon, PlayCircleIcon, ShareIcon, RefreshIcon, BikeIcon, WalkIcon } from './icons';
 import { Button } from './ui/Button';
 import { ExportGpxButton } from './ExportGpxButton';
 import { encodeRoute } from '../utils/routeSharing';
@@ -17,6 +17,7 @@ interface Props {
   currentNeighborhoodName: string | null;
   currentPathData: { lat: number; lng: number }[];
   onReset?: () => void;
+  onSportChange?: (mode: 'bike' | 'walk') => void;
 }
 
 export const Sidebar: React.FC<Props> = ({
@@ -27,7 +28,8 @@ export const Sidebar: React.FC<Props> = ({
   currentDistanceKm,
   currentNeighborhoodName,
   currentPathData,
-  onReset
+  onReset,
+  onSportChange
 }) => {
   const sportMode = useAppStore(state => state.sportMode);
   const { t } = useTranslation();
@@ -134,6 +136,43 @@ export const Sidebar: React.FC<Props> = ({
               <div className="text-[12px] text-gray-500 font-medium mt-1">{t('sidebar.estTime')}</div>
             </div>
           </div>
+
+          {!isSharedView && onSportChange && (
+            <div
+              role="group"
+              aria-label={t('sidebar.switchSport')}
+              className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl border border-gray-200/70 mt-1"
+            >
+              <button
+                type="button"
+                id="switch-sport-bike"
+                aria-pressed={sportMode === 'bike'}
+                onClick={() => onSportChange('bike')}
+                className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  sportMode === 'bike'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-800'
+                }`}
+              >
+                <BikeIcon size={15} />
+                {t('sidebar.sport.bike')}
+              </button>
+              <button
+                type="button"
+                id="switch-sport-walk"
+                aria-pressed={sportMode === 'walk'}
+                onClick={() => onSportChange('walk')}
+                className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  sportMode === 'walk'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-800'
+                }`}
+              >
+                <WalkIcon size={15} />
+                {t('sidebar.sport.walk')}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

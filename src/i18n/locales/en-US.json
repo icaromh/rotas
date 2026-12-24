@@ -9,6 +9,7 @@
     "customRoute": "Custom Route",
     "distance": "Distance",
     "estTime": "Est. time",
+    "switchSport": "Switch sport and regenerate route",
     "sport": {
       "bike": "Ride",
       "walk": "Walk"

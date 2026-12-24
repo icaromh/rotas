@@ -16,6 +16,7 @@ import { usePostHog } from 'posthog-js/react';
 
 export const Planner: React.FC = () => {
   const sportMode = useAppStore(state => state.sportMode);
+  const setSportMode = useAppStore(state => state.setSportMode);
   const bufferMeters = useAppStore(state => state.bufferMeters);
   const safetyPreference = useAppStore(state => state.safetyPreference);
   const { t } = useTranslation();
@@ -55,7 +56,8 @@ export const Planner: React.FC = () => {
     workerRef.current = new Worker(new URL('../workers/optimizer.worker.ts', import.meta.url), { type: 'module' });
 
     workerRef.current.onmessage = (e) => {
-      const { type, path, distance, message } = e.data;
+      const { type, path, distance, message, rawInput } = e.data;
+      const activeMode = rawInput?.mode || useAppStore.getState().sportMode;
       if (type === 'success') {
         setRouteData({
           path,
@@ -65,7 +67,7 @@ export const Planner: React.FC = () => {
         setLoader({ isLoading: false, title: '', subtitle: '' });
         setIsDoneMode(true);
         posthog.capture('route_generated', {
-          sport_mode: sportMode,
+          sport_mode: activeMode,
           distance_km: distance,
           neighborhood_name: currentNeighborhoodNameRef.current,
           buffer_meters: bufferMeters,
@@ -76,7 +78,7 @@ export const Planner: React.FC = () => {
         alert(t('planner.errorGeneration') + ' ' + message);
         setLoader({ isLoading: false, title: '', subtitle: '' });
         posthog.capture('route_generation_failed', {
-          sport_mode: sportMode,
+          sport_mode: activeMode,
           buffer_meters: bufferMeters,
           safety_preference: safetyPreference,
           error_message: message,
@@ -101,6 +103,37 @@ export const Planner: React.FC = () => {
     setIsDoneMode(false);
   };
 
+  const generateRouteForPolygon = async (
+    polygon: { lat: number; lng: number }[],
+    mode: 'bike' | 'walk'
+  ) => {
+    setLoader({
+      isLoading: true,
+      title: t('planner.generatingRoute'),
+      subtitle: mode === 'bike' ? t('planner.analyzingBike') : t('planner.analyzingWalk')
+    });
+
+    try {
+      const overpassData = await roadNetworkMutation.mutateAsync({
+        polygon,
+        mode,
+        bufferMeters,
+        safety: safetyPreference
+      });
+
+      workerRef.current?.postMessage({
+        overpassData,
+        polygon,
+        mode,
+        bufferMeters,
+        safety: safetyPreference
+      });
+    } catch (err: any) {
+      alert(t('planner.errorGeneration') + ' ' + err.message);
+      setLoader({ isLoading: false, title: '', subtitle: '' });
+    }
+  };
+
   const handleGenerate = async () => {
     if (isDoneMode) {
       // Start over
@@ -116,30 +149,19 @@ export const Planner: React.FC = () => {
       return;
     }
 
-    setLoader({
-      isLoading: true,
-      title: t('planner.generatingRoute'),
-      subtitle: sportMode === 'bike' ? t('planner.analyzingBike') : t('planner.analyzingWalk')
+    await generateRouteForPolygon(currentPolygonBounds.current, sportMode);
+  };
+
+  const handleSportSwitch = async (newMode: 'bike' | 'walk') => {
+    if (newMode === sportMode) return;
+    posthog.capture('sport_mode_changed', {
+      from_mode: sportMode,
+      to_mode: newMode,
+      context: 'preview_switch',
     });
-
-    try {
-      const overpassData = await roadNetworkMutation.mutateAsync({
-        polygon: currentPolygonBounds.current,
-        mode: sportMode,
-        bufferMeters,
-        safety: safetyPreference
-      });
-
-      workerRef.current?.postMessage({
-        overpassData,
-        polygon: currentPolygonBounds.current,
-        mode: sportMode,
-        bufferMeters,
-        safety: safetyPreference
-      });
-    } catch (err: any) {
-      alert(t('planner.errorGeneration') + ' ' + err.message);
-      setLoader({ isLoading: false, title: '', subtitle: '' });
+    setSportMode(newMode);
+    if (currentPolygonBounds.current) {
+      await generateRouteForPolygon(currentPolygonBounds.current, newMode);
     }
   };
 
@@ -176,6 +198,7 @@ export const Planner: React.FC = () => {
             currentNeighborhoodName={routeData.neighborhoodName}
             currentPathData={routeData.path}
             onReset={handleGenerate}
+            onSportChange={handleSportSwitch}
           />
           <Toolbar 
             onOpenSettings={() => setIsSettingsOpen(true)}

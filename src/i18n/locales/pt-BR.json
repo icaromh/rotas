@@ -9,6 +9,7 @@
     "customRoute": "Rota Personalizada",
     "distance": "Distância",
     "estTime": "Tempo est.",
+    "switchSport": "Trocar esporte e regenerar rota",
     "sport": {
       "bike": "Pedal",
       "walk": "Caminhada"

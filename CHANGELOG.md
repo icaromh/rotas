@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.7.0] - 2026-12-24
+### Added
+- **In-Preview Sport Switcher**: Added a Bike/Walk segmented toggle (`#switch-sport-bike` / `#switch-sport-walk`) in `Sidebar.tsx` when viewing a generated route in `Planner.tsx`, allowing users to switch between cycling and walking and immediately regenerate the route for the same polygon without redrawing. Localized in `en-US`, `pt-BR`, and `es-ES`.
+
 ## [2.6.0] - 2026-12-24
 ### Added
 - **Watch-Ready GPX Turn Waypoints (`extractTurnWaypoints`)**: Enhanced `buildGpxContent` in `src/utils/gpxExport.ts` to emit GPX 1.1 `<wpt>` elements for `Start`, `Turn Right`, `Sharp Right`, `Turn Left`, `Sharp Left`, `U-turn`, and `Finish` with kilometer markers and standard watch symbols (`Flag, Green`, `Right`, `Left`, `U-Turn`, `Flag, Checkered`), XML escaping, and unit tests in `tests/gpxExport.test.ts`.
