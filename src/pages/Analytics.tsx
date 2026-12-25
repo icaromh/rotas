@@ -165,15 +165,18 @@ export const Analytics: React.FC = () => {
       return;
     }
 
+    const fogStyle = mapTheme === 'pixel' ? 'pixel' : 'clouds';
+
     if (!fogLayerRef.current) {
       fogLayerRef.current = new (FogOverlayLayer as any)(
         stravaPaths || { type: 'FeatureCollection', features: [] },
-        DEFAULT_CLOUD_CONFIG
+        { ...DEFAULT_CLOUD_CONFIG, fogStyle }
       ).addTo(map);
     } else {
+      fogLayerRef.current.setOptions({ fogStyle });
       fogLayerRef.current.setGeoJSON(stravaPaths || { type: 'FeatureCollection', features: [] });
     }
-  }, [fogMode, stravaPaths]);
+  }, [fogMode, stravaPaths, mapTheme]);
 
   // Render colored neighborhood completion polygons + % badges on map
   useEffect(() => {

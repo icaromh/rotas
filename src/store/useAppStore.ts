@@ -9,7 +9,7 @@ const AppStateSchema = z.object({
   avoidCompleted: z.boolean(),
   closeLoop: z.boolean(),
   fogMode: z.boolean(),
-  mapTheme: z.enum(['classic', 'pokemon', 'parchment', 'dark']),
+  mapTheme: z.enum(['classic', 'pokemon', 'pixel', 'parchment', 'dark']),
   stravaOpacity: z.number().min(0).max(1),
   stravaColor: z.string(),
 });
@@ -60,7 +60,7 @@ export const useAppStore = create<AppStore>((set) => {
     if (savedAvoid !== null) initialAvoidCompleted = savedAvoid === 'true';
     if (savedCloseLoop !== null) initialCloseLoop = savedCloseLoop !== 'false';
     if (savedFog !== null) initialFogMode = savedFog === 'true';
-    if (savedTheme !== null && ['classic', 'pokemon', 'parchment', 'dark'].includes(savedTheme)) {
+    if (savedTheme !== null && ['classic', 'pokemon', 'pixel', 'parchment', 'dark'].includes(savedTheme)) {
       initialMapTheme = savedTheme as AppState['mapTheme'];
     }
     if (savedOpacity !== null) initialStravaOpacity = parseFloat(savedOpacity);

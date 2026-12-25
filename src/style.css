@@ -391,6 +391,14 @@ input[type="range"].route-timeline-slider:focus-visible {
 
 /* --- Fantasy / Pokémon-Inspired Map Themes --- */
 /* Apply filters directly to img.leaflet-tile (never .leaflet-tile-pane) and keep map-theme-* on the outer wrapper so React never overwrites Leaflet's .leaflet-container class */
+.map-theme-pixel .leaflet-container {
+  background-color: #f3e8ce !important;
+}
+.map-theme-pixel .leaflet-tile {
+  /* Warm sunlit cream-and-sand retro RPG town palette */
+  filter: sepia(0.28) saturate(1.38) contrast(1.07) brightness(1.03) hue-rotate(-8deg);
+}
+
 .map-theme-pokemon .leaflet-container {
   background-color: #c7ebd1 !important;
 }

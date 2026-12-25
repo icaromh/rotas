@@ -223,6 +223,7 @@
   "mapTheme": {
     "title": "Estilo do Mapa",
     "classic": "Clássico",
+    "pixel": "Pixel RPG",
     "pokemon": "Aventura",
     "parchment": "Atlas RPG",
     "dark": "Noturno"

@@ -24,9 +24,22 @@ export const DEFAULT_CLOUD_CONFIG: CloudConfig = {
   minAlpha: 0.96,
 };
 
+export type FogStyle = 'clouds' | 'pixel';
+
 export interface FogOverlayOptions extends L.LayerOptions, Partial<CloudConfig> {
   padding?: number;
+  fogStyle?: FogStyle;
 }
+
+/** 4x4 ordered Bayer threshold matrix normalized to (0, 1) for retro pixel-art fog dithering */
+const BAYER_4X4 = [
+  [1 / 17, 9 / 17, 3 / 17, 11 / 17],
+  [13 / 17, 5 / 17, 15 / 17, 7 / 17],
+  [4 / 17, 12 / 17, 2 / 17, 10 / 17],
+  [16 / 17, 8 / 17, 14 / 17, 6 / 17],
+];
+
+const PIXEL_BLOCK_SIZE = 4;
 
 interface IndexedPath {
   points: L.LatLng[];
@@ -157,6 +170,7 @@ function getCloudTileCanvas(cfg: CloudConfig): HTMLCanvasElement {
 export const FogOverlayLayer = L.Layer.extend({
   options: {
     padding: 0.4,
+    fogStyle: 'clouds' as FogStyle,
     ...DEFAULT_CLOUD_CONFIG,
   },
 
@@ -331,6 +345,11 @@ export const FogOverlayLayer = L.Layer.extend({
     const bounds = this._bounds;
     if (!bounds) return;
 
+    if (this.options.fogStyle === 'pixel') {
+      this._redrawPixelFog();
+      return;
+    }
+
     const min = bounds.min!;
     const bSize = bounds.getSize();
 
@@ -415,6 +434,159 @@ export const FogOverlayLayer = L.Layer.extend({
         ctx.fill();
       }
     }
+  },
+
+  /**
+   * Renders a retro pixel-art deep indigo-purple Fog of War with world-locked 4x4 Bayer
+   * ordered dithering along cleared edges so the map underneath stays faintly visible in the fog.
+   */
+  _redrawPixelFog: function () {
+    const ctx = this._ctx as CanvasRenderingContext2D;
+    const bounds = this._bounds as L.Bounds;
+    const min = bounds.min!;
+    const bSize = bounds.getSize();
+
+    const block = PIXEL_BLOCK_SIZE;
+    const lowW = Math.max(1, Math.ceil(bSize.x / block));
+    const lowH = Math.max(1, Math.ceil(bSize.y / block));
+
+    if (!this._pixelCanvas) {
+      this._pixelCanvas = document.createElement('canvas');
+      this._pixelCtx = this._pixelCanvas.getContext('2d', { willReadFrequently: true })!;
+    }
+    const pCanvas = this._pixelCanvas as HTMLCanvasElement;
+    const pCtx = this._pixelCtx as CanvasRenderingContext2D;
+
+    if (pCanvas.width !== lowW || pCanvas.height !== lowH) {
+      pCanvas.width = lowW;
+      pCanvas.height = lowH;
+    }
+
+    // 1. Build low-res fog mask (alpha 255 = full fog, 0 = cleared, intermediate = dither band)
+    pCtx.globalCompositeOperation = 'source-over';
+    pCtx.globalAlpha = 1;
+    pCtx.fillStyle = '#ffffff';
+    pCtx.fillRect(0, 0, lowW, lowH);
+
+    const hasPaths = this._paths.length > 0;
+    const hasLive = this._liveTrail.length > 0;
+
+    if (hasPaths || hasLive) {
+      const brushPx = this._computeBrushPx() / block;
+      const viewGeoBounds = this._map.getBounds().pad(this.options.padding + 0.1);
+      const visiblePaths: L.LatLng[][] = [];
+
+      if (hasPaths) {
+        for (const item of this._paths as IndexedPath[]) {
+          if (!viewGeoBounds.intersects(item.bounds)) continue;
+          visiblePaths.push(item.points);
+        }
+      }
+      if (hasLive && this._liveTrail.length >= 2) {
+        visiblePaths.push(this._liveTrail);
+      }
+
+      pCtx.globalCompositeOperation = 'destination-out';
+      pCtx.strokeStyle = 'rgba(0,0,0,1)';
+      pCtx.fillStyle = 'rgba(0,0,0,1)';
+      pCtx.lineJoin = 'round';
+      pCtx.lineCap = 'round';
+
+      // Multi-ring soft gradient so Bayer dithering produces a rich chunky retro edge
+      const passes = [
+        { widthMult: 2.0, alpha: 0.22 },
+        { widthMult: 1.65, alpha: 0.34 },
+        { widthMult: 1.32, alpha: 0.52 },
+        { widthMult: 1.0, alpha: 1.0 },
+      ];
+
+      if (visiblePaths.length > 0) {
+        pCtx.beginPath();
+        for (const pts of visiblePaths) {
+          if (pts.length === 0) continue;
+          let prevLL = pts[0];
+          let pt = this._map.latLngToLayerPoint(prevLL);
+          pCtx.moveTo((pt.x - min.x) / block, (pt.y - min.y) / block);
+
+          for (let i = 1; i < pts.length; i++) {
+            const currLL = pts[i];
+            const currPt = this._map.latLngToLayerPoint(currLL);
+            const lx = (currPt.x - min.x) / block;
+            const ly = (currPt.y - min.y) / block;
+            if (prevLL.distanceTo(currLL) > MAX_SEGMENT_JUMP_METERS) {
+              pCtx.moveTo(lx, ly);
+            } else {
+              pCtx.lineTo(lx, ly);
+            }
+            prevLL = currLL;
+          }
+        }
+        for (const pass of passes) {
+          pCtx.globalAlpha = pass.alpha;
+          pCtx.lineWidth = Math.max(1.5, brushPx * pass.widthMult);
+          pCtx.stroke();
+        }
+      }
+
+      if (hasLive) {
+        const lastPt = this._map.latLngToLayerPoint(this._liveTrail[this._liveTrail.length - 1]);
+        const lx = (lastPt.x - min.x) / block;
+        const ly = (lastPt.y - min.y) / block;
+        const baseR = Math.max(brushPx * 0.9, 4);
+        for (const pass of passes) {
+          pCtx.globalAlpha = pass.alpha;
+          pCtx.beginPath();
+          pCtx.arc(lx, ly, baseR * pass.widthMult, 0, Math.PI * 2);
+          pCtx.fill();
+        }
+      }
+    }
+
+    // 2. Apply world-locked 4x4 Bayer dithering + retro indigo-purple checkerboard texture
+    const img = pCtx.getImageData(0, 0, lowW, lowH);
+    const data = img.data;
+    const worldOffsetX = Math.floor(min.x / block);
+    const worldOffsetY = Math.floor(min.y / block);
+
+    for (let y = 0; y < lowH; y++) {
+      const wy = y + worldOffsetY;
+      const bayerRow = BAYER_4X4[((wy % 4) + 4) % 4];
+      const rowOffset = y * lowW * 4;
+
+      for (let x = 0; x < lowW; x++) {
+        const idx = rowOffset + x * 4;
+        const mask = data[idx + 3] / 255;
+
+        if (mask <= 0.02) {
+          data[idx + 3] = 0;
+          continue;
+        }
+
+        const wx = x + worldOffsetX;
+        const threshold = bayerRow[((wx % 4) + 4) % 4];
+
+        if (mask > threshold) {
+          // Subtle 2x2 retro purple checkerboard texture (lets unexplored roads show faintly underneath)
+          const checker = ((wx & 1) ^ (wy & 1)) === 0;
+          data[idx] = checker ? 52 : 66;     // R (#342754 / #423368)
+          data[idx + 1] = checker ? 39 : 51; // G
+          data[idx + 2] = checker ? 84 : 104;// B
+          data[idx + 3] = 216;               // ~85% opacity so buildings/roads faintly show through
+        } else {
+          data[idx + 3] = 0;
+        }
+      }
+    }
+
+    pCtx.putImageData(img, 0, 0);
+
+    // 3. Blit onto the main Leaflet canvas with nearest-neighbor scaling for razor-sharp pixels
+    ctx.clearRect(min.x, min.y, bSize.x, bSize.y);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(pCanvas, 0, 0, lowW, lowH, min.x, min.y, lowW * block, lowH * block);
+    ctx.imageSmoothingEnabled = true;
   },
 
   setGeoJSON: function (geojsonData: any) {

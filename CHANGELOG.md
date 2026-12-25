@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.18.0] - 2026-12-25
+### Added
+- **Pixel RPG Map Theme (`mapThemes.ts`, `FogOverlayLayer.ts`, `MapContainer.tsx`, `Analytics.tsx`, `style.css`)**: Added a retro pixel-art RPG map style featuring a warm sunlit cream-and-sand town palette, a **world-locked 4×4 Bayer ordered-dithered indigo-purple Fog of War** (semi-transparent checkerboard so unexplored streets stay faintly visible under chunky retro pixel edges), and a **16×16 pixel-art explorer sprite** (cyclist in Ride mode, adventurer in Walk mode) for both Live GPS Clear and Route Timeline preview markers. Localized in `en-US`, `pt-BR`, and `es-ES`.
+
 ## [2.17.3] - 2026-12-25
 ### Fixed
 - **Clear Activities Confirm Button Visibility (`ActivityOverlayMenu.tsx`)**: Replaced `Button variant="ghost"` (whose `bg-transparent` overrode `bg-red-600`) with a solid `bg-red-600 hover:bg-red-700 text-white` confirmation button so "Yes, Delete" is clearly legible by default.

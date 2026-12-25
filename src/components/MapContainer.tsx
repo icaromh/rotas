@@ -12,7 +12,7 @@ import { useAppStore } from '../store/useAppStore';
 import { buildCumulativeDistances, slicePathAtDistance } from '../utils/routeTimeline';
 import { FogOverlayLayer, DEFAULT_CLOUD_CONFIG } from './FogOverlayLayer';
 import { useLiveExplore } from '../hooks/useLiveExplore';
-import { getMapTileUrl } from '../utils/mapThemes';
+import { createPixelExplorerIcon, getMapTileUrl } from '../utils/mapThemes';
 
 // Fix Leaflet's default icon paths for Vite
 import icon from 'leaflet/dist/images/marker-icon.png';
@@ -109,6 +109,7 @@ export const MapContainer: React.FC<Props> = ({
   const stravaColor = useAppStore(state => state.stravaColor);
   const fogMode = useAppStore(state => state.fogMode);
   const mapTheme = useAppStore(state => state.mapTheme);
+  const sportMode = useAppStore(state => state.sportMode);
   const liveExplore = useAppStore(state => state.liveExplore);
   const setLiveExplore = useAppStore(state => state.setLiveExplore);
   const { position: livePosition, trail: liveTrail } = useLiveExplore(liveExplore);
@@ -119,12 +120,12 @@ export const MapContainer: React.FC<Props> = ({
   const pathLayerRef = useRef<L.Polyline | null>(null);
   const traveledPolylineRef = useRef<L.Polyline | null>(null);
   const remainingPolylineRef = useRef<L.Polyline | null>(null);
-  const timelineMarkerRef = useRef<L.CircleMarker | null>(null);
+  const timelineMarkerRef = useRef<L.CircleMarker | L.Marker | null>(null);
   const cumulativeKmRef = useRef<number[]>([]);
   const stravaLayerRef = useRef<L.GeoJSON | null>(null);
   const stravaRendererRef = useRef<L.Canvas | null>(null);
   const fogLayerRef = useRef<any>(null);
-  const liveMarkerRef = useRef<L.CircleMarker | null>(null);
+  const liveMarkerRef = useRef<L.CircleMarker | L.Marker | null>(null);
   const hasCenteredLiveRef = useRef(false);
   const gapFillGroupRef = useRef<L.LayerGroup | null>(null);
   const gapFillActiveRef = useRef(false);
@@ -545,10 +546,20 @@ export const MapContainer: React.FC<Props> = ({
       traveledPolylineRef.current.bringToFront();
     }
 
-    // Active position pin
+    // Active position pin (pixel-art explorer sprite in Pixel RPG mode)
     if (slice.currentPosition) {
       const pinPos: [number, number] = [slice.currentPosition.lat, slice.currentPosition.lng];
-      if (!timelineMarkerRef.current) {
+      if (timelineMarkerRef.current) {
+        map.removeLayer(timelineMarkerRef.current);
+        timelineMarkerRef.current = null;
+      }
+      if (mapTheme === 'pixel') {
+        timelineMarkerRef.current = L.marker(pinPos, {
+          icon: createPixelExplorerIcon(sportMode),
+          interactive: false,
+          zIndexOffset: 1000,
+        }).addTo(map);
+      } else {
         timelineMarkerRef.current = L.circleMarker(pinPos, {
           color: '#ffffff',
           fillColor: '#991b1b',
@@ -556,12 +567,9 @@ export const MapContainer: React.FC<Props> = ({
           radius: 7,
           weight: 2.5,
         }).addTo(map);
-      } else {
-        timelineMarkerRef.current.setLatLng(pinPos);
-        timelineMarkerRef.current.bringToFront();
       }
     }
-  }, [timelineDistanceKm, currentPolylineData]);
+  }, [timelineDistanceKm, currentPolylineData, mapTheme, sportMode]);
 
   // Handle Classic Strava Paths rendering (hidden when Fog of War is active)
   useEffect(() => {
@@ -598,7 +606,7 @@ export const MapContainer: React.FC<Props> = ({
     }
   }, [stravaPaths, showStravaPaths, fogMode]);
 
-  // Handle Game-Style Fog of War overlay (80% dark veil punched by Strava + Live GPS trail)
+  // Handle Game-Style Fog of War overlay (clouds or retro Bayer-dithered purple pixel fog)
   useEffect(() => {
     const map = mapInstance.current;
     if (!map) return;
@@ -612,17 +620,20 @@ export const MapContainer: React.FC<Props> = ({
       return;
     }
 
+    const fogStyle = mapTheme === 'pixel' ? 'pixel' : 'clouds';
+
     if (!fogLayerRef.current) {
       fogLayerRef.current = new (FogOverlayLayer as any)(
         stravaPaths || { type: 'FeatureCollection', features: [] },
-        DEFAULT_CLOUD_CONFIG
+        { ...DEFAULT_CLOUD_CONFIG, fogStyle }
       ).addTo(map);
     } else {
+      fogLayerRef.current.setOptions({ fogStyle });
       fogLayerRef.current.setGeoJSON(stravaPaths || { type: 'FeatureCollection', features: [] });
     }
-  }, [fogMode, showStravaPaths, liveExplore, stravaPaths]);
+  }, [fogMode, showStravaPaths, liveExplore, stravaPaths, mapTheme]);
 
-  // Sync ephemeral live GPS trail into FogOverlayLayer & render live blue dot
+  // Sync ephemeral live GPS trail into FogOverlayLayer & render live blue dot or pixel-art explorer
   useEffect(() => {
     const map = mapInstance.current;
     if (!map) return;
@@ -641,7 +652,18 @@ export const MapContainer: React.FC<Props> = ({
     }
 
     const pos: [number, number] = [livePosition.lat, livePosition.lng];
-    if (!liveMarkerRef.current) {
+    if (liveMarkerRef.current) {
+      map.removeLayer(liveMarkerRef.current);
+      liveMarkerRef.current = null;
+    }
+
+    if (mapTheme === 'pixel') {
+      liveMarkerRef.current = L.marker(pos, {
+        icon: createPixelExplorerIcon(sportMode),
+        interactive: false,
+        zIndexOffset: 1000,
+      }).addTo(map);
+    } else {
       liveMarkerRef.current = L.circleMarker(pos, {
         radius: 8,
         color: '#ffffff',
@@ -649,16 +671,13 @@ export const MapContainer: React.FC<Props> = ({
         fillColor: '#2563eb',
         fillOpacity: 1,
       }).addTo(map);
-    } else {
-      liveMarkerRef.current.setLatLng(pos);
-      liveMarkerRef.current.bringToFront();
     }
 
     if (!hasCenteredLiveRef.current) {
       hasCenteredLiveRef.current = true;
       map.setView(pos, Math.max(map.getZoom(), 16));
     }
-  }, [liveExplore, livePosition, liveTrail]);
+  }, [liveExplore, livePosition, liveTrail, mapTheme, sportMode]);
 
   // Update Strava styles dynamically
   useEffect(() => {
