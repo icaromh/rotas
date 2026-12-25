@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.10.0] - 2026-12-25
+### Added
+- **City & Neighborhood Completion Percentage (Phase 2)**:
+  - Added `migrations/0002_coverage.sql` (`user_division_progress` D1 table) and `/api/coverage` Worker endpoints (`worker/coverage.ts`) to persist per-user neighborhood/city progress across devices.
+  - Added `src/utils/divisionCoverage.ts` (`computeDivisionCoverage`, `extractOuterRing`, `extractActivityPolylines`) and unit tests (`tests/divisionCoverage.test.ts`).
+  - Added `CoverageModal.tsx` accessible from `TopNav.tsx` to scan neighborhoods in the current map viewport against synced Strava/GPX activities, showing combined city progress and sortable per-neighborhood completion bars. Localized in `en-US`, `pt-BR`, and `es-ES`.
+
 ## [2.9.0] - 2026-12-24
 ### Added
 - **Avoid Completed Streets (Gap-Filling Phase 1)**: Added spatial segment-coverage matching (`src/utils/coverageMatcher.ts`) comparing synced Strava/GPX activities against Overture/OSM street segments (`buildActivitySegmentGrid`, `isSegmentCompleted`).

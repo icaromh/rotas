@@ -150,6 +150,23 @@
     "guestNotice": "Saved locally only",
     "genericError": "Authentication failed. Please try again."
   },
+  "coverage": {
+    "title": "City & Area Progress",
+    "subtitle": "See what percentage of streets you have completed in each neighborhood.",
+    "overallTitle": "Combined Progress ({{count}} areas)",
+    "scanButton": "Analyze Current Map Area",
+    "scanning": "Analyzing...",
+    "fetchingAreas": "Fetching neighborhoods in view...",
+    "scanningProgress": "Analyzing {{current}}/{{total}}: {{name}}",
+    "areasList": "Neighborhoods",
+    "sortHighest": "Sort: Highest %",
+    "sortLowest": "Sort: Lowest %",
+    "emptyHint": "Pan the map over your city and click Analyze to calculate your completion percentage.",
+    "noMap": "Open the Planner map to analyze neighborhoods.",
+    "noActivities": "Import your Strava / GPX activities first to measure street completion.",
+    "noAreasFound": "No neighborhoods found in this viewport. Try zooming in or panning over a city.",
+    "scanFailed": "Failed to analyze area coverage."
+  },
   "common": {
     "close": "Close"
   }

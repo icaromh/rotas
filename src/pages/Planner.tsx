@@ -195,6 +195,7 @@ export const Planner: React.FC = () => {
       <TopNav 
         onOpenAbout={() => setIsAboutOpen(true)}
         onStravaPathsFetched={setStravaPaths}
+        stravaPaths={stravaPaths}
         showStravaPaths={showStravaPaths}
         setShowStravaPaths={setShowStravaPaths}
       />

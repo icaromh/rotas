@@ -98,3 +98,30 @@ export async function clearCloudActivities(): Promise<void> {
     throw new Error(await parseErrorMessage(res, 'Failed to clear cloud activities.'));
   }
 }
+
+export interface DivisionProgress {
+  divisionId: string;
+  divisionName: string;
+  subtype: string;
+  sport: string;
+  totalMeters: number;
+  coveredMeters: number;
+  updatedAt?: string;
+}
+
+export async function fetchCloudCoverage(): Promise<DivisionProgress[]> {
+  const res = await fetch('/api/coverage', { credentials: 'include' });
+  if (!res.ok) return [];
+  const data = (await res.json()) as { progress?: DivisionProgress[] };
+  return data.progress || [];
+}
+
+export async function saveCloudCoverage(items: DivisionProgress[]): Promise<void> {
+  if (items.length === 0) return;
+  await fetch('/api/coverage', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items }),
+  });
+}

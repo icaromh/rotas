@@ -150,6 +150,23 @@
     "guestNotice": "Guardado solo localmente",
     "genericError": "Error de autenticación. Inténtalo de nuevo."
   },
+  "coverage": {
+    "title": "Progreso en Ciudad y Barrios",
+    "subtitle": "Mira qué porcentaje de calles has completado en cada barrio.",
+    "overallTitle": "Progreso Combinado ({{count}} áreas)",
+    "scanButton": "Analizar Área Actual del Mapa",
+    "scanning": "Analizando...",
+    "fetchingAreas": "Buscando barrios en pantalla...",
+    "scanningProgress": "Analizando {{current}}/{{total}}: {{name}}",
+    "areasList": "Barrios",
+    "sortHighest": "Ordenar: Mayor %",
+    "sortLowest": "Ordenar: Menor %",
+    "emptyHint": "Sitúa el mapa sobre tu ciudad y haz clic en Analizar para calcular tu porcentaje completado.",
+    "noMap": "Abre el mapa del Planificador para analizar barrios.",
+    "noActivities": "Importa primero tus actividades de Strava / GPX para medir tu progreso.",
+    "noAreasFound": "No se encontraron barrios en esta vista. Intenta acercar o mover el mapa.",
+    "scanFailed": "Error al analizar la cobertura del área."
+  },
   "common": {
     "close": "Cerrar"
   }

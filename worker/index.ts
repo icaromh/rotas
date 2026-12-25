@@ -2,6 +2,7 @@ import { handleOverpassRequest } from './overpass';
 import { handleNeighborhoodsRequest, handleRoadsRequest } from './overture';
 import { handleAuthRequest } from './auth';
 import { handleActivitiesRequest } from './activities';
+import { handleCoverageRequest } from './coverage';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -22,6 +23,10 @@ export default {
 
     if (url.pathname === '/api/activities') {
       return handleActivitiesRequest(request, env.DB);
+    }
+
+    if (url.pathname === '/api/coverage') {
+      return handleCoverageRequest(request, env.DB);
     }
 
     if (url.pathname === '/api/roads') {
