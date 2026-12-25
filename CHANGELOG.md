@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.17.1] - 2026-12-25
+### Changed
+- **Navbar Polish (`TopNav.tsx`)**: Changed navigation links (`Planner`, `Analytics`, `About`) to `font-medium` with route-aware active highlighting instead of always-bold text, hid the duplicate Analytics pie-chart icon on desktop (`md:hidden`), and turned the user initials avatar into an interactive dropdown menu showing name, email, Analytics shortcut, and Sign Out.
+- **Safe Activity Deletion (`ActivityOverlayMenu.tsx`)**: Added an inline 2-step confirmation (`Cancel` / `Yes, Delete`) before clearing imported activities so users cannot accidentally wipe their local and cloud history with a single click.
+- **Authoritative OpenStreetMap Completion & Street-Level Inspection (`overpass.ts`, `divisionCoverage.ts`, `Analytics.tsx`)**: Switched `/analytics` to query complete, unclipped **OpenStreetMap** municipal boundaries (`admin_level=9|10`, with Overture Maps fallback) and OpenStreetMap street graphs instead of tile-clipped zoom-12 Overture polygons, and added direct street-level rendering (green = completed, red = remaining) plus a data-source badge whenever a neighborhood is selected. Localized in `en-US`, `pt-BR`, and `es-ES`.
+
 ## [2.17.0] - 2026-12-25
 ### Added
 - **Fantasy & Pokémon-Inspired Map Themes (`mapThemes.ts`, `MapContainer.tsx`, `Analytics.tsx`, `style.css`)**: Added 4 selectable map styles persisted in `useAppStore`: **Classic** (CARTO Voyager), **Adventure** (vibrant Pokémon-inspired emerald grass, cerulean water, and sunlit golden roads), **RPG Atlas** (warm antique fantasy parchment), and **Night** (CARTO Dark Matter).

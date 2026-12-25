@@ -43,6 +43,7 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
   const [isImporting, setIsImporting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [isConfirmingClear, setIsConfirmingClear] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -68,6 +69,7 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setIsOpen(false);
+        setIsConfirmingClear(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -162,6 +164,7 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
   };
 
   const handleClear = async () => {
+    setIsConfirmingClear(false);
     await clearStoredActivities();
     if (user) {
       await clearCloudActivities();
@@ -182,7 +185,12 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
   return (
     <div className="relative" ref={menuRef}>
       <button
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          setIsOpen((prev) => {
+            if (prev) setIsConfirmingClear(false);
+            return !prev;
+          });
+        }}
         className="flex items-center justify-center w-8 h-8 rounded-full bg-gray-200 hover:bg-gray-300 transition outline-none overflow-hidden border border-gray-300 shrink-0 relative"
         title={t('activities.title')}
       >
@@ -347,14 +355,43 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
               </div>
 
               <div className="border-t border-gray-100 pt-2">
-                <Button
-                  onClick={handleClear}
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-center text-red-500 hover:text-red-600 hover:bg-red-50"
-                >
-                  {t('activities.clearAll')}
-                </Button>
+                {!isConfirmingClear ? (
+                  <Button
+                    type="button"
+                    onClick={() => setIsConfirmingClear(true)}
+                    variant="ghost"
+                    size="sm"
+                    className="w-full justify-center text-red-500 hover:text-red-600 hover:bg-red-50"
+                  >
+                    {t('activities.clearAll')}
+                  </Button>
+                ) : (
+                  <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 flex flex-col gap-2">
+                    <p className="text-xs font-semibold text-red-800 text-center">
+                      {t('activities.clearConfirmPrompt', { count: activities.length })}
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <Button
+                        type="button"
+                        onClick={() => setIsConfirmingClear(false)}
+                        variant="ghost"
+                        size="sm"
+                        className="justify-center bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 text-xs py-1"
+                      >
+                        {t('draw.cancel')}
+                      </Button>
+                      <Button
+                        type="button"
+                        onClick={handleClear}
+                        variant="ghost"
+                        size="sm"
+                        className="justify-center bg-red-600 text-white hover:bg-red-700 text-xs py-1"
+                      >
+                        {t('activities.clearConfirmAction')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}

@@ -10,7 +10,7 @@ import { BikeIcon, WalkIcon } from '../components/icons';
 import { FogOverlayLayer, DEFAULT_CLOUD_CONFIG } from '../components/FogOverlayLayer';
 import { useAppStore } from '../store/useAppStore';
 import { getMapTileUrl } from '../utils/mapThemes';
-import { fetchNeighborhoods, fetchRoadNetwork } from '../api/overpass';
+import { fetchOfficialBoundaries, fetchRoadNetwork } from '../api/overpass';
 import {
   fetchCloudCoverage,
   saveCloudCoverage,
@@ -26,6 +26,9 @@ import type { ActivityFeatureCollection } from '../utils/activityParser';
 
 interface AnalyzedDivision extends DivisionProgress {
   geometry?: any;
+  coveredSegments?: [[number, number], [number, number]][];
+  uncoveredSegments?: [[number, number], [number, number]][];
+  source?: 'osm' | 'overture';
 }
 
 const LOCAL_STORAGE_KEY = 'rotas_division_progress';
@@ -58,6 +61,7 @@ export const Analytics: React.FC = () => {
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [isScanning, setIsScanning] = useState(false);
   const [scanStatus, setScanStatus] = useState<string | null>(null);
+  const [dataSource, setDataSource] = useState<'osm' | 'overture' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const mapRef = useRef<HTMLDivElement>(null);
@@ -66,6 +70,7 @@ export const Analytics: React.FC = () => {
   const stravaLayerRef = useRef<L.GeoJSON | null>(null);
   const fogLayerRef = useRef<any>(null);
   const divisionLayerRef = useRef<L.LayerGroup | null>(null);
+  const streetLayerRef = useRef<L.LayerGroup | null>(null);
   const hasFittedActivitiesRef = useRef(false);
 
   // Initialize Leaflet map
@@ -191,7 +196,7 @@ export const Analytics: React.FC = () => {
           color: isSelected ? '#111827' : color,
           weight: isSelected ? 3 : 2,
           fillColor: color,
-          fillOpacity: isSelected ? 0.45 : 0.28,
+          fillOpacity: isSelected ? 0.08 : 0.24,
         },
       }).addTo(group);
 
@@ -224,6 +229,47 @@ export const Analytics: React.FC = () => {
     }
   }, [items, selectedId]);
 
+  // Render exact completed (emerald) vs uncompleted (coral-red) street segments for the selected neighborhood
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (!map) return;
+
+    if (streetLayerRef.current) {
+      map.removeLayer(streetLayerRef.current);
+      streetLayerRef.current = null;
+    }
+
+    const selected = items.find((it) => `${it.divisionId}:${it.sport}` === selectedId);
+    if (!selected || (!selected.coveredSegments?.length && !selected.uncoveredSegments?.length)) {
+      return;
+    }
+
+    const group = L.layerGroup().addTo(map);
+    streetLayerRef.current = group;
+
+    const renderer = L.canvas({ padding: 0.5 });
+
+    if (selected.uncoveredSegments?.length) {
+      L.polyline(selected.uncoveredSegments as any, {
+        renderer,
+        color: '#ef4444',
+        weight: 2.5,
+        opacity: 0.55,
+        interactive: false,
+      }).addTo(group);
+    }
+
+    if (selected.coveredSegments?.length) {
+      L.polyline(selected.coveredSegments as any, {
+        renderer,
+        color: '#16a34a',
+        weight: 4,
+        opacity: 0.95,
+        interactive: false,
+      }).addTo(group);
+    }
+  }, [items, selectedId]);
+
   const sortedItems = useMemo(() => {
     return [...items].sort((a, b) => {
       const pctA = a.totalMeters > 0 ? a.coveredMeters / a.totalMeters : 0;
@@ -253,8 +299,10 @@ export const Analytics: React.FC = () => {
     }
     const merged = Array.from(mergedMap.values());
     try {
-      // Strip geometry before saving to localStorage to keep storage lightweight
-      const serializable = merged.map(({ geometry: _g, ...rest }) => rest);
+      // Strip geometry & street segment arrays before saving to localStorage
+      const serializable = merged.map(
+        ({ geometry: _g, coveredSegments: _c, uncoveredSegments: _u, source: _s, ...rest }) => rest
+      );
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(serializable));
     } catch {
       // ignore
@@ -279,18 +327,27 @@ export const Analytics: React.FC = () => {
     try {
       const bounds = map.getBounds();
       const bbox = `${bounds.getSouth()},${bounds.getWest()},${bounds.getNorth()},${bounds.getEast()}`;
-      const data = await fetchNeighborhoods(bbox);
+      const { data, source } = await fetchOfficialBoundaries(bbox);
+      setDataSource(source);
       const geojson: any =
         data && typeof data === 'object' && 'type' in data && data.type === 'FeatureCollection'
           ? data
           : osmtogeojson(data);
 
+      const seenNames = new Set<string>();
       const features = Array.isArray(geojson?.features)
         ? geojson.features
-            .filter(
-              (f: any) =>
-                f?.geometry?.type === 'Polygon' || f?.geometry?.type === 'MultiPolygon'
-            )
+            .filter((f: any) => {
+              if (f?.geometry?.type !== 'Polygon' && f?.geometry?.type !== 'MultiPolygon') {
+                return false;
+              }
+              const name = String(
+                f?.properties?.name || f?.properties?.tags?.name || f?.properties?.['name:en'] || ''
+              ).trim();
+              if (!name || seenNames.has(name.toLowerCase())) return false;
+              seenNames.add(name.toLowerCase());
+              return true;
+            })
             .slice(0, MAX_DIVISIONS_PER_SCAN)
         : [];
 
@@ -320,7 +377,7 @@ export const Analytics: React.FC = () => {
         );
 
         try {
-          const roadData = await fetchRoadNetwork(ring, sportMode, 0, 'any');
+          const roadData = await fetchRoadNetwork(ring, sportMode, 0, 'any', 'osm');
           const res = computeDivisionCoverage(ring, roadData, activityGrid, 15);
           if (res.totalMeters > 0) {
             const entry: AnalyzedDivision = {
@@ -331,10 +388,16 @@ export const Analytics: React.FC = () => {
               totalMeters: res.totalMeters,
               coveredMeters: res.coveredMeters,
               geometry: feature.geometry,
+              coveredSegments: res.coveredSegments,
+              uncoveredSegments: res.uncoveredSegments,
+              source,
             };
             computed.push(entry);
             currentItems = mergeAndPersist(currentItems, [entry]);
             setItems(currentItems);
+            if (computed.length === 1) {
+              setSelectedId(`${entry.divisionId}:${entry.sport}`);
+            }
           }
         } catch (err) {
           console.warn(`[Analytics] Skipping "${name}":`, err);
@@ -345,7 +408,9 @@ export const Analytics: React.FC = () => {
         setError(t('coverage.noRoadsInAreas'));
       } else if (user) {
         await saveCloudCoverage(
-          computed.map(({ geometry: _g, ...rest }) => rest)
+          computed.map(
+            ({ geometry: _g, coveredSegments: _c, uncoveredSegments: _u, source: _s, ...rest }) => rest
+          )
         ).catch(() => {});
       }
     } catch (err: any) {
@@ -442,6 +507,27 @@ export const Analytics: React.FC = () => {
             >
               {isScanning ? (scanStatus || t('coverage.scanning')) : t('coverage.scanButton')}
             </Button>
+
+            {dataSource && (
+              <div className="flex items-center justify-between text-[11px] text-gray-500">
+                <span>
+                  {t('coverage.sourceLabel')}:{' '}
+                  <strong className="text-gray-700">
+                    {dataSource === 'osm' ? 'OpenStreetMap' : 'Overture Maps'}
+                  </strong>
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="flex items-center gap-1">
+                    <span className="w-2.5 h-1 rounded-full bg-[#16a34a]" />
+                    {t('coverage.completedStreets')}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="w-2.5 h-1 rounded-full bg-[#ef4444]" />
+                    {t('coverage.remainingStreets')}
+                  </span>
+                </span>
+              </div>
+            )}
 
             {error && (
               <div className="p-2 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">

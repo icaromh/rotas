@@ -124,6 +124,8 @@
     "opacity": "Opacity",
     "resetColor": "Reset Color",
     "clearAll": "Clear Imported Activities",
+    "clearConfirmPrompt": "Delete all {{count}} imported activities? This cannot be undone.",
+    "clearConfirmAction": "Yes, Delete",
     "cleared": "All imported activities cleared.",
     "fogOfWar": "Fog of War",
     "fogOfWarHelp": "Dark veil cleared along your Strava paths",
@@ -179,7 +181,10 @@
     "noActivities": "Import your Strava / GPX activities first to measure street completion.",
     "noAreasFound": "No neighborhoods found in this viewport. Try zooming in or panning over a city.",
     "noRoadsInAreas": "Could not load street data for this zoom level. Try zooming in closer to a neighborhood and clicking Analyze again.",
-    "scanFailed": "Failed to analyze area coverage."
+    "scanFailed": "Failed to analyze area coverage.",
+    "sourceLabel": "Source",
+    "completedStreets": "Done",
+    "remainingStreets": "Remaining"
   },
   "gapFill": {
     "toolbarButton": "Gap Fill",

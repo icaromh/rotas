@@ -124,6 +124,8 @@
     "opacity": "Opacidade",
     "resetColor": "Restaurar Cor",
     "clearAll": "Limpar Atividades Importadas",
+    "clearConfirmPrompt": "Apagar todas as {{count}} atividades importadas? Isso não pode ser desfeito.",
+    "clearConfirmAction": "Sim, Apagar",
     "cleared": "Todas as atividades importadas foram removidas.",
     "fogOfWar": "Fog of War (Névoa)",
     "fogOfWarHelp": "Véu escuro revelado nas ruas do seu Strava",
@@ -179,7 +181,10 @@
     "noActivities": "Importe suas atividades do Strava / GPX primeiro para medir o progresso.",
     "noAreasFound": "Nenhum bairro encontrado nesta visualização. Tente aproximar ou mover o mapa.",
     "noRoadsInAreas": "Não foi possível carregar as ruas neste nível de zoom. Aproxime um pouco o mapa de um bairro e clique em Analisar novamente.",
-    "scanFailed": "Falha ao analisar a cobertura da área."
+    "scanFailed": "Falha ao analisar a cobertura da área.",
+    "sourceLabel": "Fonte",
+    "completedStreets": "Concluídas",
+    "remainingStreets": "Faltando"
   },
   "gapFill": {
     "toolbarButton": "Completar Mapa",

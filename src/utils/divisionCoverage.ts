@@ -16,6 +16,8 @@ export interface DivisionCoverageResult {
   percentage: number;
   segmentCount: number;
   coveredSegmentCount: number;
+  coveredSegments: [[number, number], [number, number]][];
+  uncoveredSegments: [[number, number], [number, number]][];
 }
 
 function pointInRing(lat: number, lng: number, ring: LatLng[]): boolean {
@@ -101,6 +103,8 @@ export function computeDivisionCoverage(
   let coveredMeters = 0;
   let segmentCount = 0;
   let coveredSegmentCount = 0;
+  const coveredSegments: [[number, number], [number, number]][] = [];
+  const uncoveredSegments: [[number, number], [number, number]][] = [];
 
   for (const el of elements) {
     if (el.type !== 'way' || !Array.isArray(el.nodes)) continue;
@@ -133,6 +137,9 @@ export function computeDivisionCoverage(
       if (isSegmentCompleted(posU.lat, posU.lon, posV.lat, posV.lon, activityGrid, toleranceMeters)) {
         coveredMeters += dist;
         coveredSegmentCount++;
+        coveredSegments.push([[posU.lat, posU.lon], [posV.lat, posV.lon]]);
+      } else {
+        uncoveredSegments.push([[posU.lat, posU.lon], [posV.lat, posV.lon]]);
       }
     }
   }
@@ -144,5 +151,7 @@ export function computeDivisionCoverage(
     percentage,
     segmentCount,
     coveredSegmentCount,
+    coveredSegments,
+    uncoveredSegments,
   };
 }

@@ -115,13 +115,40 @@ export async function fetchNeighborhoods(
   return queryOverpass(query);
 }
 
+export async function fetchOfficialBoundaries(
+  bbox: string
+): Promise<{ data: NeighborhoodGeoJsonResponse | OverpassResponse; source: 'osm' | 'overture' }> {
+  // Primary for Analytics: OpenStreetMap official municipal boundaries (unclipped, complete polygons)
+  const query = `
+    [out:json][timeout:25];
+    (
+      relation["boundary"="administrative"]["admin_level"~"9|10"](${bbox});
+      relation["place"~"neighbourhood|suburb"](${bbox});
+    );
+    out geom;
+  `;
+
+  try {
+    const osmData = await queryOverpass(query);
+    if (Array.isArray(osmData?.elements) && osmData.elements.length > 0) {
+      return { data: osmData, source: 'osm' };
+    }
+  } catch (err: any) {
+    console.warn(`[API] Overpass official boundaries failed (${err.message}) — falling back to Overture.`);
+  }
+
+  const fallback = await fetchNeighborhoods(bbox);
+  return { data: fallback, source: 'overture' };
+}
+
 export async function fetchRoadNetwork(
   polygon: { lat: number; lng: number }[],
   mode: 'bike' | 'walk',
   bufferMeters = 20,
-  safety = 'any'
+  safety = 'any',
+  preferSource: 'overture' | 'osm' = 'overture'
 ): Promise<OverpassResponse> {
-  console.log(`[API] fetchRoadNetwork — mode: ${mode}, buffer: ${bufferMeters}m, safety: ${safety}`);
+  console.log(`[API] fetchRoadNetwork — mode: ${mode}, buffer: ${bufferMeters}m, safety: ${safety}, prefer: ${preferSource}`);
 
   // Build bounding box from polygon vertices + fetch buffer
   let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
@@ -139,41 +166,63 @@ export async function fetchRoadNetwork(
   maxLng += fetchBufferDegrees;
 
   const bboxTuple: [number, number, number, number] = [minLat, minLng, maxLat, maxLng];
+  const bbox = `${minLat},${minLng},${maxLat},${maxLng}`;
 
-  // Primary: Overture Maps PMTiles via Cloudflare Worker (/api/roads) — fast, reliable, no rate limits
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 30_000);
-    const res = await fetch(ROADS_API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bbox: bboxTuple, mode, safety }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      const data = (await res.json()) as OverpassResponse;
-      if (Array.isArray(data.elements) && data.elements.length > 0) {
-        console.log(
-          `[API] Received ${data.elements.length} elements from Overture Maps (${res.headers.get('X-Rotas-Road-Source') || 'overture'}).`
-        );
+  const tryOsm = async (): Promise<OverpassResponse | null> => {
+    try {
+      const query = buildRoadQuery(bbox, mode, safety);
+      const data = await queryOverpass(query);
+      if (Array.isArray(data?.elements) && data.elements.length > 0) {
+        console.log(`[API] Received ${data.elements.length} elements from OpenStreetMap.`);
         return data;
       }
+    } catch (err: any) {
+      console.warn(`[API] OpenStreetMap road query failed (${err.message}).`);
     }
-    console.warn(`[API] /api/roads returned HTTP ${res.status} or empty graph — falling back to Overpass.`);
-  } catch (err: any) {
-    console.warn(`[API] /api/roads failed (${err.message}) — falling back to Overpass.`);
+    return null;
+  };
+
+  const tryOverture = async (): Promise<OverpassResponse | null> => {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30_000);
+      const res = await fetch(ROADS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bbox: bboxTuple, mode, safety }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (res.ok) {
+        const data = (await res.json()) as OverpassResponse;
+        if (Array.isArray(data.elements) && data.elements.length > 0) {
+          console.log(
+            `[API] Received ${data.elements.length} elements from Overture Maps (${res.headers.get('X-Rotas-Road-Source') || 'overture'}).`
+          );
+          return data;
+        }
+      }
+      console.warn(`[API] /api/roads returned HTTP ${res.status} or empty graph.`);
+    } catch (err: any) {
+      console.warn(`[API] /api/roads failed (${err.message}).`);
+    }
+    return null;
+  };
+
+  if (preferSource === 'osm') {
+    const osm = await tryOsm();
+    if (osm) return osm;
+    const overture = await tryOverture();
+    if (overture) return overture;
+    return queryOverpass(buildRoadQuery(bbox, mode, safety));
   }
 
-  // Fallback: Overpass API proxy
-  const bbox = `${minLat},${minLng},${maxLat},${maxLng}`;
-  const query = buildRoadQuery(bbox, mode, safety);
-  console.log('[API] Overpass fallback query:', query);
-
-  const data = await queryOverpass(query);
-  console.log(`[API] Received ${(data as any).elements?.length ?? 0} elements from Overpass.`);
-  return data;
+  const overture = await tryOverture();
+  if (overture) return overture;
+  const osm = await tryOsm();
+  if (osm) return osm;
+  return queryOverpass(buildRoadQuery(bbox, mode, safety));
 }
 
 // ---------------------------------------------------------------------------
