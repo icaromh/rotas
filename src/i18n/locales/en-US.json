@@ -167,6 +167,21 @@
     "noAreasFound": "No neighborhoods found in this viewport. Try zooming in or panning over a city.",
     "scanFailed": "Failed to analyze area coverage."
   },
+  "gapFill": {
+    "toolbarButton": "Gap Fill",
+    "title": "Auto Gap-Fill Loop",
+    "subtitle": "Generate a loop of your chosen distance focusing on streets you haven't completed yet.",
+    "targetDistance": "Target Distance",
+    "customRange": "1–50 km",
+    "startLocation": "Start & Finish Location",
+    "useMapCenter": "Map Center",
+    "useGps": "My GPS",
+    "locating": "Getting GPS location...",
+    "generateButton": "Generate {{km}} km Loop",
+    "gpsUnavailable": "Geolocation is not supported in this browser.",
+    "gpsDenied": "Could not access your GPS location. Try using Map Center instead.",
+    "noMap": "Map is not ready yet."
+  },
   "common": {
     "close": "Close"
   }

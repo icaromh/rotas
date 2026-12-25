@@ -6,6 +6,7 @@ import { Sidebar } from '../components/Sidebar';
 import { Toolbar } from '../components/Toolbar';
 import { PreferencesModal } from '../components/PreferencesModal';
 import { AboutModal } from '../components/AboutModal';
+import { GapFillModal } from '../components/GapFillModal';
 import { Loader } from '../components/Loader';
 import { RouteTimeline } from '../components/RouteTimeline';
 import { useRouteTimeline } from '../hooks/useRouteTimeline';
@@ -38,6 +39,7 @@ export const Planner: React.FC = () => {
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [isGapFillOpen, setIsGapFillOpen] = useState(false);
   const [loader, setLoader] = useState({ isLoading: false, title: '', subtitle: '' });
   const [stravaPaths, setStravaPaths] = useState<any>(null);
   const [showStravaPaths, setShowStravaPaths] = useState(false);
@@ -189,6 +191,79 @@ export const Planner: React.FC = () => {
     }
   };
 
+  const handleGenerateGapFill = async ({
+    startPoint,
+    targetDistanceKm,
+    radiusKm,
+  }: {
+    startPoint: { lat: number; lng: number };
+    targetDistanceKm: number;
+    radiusKm: number;
+  }) => {
+    const activeMode = useAppStore.getState().sportMode;
+    // Build a 16-vertex circular polygon of radiusKm around startPoint
+    const latDeg = radiusKm / 111.32;
+    const lngDeg = radiusKm / (111.32 * Math.cos((startPoint.lat * Math.PI) / 180));
+    const circlePoly: { lat: number; lng: number }[] = [];
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2;
+      circlePoly.push({
+        lat: startPoint.lat + Math.sin(angle) * latDeg,
+        lng: startPoint.lng + Math.cos(angle) * lngDeg,
+      });
+    }
+
+    currentPolygonBounds.current = circlePoly;
+    currentNeighborhoodNameRef.current = `${targetDistanceKm} km ${t('gapFill.toolbarButton')}`;
+
+    setLoader({
+      isLoading: true,
+      title: t('planner.generatingRoute'),
+      subtitle: activeMode === 'bike' ? t('planner.analyzingBike') : t('planner.analyzingWalk'),
+    });
+
+    try {
+      const overpassData = await roadNetworkMutation.mutateAsync({
+        polygon: circlePoly,
+        mode: activeMode,
+        bufferMeters: 0,
+        safety: safetyPreference,
+      });
+
+      const activityPaths: [number, number][][] = [];
+      if (stravaPaths?.features) {
+        for (const f of stravaPaths.features) {
+          const coords = f?.geometry?.coordinates;
+          if (f?.geometry?.type === 'LineString' && Array.isArray(coords)) {
+            activityPaths.push(coords.map(([lng, lat]: [number, number]) => [lat, lng]));
+          } else if (f?.geometry?.type === 'MultiLineString' && Array.isArray(coords)) {
+            for (const line of coords) {
+              if (Array.isArray(line)) {
+                activityPaths.push(line.map(([lng, lat]: [number, number]) => [lat, lng]));
+              }
+            }
+          }
+        }
+      }
+
+      workerRef.current?.postMessage({
+        requestType: 'gap_fill',
+        overpassData,
+        polygon: circlePoly,
+        startPoint,
+        targetDistanceKm,
+        mode: activeMode,
+        bufferMeters: 0,
+        safety: safetyPreference,
+        avoidCompleted: true,
+        activityPaths,
+      });
+    } catch (err: any) {
+      alert(t('planner.errorGeneration') + ' ' + err.message);
+      setLoader({ isLoading: false, title: '', subtitle: '' });
+    }
+  };
+
 
   return (
     <>
@@ -229,6 +304,7 @@ export const Planner: React.FC = () => {
           />
           <Toolbar 
             onOpenSettings={() => setIsSettingsOpen(true)}
+            onOpenGapFill={() => setIsGapFillOpen(true)}
             onGenerate={handleGenerate}
             isDoneMode={isDoneMode}
           />
@@ -248,6 +324,11 @@ export const Planner: React.FC = () => {
       </div>
 
       <PreferencesModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+      <GapFillModal
+        isOpen={isGapFillOpen}
+        onClose={() => setIsGapFillOpen(false)}
+        onGenerateGapFill={handleGenerateGapFill}
+      />
       <AboutModal isOpen={isAboutOpen} onClose={() => setIsAboutOpen(false)} />
       <Loader {...loader} />
     </>

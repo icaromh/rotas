@@ -7,12 +7,14 @@ import { usePostHog } from 'posthog-js/react';
 
 interface Props {
   onOpenSettings: () => void;
+  onOpenGapFill: () => void;
   onGenerate: () => void;
   isDoneMode: boolean;
 }
 
 export const Toolbar: React.FC<Props> = ({ 
-  onOpenSettings, 
+  onOpenSettings,
+  onOpenGapFill,
   onGenerate,
   isDoneMode,
 }) => {
@@ -77,6 +79,25 @@ export const Toolbar: React.FC<Props> = ({
           >
             <SettingsIcon size={18} />
           </Button>
+
+          {/* Gap-Fill Loop Button */}
+          <button
+            type="button"
+            id="gap-fill-btn"
+            onClick={onOpenGapFill}
+            title={t('gapFill.title')}
+            className="flex items-center justify-center gap-1.5 bg-white hover:bg-gray-50 text-gray-800 rounded-full shadow-lg border border-gray-200 h-11 px-3 md:px-3.5 text-xs font-extrabold transition-colors cursor-pointer"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4a6b46" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <circle cx="12" cy="12" r="3" />
+              <line x1="12" y1="2" x2="12" y2="5" />
+              <line x1="12" y1="19" x2="12" y2="22" />
+              <line x1="2" y1="12" x2="5" y2="12" />
+              <line x1="19" y1="12" x2="22" y2="12" />
+            </svg>
+            <span className="hidden md:inline">{t('gapFill.toolbarButton')}</span>
+          </button>
         </div>
       </div>
 

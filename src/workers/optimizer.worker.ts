@@ -4,6 +4,7 @@ import {
   isSegmentCompleted,
   type ActivitySegmentGrid,
 } from '../utils/coverageMatcher';
+import { solveArcOrienteering } from './orienteering';
 
 console.log('[Worker] Worker module carregado e inicializado com sucesso.');
 
@@ -1054,7 +1055,10 @@ if (typeof self !== 'undefined') {
 self.onmessage = async (e: MessageEvent<any>) => {
   console.log('[Worker] Recebida solicitação de geração de rota:', e.data);
   const {
+    requestType = 'polygon',
     polygon,
+    startPoint,
+    targetDistanceKm,
     mode,
     overpassData,
     bufferMeters = 20,
@@ -1124,6 +1128,44 @@ self.onmessage = async (e: MessageEvent<any>) => {
     
     // 3.5. Contract degree-2 chains into super-edges
     const { contractedEdges, contractedScc } = contractGraph(nodes, sccGraph, baseEdges);
+
+    // Phase 3: Distance-budgeted Gap-Fill Around Me (Arc Orienteering)
+    if (requestType === 'gap_fill' && startPoint && typeof targetDistanceKm === 'number') {
+      const orient = solveArcOrienteering(
+        nodes,
+        contractedScc,
+        contractedEdges,
+        startPoint,
+        targetDistanceKm * 1000,
+        mode
+      );
+
+      if (orient.path.length < 2) {
+        self.postMessage({
+          type: 'error',
+          message: 'Could not generate a gap-fill loop around this location.',
+          rawInput: { polygon, mode, overpassData },
+        });
+        return;
+      }
+
+      self.postMessage({
+        type: 'success',
+        path: orient.path,
+        distance: orient.totalDistanceMeters / 1000,
+        newDistance: orient.newDistanceMeters / 1000,
+        repeatedDistance: orient.repeatedDistanceMeters / 1000,
+        rawInput: {
+          polygon,
+          mode,
+          overpassData,
+          bufferMeters,
+          safety,
+          avoidCompleted: true,
+        },
+      });
+      return;
+    }
 
     // 4. Solve MCPP using LP Solver on contracted graph
     const eulerGraph = solveMCPPAndBuildEulerianGraph(nodes, contractedScc, contractedEdges, mode);

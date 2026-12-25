@@ -167,6 +167,21 @@
     "noAreasFound": "No se encontraron barrios en esta vista. Intenta acercar o mover el mapa.",
     "scanFailed": "Error al analizar la cobertura del área."
   },
+  "gapFill": {
+    "toolbarButton": "Completar Mapa",
+    "title": "Ruta Automática para Completar Mapa",
+    "subtitle": "Genera un circuito de la distancia elegida enfocado en las calles que aún no has recorrido.",
+    "targetDistance": "Distancia Objetivo",
+    "customRange": "1–50 km",
+    "startLocation": "Punto de Inicio y Fin",
+    "useMapCenter": "Centro del Mapa",
+    "useGps": "Mi GPS",
+    "locating": "Obteniendo ubicación GPS...",
+    "generateButton": "Generar Ruta de {{km}} km",
+    "gpsUnavailable": "La geolocalización no es compatible con este navegador.",
+    "gpsDenied": "No se pudo acceder a tu GPS. Intenta usar el Centro del Mapa.",
+    "noMap": "El mapa aún no está listo."
+  },
   "common": {
     "close": "Cerrar"
   }

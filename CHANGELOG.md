@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.11.0] - 2026-12-25
+### Added
+- **Distance-Budgeted Gap-Fill Loop (Phase 3 — Arc Orienteering)**:
+  - Added multi-start Arc Orienteering solver (`src/workers/orienteering.ts`, `solveArcOrienteering`) integrated into `optimizer.worker.ts` (`requestType: 'gap_fill'`), generating closed loops anchored at a start point that maximize newly-completed streets while staying within a custom distance budget (`1–50 km`) and avoiding already-completed streets.
+  - Added `GapFillModal.tsx` and a **Gap Fill** button in `Toolbar.tsx` supporting `3 / 5 / 10 / 15 / 20 km` presets or custom distance, Walk/Ride mode, and Map Center or My GPS start location. Localized in `en-US`, `pt-BR`, and `es-ES` with unit tests (`tests/orienteering.test.ts`).
+
 ## [2.10.0] - 2026-12-25
 ### Added
 - **City & Neighborhood Completion Percentage (Phase 2)**:
