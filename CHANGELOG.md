@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.15.1] - 2026-12-25
+### Changed
+- **Finalized Cloud Fog Preset**: Baked the tuned cloud parameters (`fogOpacity: 1`, `fogBrushMeters: 40`, `featherSpread: 1.65`, `cloudScale: 2.2`, `contrast: 1`, `lightStrength: 1.9`, `shadowColor: #afbed0`, `highlightColor: #ffffff`, `minAlpha: 0.96`) into `DEFAULT_CLOUD_CONFIG` in `FogOverlayLayer.ts` across both Planner and `/analytics`, and removed the temporary `CloudDebugPanel`.
+
 ## [2.15.0] - 2026-12-25
 ### Added
 - **Live Cloud Fog Tuner (`CloudDebugPanel.tsx`)**: Added an interactive floating debug panel (visible whenever Fog of War is enabled) to tune `fogOpacity`, `minAlpha`, `cloudScale`, `contrast`, `lightStrength`, `fogBrushMeters`, `featherSpread`, `shadowColor`, and `highlightColor` in real time, with one-click **Reset** and **Copy Config JSON**. Localized in `en-US`, `pt-BR`, and `es-ES`.

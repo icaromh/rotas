@@ -13,15 +13,15 @@ export interface CloudConfig {
 }
 
 export const DEFAULT_CLOUD_CONFIG: CloudConfig = {
-  fogOpacity: 0.92,
-  fogBrushMeters: 38,
-  featherSpread: 1.75,
-  cloudScale: 1.0,
-  contrast: 1.0,
-  lightStrength: 1.4,
-  shadowColor: '#cad6e4',
+  fogOpacity: 1,
+  fogBrushMeters: 40,
+  featherSpread: 1.65,
+  cloudScale: 2.2,
+  contrast: 1,
+  lightStrength: 1.9,
+  shadowColor: '#afbed0',
   highlightColor: '#ffffff',
-  minAlpha: 0.78,
+  minAlpha: 0.96,
 };
 
 export interface FogOverlayOptions extends L.LayerOptions, Partial<CloudConfig> {

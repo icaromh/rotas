@@ -7,7 +7,7 @@ import { TopNav } from '../components/TopNav';
 import { AboutModal } from '../components/AboutModal';
 import { Button } from '../components/ui/Button';
 import { BikeIcon, WalkIcon } from '../components/icons';
-import { FogOverlayLayer } from '../components/FogOverlayLayer';
+import { FogOverlayLayer, DEFAULT_CLOUD_CONFIG } from '../components/FogOverlayLayer';
 import { useAppStore } from '../store/useAppStore';
 import { fetchNeighborhoods, fetchRoadNetwork } from '../api/overpass';
 import {
@@ -153,7 +153,7 @@ export const Analytics: React.FC = () => {
     if (!fogLayerRef.current) {
       fogLayerRef.current = new (FogOverlayLayer as any)(
         stravaPaths || { type: 'FeatureCollection', features: [] },
-        { fogOpacity: 0.92, fogBrushMeters: 38 }
+        DEFAULT_CLOUD_CONFIG
       ).addTo(map);
     } else {
       fogLayerRef.current.setGeoJSON(stravaPaths || { type: 'FeatureCollection', features: [] });

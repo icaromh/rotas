@@ -10,8 +10,7 @@ import { useMutation } from '@tanstack/react-query';
 import { fetchNeighborhoods } from '../api/overpass';
 import { useAppStore } from '../store/useAppStore';
 import { buildCumulativeDistances, slicePathAtDistance } from '../utils/routeTimeline';
-import { FogOverlayLayer, DEFAULT_CLOUD_CONFIG, type CloudConfig } from './FogOverlayLayer';
-import { CloudDebugPanel } from './CloudDebugPanel';
+import { FogOverlayLayer, DEFAULT_CLOUD_CONFIG } from './FogOverlayLayer';
 import { useLiveExplore } from '../hooks/useLiveExplore';
 
 // Fix Leaflet's default icon paths for Vite
@@ -104,7 +103,6 @@ export const MapContainer: React.FC<Props> = ({
   // AlertModal state — lifted above Leaflet event scope so it can trigger a React re-render
   const [isAlertOpen, setIsAlertOpen] = useState(false);
   const [alertMessage, setAlertMessage] = useState('');
-  const [cloudConfig, setCloudConfig] = useState<CloudConfig>(DEFAULT_CLOUD_CONFIG);
   
   const stravaOpacity = useAppStore(state => state.stravaOpacity);
   const stravaColor = useAppStore(state => state.stravaColor);
@@ -604,19 +602,12 @@ export const MapContainer: React.FC<Props> = ({
     if (!fogLayerRef.current) {
       fogLayerRef.current = new (FogOverlayLayer as any)(
         stravaPaths || { type: 'FeatureCollection', features: [] },
-        cloudConfig
+        DEFAULT_CLOUD_CONFIG
       ).addTo(map);
     } else {
       fogLayerRef.current.setGeoJSON(stravaPaths || { type: 'FeatureCollection', features: [] });
     }
   }, [fogMode, showStravaPaths, liveExplore, stravaPaths]);
-
-  // Live-update cloud appearance from CloudDebugPanel
-  useEffect(() => {
-    if (fogLayerRef.current) {
-      fogLayerRef.current.setOptions(cloudConfig);
-    }
-  }, [cloudConfig]);
 
   // Sync ephemeral live GPS trail into FogOverlayLayer & render live blue dot
   useEffect(() => {
@@ -782,9 +773,6 @@ export const MapContainer: React.FC<Props> = ({
             </button>
           </div>
         </div>
-      )}
-      {fogMode && (showStravaPaths || liveExplore) && (
-        <CloudDebugPanel config={cloudConfig} onChange={setCloudConfig} />
       )}
       <AlertModal
         isOpen={isAlertOpen}
