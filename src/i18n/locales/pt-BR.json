@@ -119,7 +119,12 @@
     "opacity": "Opacidade",
     "resetColor": "Restaurar Cor",
     "clearAll": "Limpar Atividades Importadas",
-    "cleared": "Todas as atividades importadas foram removidas."
+    "cleared": "Todas as atividades importadas foram removidas.",
+    "fogOfWar": "Fog of War (Névoa)",
+    "fogOfWarHelp": "Véu escuro revelado nas ruas do seu Strava",
+    "liveExplore": "Limpar com GPS ao Vivo",
+    "liveExploreHelp": "Revela o mapa ao caminhar · sem salvar",
+    "liveExploreActive": "GPS ao Vivo Revelando Mapa"
   },
   "timeline": {
     "label": "Linha do Tempo da Rota",

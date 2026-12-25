@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.14.0] - 2026-12-25
+### Added
+- **Mobile-Optimized Game-Style Fog of War (`FogOverlayLayer.ts`)**: Restored and upgraded `FogOverlayLayer` with an 80% dark veil (`#000000`) punched clear along synced Strava/GPX paths, featuring per-activity bounding-box viewport culling, 2x capped DPR for iPhone stability, zoom-proportional street brush width, and `> 150 m` GPS jump filtering. Available on both the Planner map (`MapContainer.tsx`) and `/analytics` heatmap (`Analytics.tsx`).
+- **Ephemeral Live GPS Fog-Clearing (`useLiveExplore.ts`)**: Added a **Live GPS Clear** toggle in `ActivityOverlayMenu.tsx` using `watchPosition` + Screen Wake Lock API to clear the fog around your live blue dot while walking outdoors without recording or saving workouts (keeping Strava as the source of truth). Localized in `en-US`, `pt-BR`, and `es-ES`.
+
 ## [2.13.1] - 2026-12-25
 ### Fixed
 - **Accurate Street Completion Matching (`coverageMatcher.ts`)**: Added `45°` undirected street-axis heading alignment, tightened GPS matching tolerance from `20 m` to `15 m`, and filtered out GPS pause/teleport jumps (`> 150 m` single steps) so perpendicular intersection stubs and GPS jumps no longer inflate neighborhood completion percentages. Updated unit tests in `tests/coverageMatcher.test.ts`.

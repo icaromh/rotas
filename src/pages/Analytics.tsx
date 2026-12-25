@@ -7,6 +7,7 @@ import { TopNav } from '../components/TopNav';
 import { AboutModal } from '../components/AboutModal';
 import { Button } from '../components/ui/Button';
 import { BikeIcon, WalkIcon } from '../components/icons';
+import { FogOverlayLayer } from '../components/FogOverlayLayer';
 import { useAppStore } from '../store/useAppStore';
 import { fetchNeighborhoods, fetchRoadNetwork } from '../api/overpass';
 import {
@@ -44,6 +45,7 @@ export const Analytics: React.FC = () => {
   const setSportMode = useAppStore((state) => state.setSportMode);
   const stravaColor = useAppStore((state) => state.stravaColor);
   const stravaOpacity = useAppStore((state) => state.stravaOpacity);
+  const fogMode = useAppStore((state) => state.fogMode);
 
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [stravaPaths, setStravaPaths] = useState<ActivityFeatureCollection | null>(null);
@@ -59,6 +61,7 @@ export const Analytics: React.FC = () => {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
   const stravaLayerRef = useRef<L.GeoJSON | null>(null);
+  const fogLayerRef = useRef<any>(null);
   const divisionLayerRef = useRef<L.LayerGroup | null>(null);
   const hasFittedActivitiesRef = useRef(false);
 
@@ -117,7 +120,7 @@ export const Analytics: React.FC = () => {
       stravaLayerRef.current = null;
     }
 
-    if (showStravaPaths && stravaPaths && stravaPaths.features?.length > 0) {
+    if (showStravaPaths && !fogMode && stravaPaths && stravaPaths.features?.length > 0) {
       stravaLayerRef.current = L.geoJSON(stravaPaths as any, {
         style: {
           color: stravaColor,
@@ -132,7 +135,30 @@ export const Analytics: React.FC = () => {
         map.fitBounds(stravaLayerRef.current.getBounds(), { padding: [30, 30], maxZoom: 14 });
       }
     }
-  }, [stravaPaths, showStravaPaths, stravaColor, stravaOpacity]);
+  }, [stravaPaths, showStravaPaths, fogMode, stravaColor, stravaOpacity]);
+
+  // Fog of War overlay on Analytics map when fogMode is enabled
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (!map) return;
+
+    if (!fogMode) {
+      if (fogLayerRef.current) {
+        map.removeLayer(fogLayerRef.current);
+        fogLayerRef.current = null;
+      }
+      return;
+    }
+
+    if (!fogLayerRef.current) {
+      fogLayerRef.current = new (FogOverlayLayer as any)(
+        stravaPaths || { type: 'FeatureCollection', features: [] },
+        { fogColor: '#000000', fogOpacity: 0.8, fogBrushMeters: 38 }
+      ).addTo(map);
+    } else {
+      fogLayerRef.current.setGeoJSON(stravaPaths || { type: 'FeatureCollection', features: [] });
+    }
+  }, [fogMode, stravaPaths]);
 
   // Render colored neighborhood completion polygons + % badges on map
   useEffect(() => {

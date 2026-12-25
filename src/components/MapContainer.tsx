@@ -10,6 +10,8 @@ import { useMutation } from '@tanstack/react-query';
 import { fetchNeighborhoods } from '../api/overpass';
 import { useAppStore } from '../store/useAppStore';
 import { buildCumulativeDistances, slicePathAtDistance } from '../utils/routeTimeline';
+import { FogOverlayLayer } from './FogOverlayLayer';
+import { useLiveExplore } from '../hooks/useLiveExplore';
 
 // Fix Leaflet's default icon paths for Vite
 import icon from 'leaflet/dist/images/marker-icon.png';
@@ -104,6 +106,10 @@ export const MapContainer: React.FC<Props> = ({
   
   const stravaOpacity = useAppStore(state => state.stravaOpacity);
   const stravaColor = useAppStore(state => state.stravaColor);
+  const fogMode = useAppStore(state => state.fogMode);
+  const liveExplore = useAppStore(state => state.liveExplore);
+  const setLiveExplore = useAppStore(state => state.setLiveExplore);
+  const { position: livePosition, trail: liveTrail } = useLiveExplore(liveExplore);
 
   const neighborhoodsMutation = useMutation({ mutationFn: fetchNeighborhoods });
   const pathLayerRef = useRef<L.Polyline | null>(null);
@@ -113,6 +119,9 @@ export const MapContainer: React.FC<Props> = ({
   const cumulativeKmRef = useRef<number[]>([]);
   const stravaLayerRef = useRef<L.GeoJSON | null>(null);
   const stravaRendererRef = useRef<L.Canvas | null>(null);
+  const fogLayerRef = useRef<any>(null);
+  const liveMarkerRef = useRef<L.CircleMarker | null>(null);
+  const hasCenteredLiveRef = useRef(false);
   const gapFillGroupRef = useRef<L.LayerGroup | null>(null);
   const gapFillActiveRef = useRef(false);
   const onGapFillCenterChangeRef = useRef(onGapFillCenterChange);
@@ -541,7 +550,7 @@ export const MapContainer: React.FC<Props> = ({
     }
   }, [timelineDistanceKm, currentPolylineData]);
 
-  // Handle Strava Paths rendering
+  // Handle Classic Strava Paths rendering (hidden when Fog of War is active)
   useEffect(() => {
     if (!mapInstance.current) return;
     const map = mapInstance.current;
@@ -552,8 +561,8 @@ export const MapContainer: React.FC<Props> = ({
       stravaLayerRef.current = null;
     }
 
-    // Render new layer if we should show them and data exists
-    if (showStravaPaths && stravaPaths && stravaPaths.features) {
+    // Render new layer if we should show classic tracks (not in fogMode) and data exists
+    if (showStravaPaths && !fogMode && stravaPaths && stravaPaths.features) {
       if (!stravaRendererRef.current) {
         stravaRendererRef.current = L.canvas({ pane: 'overlayPane' });
       }
@@ -572,10 +581,72 @@ export const MapContainer: React.FC<Props> = ({
       const container = (stravaRendererRef.current as any)._container as HTMLElement;
       if (container) {
         container.style.opacity = stravaOpacity.toString();
-        // Use CSS mix-blend-mode for a cleaner look if desired, e.g. container.style.mixBlendMode = 'multiply';
       }
     }
-  }, [stravaPaths, showStravaPaths]); // intentional: don't re-render entire layer when only color/opacity changes
+  }, [stravaPaths, showStravaPaths, fogMode]);
+
+  // Handle Game-Style Fog of War overlay (80% dark veil punched by Strava + Live GPS trail)
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (!map) return;
+
+    const shouldShowFog = fogMode && (showStravaPaths || liveExplore);
+    if (!shouldShowFog) {
+      if (fogLayerRef.current) {
+        map.removeLayer(fogLayerRef.current);
+        fogLayerRef.current = null;
+      }
+      return;
+    }
+
+    if (!fogLayerRef.current) {
+      fogLayerRef.current = new (FogOverlayLayer as any)(stravaPaths || { type: 'FeatureCollection', features: [] }, {
+        fogColor: '#000000',
+        fogOpacity: 0.8,
+        fogBrushMeters: 38,
+      }).addTo(map);
+    } else {
+      fogLayerRef.current.setGeoJSON(stravaPaths || { type: 'FeatureCollection', features: [] });
+    }
+  }, [fogMode, showStravaPaths, liveExplore, stravaPaths]);
+
+  // Sync ephemeral live GPS trail into FogOverlayLayer & render live blue dot
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (!map) return;
+
+    if (fogLayerRef.current) {
+      fogLayerRef.current.setLiveTrail(liveExplore ? liveTrail : []);
+    }
+
+    if (!liveExplore || !livePosition) {
+      hasCenteredLiveRef.current = false;
+      if (liveMarkerRef.current) {
+        map.removeLayer(liveMarkerRef.current);
+        liveMarkerRef.current = null;
+      }
+      return;
+    }
+
+    const pos: [number, number] = [livePosition.lat, livePosition.lng];
+    if (!liveMarkerRef.current) {
+      liveMarkerRef.current = L.circleMarker(pos, {
+        radius: 8,
+        color: '#ffffff',
+        weight: 3,
+        fillColor: '#2563eb',
+        fillOpacity: 1,
+      }).addTo(map);
+    } else {
+      liveMarkerRef.current.setLatLng(pos);
+      liveMarkerRef.current.bringToFront();
+    }
+
+    if (!hasCenteredLiveRef.current) {
+      hasCenteredLiveRef.current = true;
+      map.setView(pos, Math.max(map.getZoom(), 16));
+    }
+  }, [liveExplore, livePosition, liveTrail]);
 
   // Update Strava styles dynamically
   useEffect(() => {
@@ -689,6 +760,21 @@ export const MapContainer: React.FC<Props> = ({
   return (
     <>
       <div className="absolute inset-0 z-0 pointer-events-auto" ref={mapRef} id="map-container" />
+      {liveExplore && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[1001] pointer-events-auto">
+          <div className="flex items-center gap-2 bg-gray-900/90 text-white text-xs font-bold px-3.5 py-2 rounded-full shadow-xl border border-white/15 backdrop-blur-md whitespace-nowrap">
+            <span className="w-2.5 h-2.5 rounded-full bg-blue-400 animate-pulse" />
+            <span>{t('activities.liveExploreActive')}</span>
+            <button
+              type="button"
+              onClick={() => setLiveExplore(false)}
+              className="ml-1 px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
+            >
+              {t('sidebar.actions.stop')}
+            </button>
+          </div>
+        </div>
+      )}
       <AlertModal
         isOpen={isAlertOpen}
         title={t('map.areaLimitTitle')}

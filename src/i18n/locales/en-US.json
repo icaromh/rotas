@@ -119,7 +119,12 @@
     "opacity": "Opacity",
     "resetColor": "Reset Color",
     "clearAll": "Clear Imported Activities",
-    "cleared": "All imported activities cleared."
+    "cleared": "All imported activities cleared.",
+    "fogOfWar": "Fog of War",
+    "fogOfWarHelp": "Dark veil cleared along your Strava paths",
+    "liveExplore": "Live GPS Clear",
+    "liveExploreHelp": "Clears fog as you walk · does not save",
+    "liveExploreActive": "Live GPS Clearing Fog"
   },
   "timeline": {
     "label": "Route Timeline",

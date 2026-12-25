@@ -119,7 +119,12 @@
     "opacity": "Opacidad",
     "resetColor": "Restaurar Color",
     "clearAll": "Borrar Actividades Importadas",
-    "cleared": "Todas las actividades importadas fueron eliminadas."
+    "cleared": "Todas las actividades importadas fueron eliminadas.",
+    "fogOfWar": "Fog of War (Niebla)",
+    "fogOfWarHelp": "Velo oscuro revelado en tus rutas de Strava",
+    "liveExplore": "Revelar con GPS en Vivo",
+    "liveExploreHelp": "Limpia la niebla al caminar · sin guardar",
+    "liveExploreActive": "GPS en Vivo Revelando Mapa"
   },
   "timeline": {
     "label": "Línea de Tiempo de la Ruta",

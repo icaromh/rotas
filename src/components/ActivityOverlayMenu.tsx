@@ -49,6 +49,10 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
   const stravaOpacity = useAppStore((state) => state.stravaOpacity);
   const setStravaColor = useAppStore((state) => state.setStravaColor);
   const setStravaOpacity = useAppStore((state) => state.setStravaOpacity);
+  const fogMode = useAppStore((state) => state.fogMode);
+  const setFogMode = useAppStore((state) => state.setFogMode);
+  const liveExplore = useAppStore((state) => state.liveExplore);
+  const setLiveExplore = useAppStore((state) => state.setLiveExplore);
 
   // Check session on mount & close dropdown on outside click
   useEffect(() => {
@@ -297,7 +301,7 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
                   </div>
                 </label>
 
-                {showPaths && (
+                {showPaths && !fogMode && (
                   <div className="flex flex-col gap-2 p-2 bg-gray-50 border border-gray-200 rounded">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-gray-600">
@@ -351,6 +355,82 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
               </div>
             </div>
           )}
+
+          {/* Fog of War & Ephemeral Live GPS Explore controls */}
+          <div className="flex flex-col gap-2 border-t border-gray-100 pt-3">
+            <label className="flex items-center justify-between cursor-pointer p-2 bg-gray-50 hover:bg-gray-100 rounded border border-gray-200 transition-colors">
+              <div className="flex flex-col">
+                <span className="font-semibold text-gray-800 text-xs">
+                  {t('activities.fogOfWar')}
+                </span>
+                <span className="text-[10px] text-gray-500">
+                  {t('activities.fogOfWarHelp')}
+                </span>
+              </div>
+              <div className="relative shrink-0 ml-2">
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={fogMode}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setFogMode(next);
+                    if (next) {
+                      onPathsFetched?.(activitiesToFeatureCollection(activities));
+                      setShowPaths?.(true);
+                    }
+                  }}
+                />
+                <div
+                  className={`block w-10 h-6 rounded-full transition-colors ${
+                    fogMode ? 'bg-gray-900' : 'bg-gray-300'
+                  }`}
+                />
+                <div
+                  className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${
+                    fogMode ? 'transform translate-x-4' : ''
+                  }`}
+                />
+              </div>
+            </label>
+
+            <label className="flex items-center justify-between cursor-pointer p-2 bg-gray-50 hover:bg-gray-100 rounded border border-gray-200 transition-colors">
+              <div className="flex flex-col">
+                <span className="font-semibold text-gray-800 text-xs">
+                  {t('activities.liveExplore')}
+                </span>
+                <span className="text-[10px] text-gray-500">
+                  {t('activities.liveExploreHelp')}
+                </span>
+              </div>
+              <div className="relative shrink-0 ml-2">
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={liveExplore}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setLiveExplore(next);
+                    if (next) {
+                      setFogMode(true);
+                      onPathsFetched?.(activitiesToFeatureCollection(activities));
+                      setShowPaths?.(true);
+                    }
+                  }}
+                />
+                <div
+                  className={`block w-10 h-6 rounded-full transition-colors ${
+                    liveExplore ? 'bg-blue-600' : 'bg-gray-300'
+                  }`}
+                />
+                <div
+                  className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${
+                    liveExplore ? 'transform translate-x-4' : ''
+                  }`}
+                />
+              </div>
+            </label>
+          </div>
         </div>
       )}
     </div>
