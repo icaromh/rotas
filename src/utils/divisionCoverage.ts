@@ -85,7 +85,7 @@ export function computeDivisionCoverage(
   polygon: LatLng[],
   roadData: { elements?: any[] },
   activityGrid: ActivitySegmentGrid,
-  toleranceMeters = 20
+  toleranceMeters = 15
 ): DivisionCoverageResult {
   const elements = roadData?.elements || [];
   const nodes = new Map<number, { lat: number; lon: number }>();

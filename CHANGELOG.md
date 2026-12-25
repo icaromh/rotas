@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.13.1] - 2026-12-25
+### Fixed
+- **Accurate Street Completion Matching (`coverageMatcher.ts`)**: Added `45°` undirected street-axis heading alignment, tightened GPS matching tolerance from `20 m` to `15 m`, and filtered out GPS pause/teleport jumps (`> 150 m` single steps) so perpendicular intersection stubs and GPS jumps no longer inflate neighborhood completion percentages. Updated unit tests in `tests/coverageMatcher.test.ts`.
+
 ## [2.13.0] - 2026-12-25
 ### Added
 - **Dedicated Analytics Page (`/analytics`)**: Replaced the coverage modal with a dedicated split-view Analytics page (`src/pages/Analytics.tsx`, `src/router.tsx`) featuring an interactive Leaflet neighborhood completion heatmap (color-coded polygons from `0%` slate to `80%+` emerald with centered `%` pill badges, hover tooltips, click-to-focus, Strava track overlay, and Walk/Ride toggle).

@@ -14,7 +14,7 @@ describe('coverageMatcher', () => {
     expect(d).toBeLessThan(11.8);
   });
 
-  it('marks a street segment completed when a GPS track runs within tolerance', () => {
+  it('marks a street segment completed when a GPS track runs along it within tolerance', () => {
     const grid = buildActivitySegmentGrid([
       [
         [41.3870, 2.1680],
@@ -23,7 +23,7 @@ describe('coverageMatcher', () => {
     ]);
 
     // Same street shifted ~8m east (GPS jitter)
-    const completed = isSegmentCompleted(41.3870, 2.16809, 41.3880, 2.16809, grid, 20);
+    const completed = isSegmentCompleted(41.3870, 2.16809, 41.3880, 2.16809, grid, 15);
     expect(completed).toBe(true);
   });
 
@@ -36,20 +36,33 @@ describe('coverageMatcher', () => {
     ]);
 
     // ~50m east
-    const completed = isSegmentCompleted(41.3870, 2.1686, 41.3880, 2.1686, grid, 20);
+    const completed = isSegmentCompleted(41.3870, 2.1686, 41.3880, 2.1686, grid, 15);
     expect(completed).toBe(false);
   });
 
-  it('does not mark a perpendicular crossing street as completed', () => {
+  it('does not mark a short perpendicular side-street stub at an intersection as completed', () => {
     const grid = buildActivitySegmentGrid([
       [
-        [41.3875, 2.1670],
-        [41.3875, 2.1690], // East-West street
+        [41.3875, 2.1675],
+        [41.3875, 2.1685], // East-West street (~83m)
       ],
     ]);
 
-    // North-South street crossing at midpoint (~111m long, only ~20m near center is covered)
-    const completed = isSegmentCompleted(41.3870, 2.1680, 41.3880, 2.1680, grid, 20);
+    // Short 15m North-South stub right on top of the East-West intersection
+    const completed = isSegmentCompleted(41.38743, 2.1680, 41.38757, 2.1680, grid, 15);
+    expect(completed).toBe(false);
+  });
+
+  it('ignores GPS pause/teleport jumps longer than 150m', () => {
+    const grid = buildActivitySegmentGrid([
+      [
+        [41.3870, 2.1680],
+        [41.3920, 2.1680], // ~556m single-segment jump (metro/GPS pause)
+      ],
+    ]);
+
+    expect(grid.segmentCount).toBe(0);
+    const completed = isSegmentCompleted(41.3880, 2.1680, 41.3890, 2.1680, grid, 15);
     expect(completed).toBe(false);
   });
 });

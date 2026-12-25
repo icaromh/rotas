@@ -3,6 +3,8 @@ export interface ActivitySegment {
   lng1: number;
   lat2: number;
   lng2: number;
+  /** Undirected axis angle in degrees [0, 180) */
+  axisDeg: number;
 }
 
 export interface BoundingBox {
@@ -20,6 +22,34 @@ export interface ActivitySegmentGrid {
 
 const DEFAULT_CELL_DEG = 0.00025; // ~27m in latitude
 const METERS_PER_DEG_LAT = 111_320;
+const MAX_ACTIVITY_SEGMENT_METERS = 150; // Ignore GPS pauses / metro jumps / teleport lines
+
+/**
+ * Computes undirected line axis angle in [0, 180) degrees using local equirectangular coords.
+ */
+function computeAxisDeg(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const cosLat = Math.cos(((lat1 + lat2) * 0.5 * Math.PI) / 180);
+  const dx = (lng2 - lng1) * cosLat;
+  const dy = lat2 - lat1;
+  const deg = (Math.atan2(dx, dy) * 180) / Math.PI;
+  return ((deg % 180) + 180) % 180;
+}
+
+/**
+ * Smallest angle in [0, 90] between two undirected line axes.
+ */
+function axisAngleDiff(a1: number, a2: number): number {
+  const diff = Math.abs(a1 - a2) % 180;
+  return diff > 90 ? 180 - diff : diff;
+}
+
+function approxSegmentMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const cosLat = Math.cos(((lat1 + lat2) * 0.5 * Math.PI) / 180);
+  return Math.hypot(
+    (lat2 - lat1) * METERS_PER_DEG_LAT,
+    (lng2 - lng1) * METERS_PER_DEG_LAT * cosLat
+  );
+}
 
 /**
  * Computes approximate perpendicular distance in meters from point P to segment AB
@@ -56,7 +86,8 @@ export function pointToSegmentMeters(
 
 /**
  * Indexes `[lat, lng][]` activity polylines into a uniform spatial grid for O(1) lookup.
- * If `bbox` is provided, segments outside `bbox` are skipped for speed.
+ * Skips GPS jump/pause segments longer than 150m so straight teleport lines don't falsely
+ * mark streets as completed.
  */
 export function buildActivitySegmentGrid(
   polylines: [number, number][][],
@@ -83,6 +114,11 @@ export function buildActivitySegmentGrid(
       const [lat1, lng1] = line[i];
       const [lat2, lng2] = line[i + 1];
 
+      const segLen = approxSegmentMeters(lat1, lng1, lat2, lng2);
+      if (segLen < 0.5 || segLen > MAX_ACTIVITY_SEGMENT_METERS) {
+        continue;
+      }
+
       const segMinLat = Math.min(lat1, lat2);
       const segMaxLat = Math.max(lat1, lat2);
       const segMinLng = Math.min(lng1, lng2);
@@ -99,7 +135,13 @@ export function buildActivitySegmentGrid(
         }
       }
 
-      const seg: ActivitySegment = { lat1, lng1, lat2, lng2 };
+      const seg: ActivitySegment = {
+        lat1,
+        lng1,
+        lat2,
+        lng2,
+        axisDeg: computeAxisDeg(lat1, lng1, lat2, lng2),
+      };
       segmentCount++;
 
       const minCx = Math.floor(segMinLng / cellDeg);
@@ -121,8 +163,10 @@ export function buildActivitySegmentGrid(
 function isPointCovered(
   lat: number,
   lng: number,
+  roadAxisDeg: number,
   grid: ActivitySegmentGrid,
-  toleranceMeters: number
+  toleranceMeters: number,
+  maxAxisDiffDeg: number
 ): boolean {
   const cx = Math.floor(lng / grid.cellDeg);
   const cy = Math.floor(lat / grid.cellDeg);
@@ -132,6 +176,9 @@ function isPointCovered(
       const bucket = grid.cells.get(`${cy + dy},${cx + dx}`);
       if (!bucket) continue;
       for (const seg of bucket) {
+        if (axisAngleDiff(roadAxisDeg, seg.axisDeg) > maxAxisDiffDeg) {
+          continue;
+        }
         if (
           pointToSegmentMeters(lat, lng, seg.lat1, seg.lng1, seg.lat2, seg.lng2) <=
           toleranceMeters
@@ -145,8 +192,8 @@ function isPointCovered(
 }
 
 /**
- * Returns true if a road segment (u -> v) is sufficiently covered by user activities.
- * Samples points every ~15m along the segment and checks against the spatial grid.
+ * Returns true if a road segment (u -> v) is sufficiently covered by user activities
+ * moving along the same street axis (within `maxAxisDiffDeg`, default 45°).
  */
 export function isSegmentCompleted(
   uLat: number,
@@ -154,25 +201,24 @@ export function isSegmentCompleted(
   vLat: number,
   vLng: number,
   grid: ActivitySegmentGrid,
-  toleranceMeters = 20,
-  minCoverageRatio = 0.75
+  toleranceMeters = 15,
+  minCoverageRatio = 0.75,
+  maxAxisDiffDeg = 45
 ): boolean {
   if (grid.segmentCount === 0) return false;
 
-  const cosLat = Math.cos(((uLat + vLat) * 0.5 * Math.PI) / 180);
-  const approxMeters = Math.hypot(
-    (vLat - uLat) * METERS_PER_DEG_LAT,
-    (vLng - uLng) * METERS_PER_DEG_LAT * cosLat
-  );
+  const approxMeters = approxSegmentMeters(uLat, uLng, vLat, vLng);
+  if (approxMeters < 0.5) return false;
 
-  const steps = Math.max(2, Math.ceil(approxMeters / 15));
+  const roadAxisDeg = computeAxisDeg(uLat, uLng, vLat, vLng);
+  const steps = Math.max(2, Math.ceil(approxMeters / 12));
   let covered = 0;
 
   for (let s = 0; s <= steps; s++) {
     const t = s / steps;
     const lat = uLat + (vLat - uLat) * t;
     const lng = uLng + (vLng - uLng) * t;
-    if (isPointCovered(lat, lng, grid, toleranceMeters)) {
+    if (isPointCovered(lat, lng, roadAxisDeg, grid, toleranceMeters, maxAxisDiffDeg)) {
       covered++;
     }
   }

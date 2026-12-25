@@ -290,7 +290,7 @@ export const Analytics: React.FC = () => {
 
         try {
           const roadData = await fetchRoadNetwork(ring, sportMode, 0, 'any');
-          const res = computeDivisionCoverage(ring, roadData, activityGrid, 20);
+          const res = computeDivisionCoverage(ring, roadData, activityGrid, 15);
           if (res.totalMeters > 0) {
             const entry: AnalyzedDivision = {
               divisionId,
