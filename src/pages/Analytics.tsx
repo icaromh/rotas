@@ -5,11 +5,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useTranslation } from 'react-i18next';
 import { TopNav } from '../components/TopNav';
 import { Button } from '../components/ui/Button';
-import { BikeIcon, WalkIcon } from '../components/icons';
 import { useAppStore } from '../store/useAppStore';
 import { getEffectiveMapTheme } from '../utils/mapThemes';
 import { getMapLibreStyle } from '../map/styles';
-import { MapLibreFogLayer } from '../map/MapLibreFogLayer';
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
@@ -79,13 +77,8 @@ function getCityPct(item: DivisionProgress): number {
 export const Analytics: React.FC = () => {
   const { t } = useTranslation();
   const user = useAppStore((state) => state.user);
-  const sportMode = useAppStore((state) => state.sportMode);
-  const setSportMode = useAppStore((state) => state.setSportMode);
   const stravaColor = useAppStore((state) => state.stravaColor);
   const stravaOpacity = useAppStore((state) => state.stravaOpacity);
-  const fogMode = useAppStore((state) => state.fogMode);
-  const rawMapTheme = useAppStore((state) => state.mapTheme);
-  const mapTheme = getEffectiveMapTheme(rawMapTheme);
 
   const [stravaPaths, setStravaPaths] = useState<ActivityFeatureCollection | null>(null);
   const [showStravaPaths, setShowStravaPaths] = useState(true);
@@ -102,10 +95,10 @@ export const Analytics: React.FC = () => {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<maplibregl.Map | null>(null);
   const mapLoadedRef = useRef(false);
-  const fogLayerRef = useRef<MapLibreFogLayer | null>(null);
   const cityMarkersRef = useRef<maplibregl.Marker[]>([]);
   const hasFittedActivitiesRef = useRef(false);
-  const autoScanTriggeredRef = useRef<Record<string, boolean>>({});
+  const autoScanTriggeredRef = useRef(false);
+  const hydratingCityRef = useRef<string | null>(null);
   const scanAbortRef = useRef<number>(0);
 
   // Initialize MapLibre GL map (unified with Planner)
@@ -149,7 +142,7 @@ export const Analytics: React.FC = () => {
           source: 'analytics-cities',
           paint: {
             'fill-color': ['get', 'color'],
-            'fill-opacity': ['case', ['boolean', ['get', 'selected'], false], 0.08, 0.2],
+            'fill-opacity': ['case', ['boolean', ['get', 'selected'], false], 0.04, 0.14],
           },
         });
       }
@@ -159,8 +152,8 @@ export const Analytics: React.FC = () => {
           type: 'line',
           source: 'analytics-cities',
           paint: {
-            'line-color': ['case', ['boolean', ['get', 'selected'], false], '#111827', ['get', 'color']],
-            'line-width': ['case', ['boolean', ['get', 'selected'], false], 3, 2],
+            'line-color': ['case', ['boolean', ['get', 'selected'], false], '#0f172a', ['get', 'color']],
+            'line-width': ['case', ['boolean', ['get', 'selected'], false], 3.5, 2],
           },
         });
       }
@@ -171,7 +164,7 @@ export const Analytics: React.FC = () => {
           id: 'analytics-streets-uncovered-line',
           type: 'line',
           source: 'analytics-streets-uncovered',
-          paint: { 'line-color': '#ef4444', 'line-width': 2, 'line-opacity': 0.45 },
+          paint: { 'line-color': '#94a3b8', 'line-width': 1.8, 'line-opacity': 0.8 },
         });
       }
 
@@ -181,7 +174,7 @@ export const Analytics: React.FC = () => {
           id: 'analytics-streets-covered-line',
           type: 'line',
           source: 'analytics-streets-covered',
-          paint: { 'line-color': '#16a34a', 'line-width': 3.5, 'line-opacity': 0.95 },
+          paint: { 'line-color': '#16a34a', 'line-width': 3.2, 'line-opacity': 0.95 },
         });
       }
 
@@ -257,10 +250,22 @@ export const Analytics: React.FC = () => {
     };
   }, [user]);
 
-  // City items filtered to the active sport mode only (no duplicate BIKE/WALK cards)
+  // Unified city list (all walks + rides combined, deduplicated by divisionId)
   const sportCities = useMemo(() => {
-    return items.filter((it) => it.subtype === 'city' && it.sport === sportMode);
-  }, [items, sportMode]);
+    const byCity = new Map<string, AnalyzedCity>();
+    for (const it of items) {
+      if (it.subtype !== 'city') continue;
+      const existing = byCity.get(it.divisionId);
+      if (
+        !existing ||
+        (it.geometry && !existing.geometry) ||
+        it.coveredMeters > existing.coveredMeters
+      ) {
+        byCity.set(it.divisionId, it);
+      }
+    }
+    return Array.from(byCity.values());
+  }, [items]);
 
   const completedCities = useMemo(() => {
     return sportCities.filter((it) => getCityPct(it) >= COMPLETED_THRESHOLD_PCT);
@@ -295,33 +300,18 @@ export const Analytics: React.FC = () => {
     };
   }, [sportCities, completedCities]);
 
-  // Sync Strava tracks + WebGL2 Fog of War onto MapLibre
+  // Sync Strava tracks cleanly on MapLibre (no Fog of War on Analytics)
   useEffect(() => {
     const map = mapInstance.current;
     if (!map) return;
 
     const apply = () => {
       const src = map.getSource('analytics-strava') as maplibregl.GeoJSONSource | undefined;
-      const visible = showStravaPaths && !fogMode && stravaPaths && stravaPaths.features?.length > 0;
+      const visible = showStravaPaths && stravaPaths && stravaPaths.features?.length > 0;
       if (src) src.setData(visible ? (stravaPaths as any) : EMPTY_FC);
       if (map.getLayer('analytics-strava-line')) {
         map.setPaintProperty('analytics-strava-line', 'line-color', stravaColor);
-        map.setPaintProperty('analytics-strava-line', 'line-opacity', Math.min(0.55, stravaOpacity));
-      }
-
-      if (fogMode && stravaPaths?.features?.length) {
-        if (!fogLayerRef.current) {
-          fogLayerRef.current = new MapLibreFogLayer(mapTheme === 'pixel' ? 'pixel' : 'clouds');
-        } else {
-          fogLayerRef.current.setMode(mapTheme === 'pixel' ? 'pixel' : 'clouds');
-        }
-        fogLayerRef.current.setData(stravaPaths, []);
-        if (!map.getLayer('rotas-gpu-fog')) {
-          const beforeId = map.getLayer('analytics-cities-fill') ? 'analytics-cities-fill' : undefined;
-          map.addLayer(fogLayerRef.current, beforeId);
-        }
-      } else if (map.getLayer('rotas-gpu-fog')) {
-        map.removeLayer('rotas-gpu-fog');
+        map.setPaintProperty('analytics-strava-line', 'line-opacity', Math.min(0.45, stravaOpacity));
       }
 
       if (!hasFittedActivitiesRef.current && stravaPaths?.features?.length) {
@@ -341,7 +331,7 @@ export const Analytics: React.FC = () => {
     } else {
       map.once('load', apply);
     }
-  }, [stravaPaths, showStravaPaths, fogMode, stravaColor, stravaOpacity, mapTheme]);
+  }, [stravaPaths, showStravaPaths, stravaColor, stravaOpacity]);
 
   // Render city completion polygons + % badges on MapLibre
   useEffect(() => {
@@ -530,8 +520,8 @@ export const Analytics: React.FC = () => {
       const activityGrid = buildActivitySegmentGrid(polylines);
       const computed: AnalyzedCity[] = [];
 
-      // Replace previous entries for this sportMode with fresh city results
-      let workingItems = items.filter((it) => !(it.subtype === 'city' && it.sport === sportMode));
+      // Replace previous city entries with fresh unified discovery results (all streets: walk + bike)
+      let workingItems: AnalyzedCity[] = [];
 
       for (let i = 0; i < cities.length; i++) {
         if (runId !== scanAbortRef.current) return;
@@ -542,7 +532,8 @@ export const Analytics: React.FC = () => {
         );
 
         try {
-          const entry = await analyzeCity(city, activityGrid, sportMode, (done, total) => {
+          // Use 'bike' + 'any' which includes all walkable + rideable roads (residential, pedestrian, cycleway, etc.)
+          const entry = await analyzeCity(city, activityGrid, 'bike', (done, total) => {
             if (runId !== scanAbortRef.current) return;
             if (total > 1) {
               setScanStatus(
@@ -599,33 +590,72 @@ export const Analytics: React.FC = () => {
         setScanStatus(null);
       }
     }
-  }, [stravaPaths, sportMode, items, mergeAndPersist, user, t]);
+  }, [stravaPaths, mergeAndPersist, user, t]);
 
-  // Automatically analyze cities from synced activities when none are cached for the current sport
+  // Automatically analyze cities from synced activities when none are cached
   useEffect(() => {
     if (!hasLoadedSaved || isScanning) return;
     if (!stravaPaths || stravaPaths.features.length === 0) return;
     if (sportCities.length > 0) return;
-    if (autoScanTriggeredRef.current[sportMode]) return;
+    if (autoScanTriggeredRef.current) return;
 
-    autoScanTriggeredRef.current[sportMode] = true;
+    autoScanTriggeredRef.current = true;
     void handleAnalyzeCities();
-  }, [hasLoadedSaved, isScanning, stravaPaths, sportCities.length, sportMode, handleAnalyzeCities]);
+  }, [hasLoadedSaved, isScanning, stravaPaths, sportCities.length, handleAnalyzeCities]);
+
+  // Hydrate boundary polygon + gray remaining streets on demand when clicking a saved city
+  const hydrateCityOnDemand = useCallback(
+    async (item: AnalyzedCity) => {
+      if (isScanning || hydratingCityRef.current === item.divisionId) return;
+      const polylines = extractActivityPolylines(stravaPaths);
+      if (polylines.length === 0) return;
+
+      hydratingCityRef.current = item.divisionId;
+      setScanStatus(t('coverage.scanningCity', { current: 1, total: 1, name: item.divisionName }));
+      try {
+        const samplePts: [number, number][] = item.bbox
+          ? [[(item.bbox[0] + item.bbox[2]) / 2, (item.bbox[1] + item.bbox[3]) / 2]]
+          : sampleActivityPoints(polylines, 0.015, 60);
+        const cities = await fetchCitiesForPoints(samplePts);
+        const match =
+          cities.find((c) => c.id === item.divisionId) ||
+          cities.find((c) => c.name.toLowerCase() === item.divisionName.toLowerCase());
+        if (!match) return;
+
+        const activityGrid = buildActivitySegmentGrid(polylines);
+        const hydrated = await analyzeCity(match, activityGrid, 'bike', () => {});
+        if (!hydrated) return;
+
+        setItems((prev) => mergeAndPersist(prev, [hydrated]));
+        setSelectedId(`${hydrated.divisionId}:${hydrated.sport}`);
+
+        const map = mapInstance.current;
+        if (map && hydrated.geometry) {
+          const bounds = getGeometryBounds(hydrated.geometry);
+          if (bounds) {
+            map.fitBounds(bounds, { padding: 40, maxZoom: 14, duration: 450 });
+          }
+        }
+      } catch (err) {
+        console.warn(`[Analytics] Could not hydrate boundary for "${item.divisionName}":`, err);
+      } finally {
+        hydratingCityRef.current = null;
+        setScanStatus(null);
+      }
+    },
+    [isScanning, stravaPaths, mergeAndPersist, t]
+  );
 
   const handleFocusCity = (item: AnalyzedCity) => {
     setSelectedId(`${item.divisionId}:${item.sport}`);
     const map = mapInstance.current;
-    if (!map) return;
 
-    if (item.geometry) {
+    if (item.geometry && map) {
       const bounds = getGeometryBounds(item.geometry);
       if (bounds) {
         map.fitBounds(bounds, { padding: 40, maxZoom: 14, duration: 450 });
-        return;
       }
-    }
-
-    if (item.bbox) {
+    } else if (item.bbox && map) {
       const [minLat, minLng, maxLat, maxLng] = item.bbox;
       map.fitBounds(
         [
@@ -634,6 +664,11 @@ export const Analytics: React.FC = () => {
         ],
         { padding: 40, maxZoom: 14, duration: 450 }
       );
+    }
+
+    // If this city was loaded from saved cache without geometry/streets, fetch them on demand
+    if (!item.geometry || (!item.coveredSegments?.length && !item.uncoveredSegments?.length)) {
+      void hydrateCityOnDemand(item);
     }
   };
 
@@ -646,41 +681,16 @@ export const Analytics: React.FC = () => {
         stravaPaths={stravaPaths}
         showStravaPaths={showStravaPaths}
         setShowStravaPaths={setShowStravaPaths}
+        hideFogToggle={true}
       />
 
       <div className="flex-1 flex flex-col-reverse md:flex-row overflow-hidden bg-gray-100">
         {/* Left / Bottom City Analytics Panel */}
         <aside className="w-full md:w-96 h-[48vh] md:h-full bg-white border-t md:border-t-0 md:border-r border-gray-200 flex flex-col shrink-0 z-10 shadow-lg">
           <div className="p-4 border-b border-gray-100 flex flex-col gap-3 shrink-0 bg-[#f8f7f5]">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h1 className="text-lg font-extrabold text-gray-900">{t('coverage.title')}</h1>
-                <p className="text-xs text-gray-500">{t('coverage.subtitle')}</p>
-              </div>
-              <div className="grid grid-cols-2 gap-1 p-1 bg-gray-200/70 rounded-xl shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setSportMode('bike')}
-                  aria-label={t('preferences.sport.cycling')}
-                  aria-pressed={sportMode === 'bike'}
-                  className={`p-1.5 rounded-lg transition-all cursor-pointer ${
-                    sportMode === 'bike' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500'
-                  }`}
-                >
-                  <BikeIcon size={15} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSportMode('walk')}
-                  aria-label={t('preferences.sport.walking')}
-                  aria-pressed={sportMode === 'walk'}
-                  className={`p-1.5 rounded-lg transition-all cursor-pointer ${
-                    sportMode === 'walk' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500'
-                  }`}
-                >
-                  <WalkIcon size={15} />
-                </button>
-              </div>
+            <div>
+              <h1 className="text-lg font-extrabold text-gray-900">{t('coverage.title')}</h1>
+              <p className="text-xs text-gray-500">{t('coverage.subtitle')}</p>
             </div>
 
             {summary.totalCities > 0 && (
@@ -848,7 +858,7 @@ export const Analytics: React.FC = () => {
                               {t('coverage.completedStreets')}
                             </span>
                             <span className="flex items-center gap-1">
-                              <span className="w-2 h-1 rounded-full bg-[#ef4444]" />
+                              <span className="w-2 h-1 rounded-full bg-[#94a3b8]" />
                               {t('coverage.remainingStreets')}
                             </span>
                           </span>

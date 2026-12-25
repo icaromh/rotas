@@ -4,6 +4,13 @@
 ### Changed
 - **City-Only Analytics & Automatic Activity Discovery (`Analytics.tsx`, `overpass.ts`, `divisionCoverage.ts`, `style.css`)**: Replaced the manual neighborhood viewport scanner on `/analytics` with automatic **city-only coverage analysis** driven directly by the user's synced Strava/GPX activities. Samples representative points across all synced activities, discovers every visited city (`admin_level=8` with `admin_level=6|7` fallback), splits large city boundaries into cached Overture road chunks with cross-chunk coordinate deduplication and MultiPolygon/hole support, and presents **Cities Completed (≥ 90%)**, combined coverage %, an **All / Completed** filter, sport-scoped lists (eliminating duplicate Bike/Walk rows), unobstructed city boundary polygons + street-level overlays on the map, and accessible native `<progress>` bars. Localized in `en-US`, `pt-BR`, and `es-ES` with unit tests in `tests/divisionCoverage.test.ts`.
 
+## [2.21.1] - 2026-12-25
+### Changed
+- **Unified World Discovery & On-Demand City Boundary Inspection (`Analytics.tsx`, `TopNav.tsx`, `ActivityOverlayMenu.tsx`)**:
+  - Removed the Bike vs. Walk split on `/analytics` so all synced walks, runs, and rides count toward a single unified discovery percentage per city across the complete walkable + rideable street network.
+  - Clicking any city (including previously saved cities loaded from cache or cloud) now hydrates its official geographic boundary and street segments on demand, rendering a bold dark slate city boundary (`#0f172a`), **neutral gray (`#94a3b8`)** remaining/uncompleted streets, and **emerald green (`#16a34a`)** completed streets.
+  - Removed Fog of War from `/analytics` (and hid the Fog toggle in the Analytics Layers menu) so city boundaries and remaining streets are always unobstructed.
+
 ## [2.21.0] - 2026-12-25
 ### Changed
 - **Information Architecture & UX Reorganization (`TopNav.tsx`, `Settings.tsx`, `About.tsx`, `LiveExplore.tsx`, `ActivityOverlayMenu.tsx`, `router.tsx`)**:

@@ -15,12 +15,14 @@ interface Props {
   showPaths?: boolean;
   setShowPaths?: (show: boolean) => void;
   onOpenAuth?: () => void;
+  hideFogToggle?: boolean;
 }
 
 export const ActivityOverlayMenu: React.FC<Props> = ({
   onPathsFetched,
   showPaths = false,
   setShowPaths,
+  hideFogToggle = false,
 }) => {
   const { t } = useTranslation();
   const user = useAppStore((state) => state.user);
@@ -168,39 +170,41 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
             </label>
           )}
 
-          <label className="flex items-center justify-between cursor-pointer p-2 bg-gray-50 hover:bg-gray-100 rounded-xl border border-gray-100 transition-colors">
-            <div className="flex flex-col">
-              <span className="font-semibold text-gray-700 text-xs">
-                {t('activities.fogOfWar')}
-              </span>
-              <span className="text-[10px] text-gray-500">{t('activities.fogOfWarHelp')}</span>
-            </div>
-            <div className="relative shrink-0 ml-2">
-              <input
-                type="checkbox"
-                className="sr-only"
-                checked={fogMode}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  setFogMode(next);
-                  if (next) {
-                    onPathsFetched?.(activitiesToFeatureCollection(activities));
-                    setShowPaths?.(true);
-                  }
-                }}
-              />
-              <div
-                className={`block w-9 h-5 rounded-full transition-colors ${
-                  fogMode ? 'bg-gray-900' : 'bg-gray-300'
-                }`}
-              />
-              <div
-                className={`absolute left-0.5 top-0.5 bg-white w-4 h-4 rounded-full transition-transform ${
-                  fogMode ? 'translate-x-4' : ''
-                }`}
-              />
-            </div>
-          </label>
+          {!hideFogToggle && (
+            <label className="flex items-center justify-between cursor-pointer p-2 bg-gray-50 hover:bg-gray-100 rounded-xl border border-gray-100 transition-colors">
+              <div className="flex flex-col">
+                <span className="font-semibold text-gray-700 text-xs">
+                  {t('activities.fogOfWar')}
+                </span>
+                <span className="text-[10px] text-gray-500">{t('activities.fogOfWarHelp')}</span>
+              </div>
+              <div className="relative shrink-0 ml-2">
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={fogMode}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setFogMode(next);
+                    if (next) {
+                      onPathsFetched?.(activitiesToFeatureCollection(activities));
+                      setShowPaths?.(true);
+                    }
+                  }}
+                />
+                <div
+                  className={`block w-9 h-5 rounded-full transition-colors ${
+                    fogMode ? 'bg-gray-900' : 'bg-gray-300'
+                  }`}
+                />
+                <div
+                  className={`absolute left-0.5 top-0.5 bg-white w-4 h-4 rounded-full transition-transform ${
+                    fogMode ? 'translate-x-4' : ''
+                  }`}
+                />
+              </div>
+            </label>
+          )}
 
           <Link
             to="/settings"

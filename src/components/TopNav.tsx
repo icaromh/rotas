@@ -12,12 +12,14 @@ interface Props {
   stravaPaths?: any;
   showStravaPaths?: boolean;
   setShowStravaPaths?: (show: boolean) => void;
+  hideFogToggle?: boolean;
 }
 
 export const TopNav: React.FC<Props> = ({
   onStravaPathsFetched,
   showStravaPaths = false,
   setShowStravaPaths,
+  hideFogToggle = false,
 }) => {
   const { t } = useTranslation();
   const user = useAppStore((state) => state.user);
@@ -93,6 +95,7 @@ export const TopNav: React.FC<Props> = ({
             showPaths={showStravaPaths}
             setShowPaths={setShowStravaPaths}
             onOpenAuth={() => setIsAuthOpen(true)}
+            hideFogToggle={hideFogToggle}
           />
 
           {!user ? (
