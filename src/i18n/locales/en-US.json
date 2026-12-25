@@ -247,6 +247,22 @@
     "appSection": "App",
     "language": "Language"
   },
+  "navigate": {
+    "toolbarButton": "Navigate",
+    "title": "Explore Navigation (A → B)",
+    "routeName": "Explore Route",
+    "pickStartHint": "Click on the map to set your starting point (A), or use My GPS.",
+    "pickEndHint": "Click anywhere on the map to choose your destination (B).",
+    "startLabel": "Start",
+    "endLabel": "Destination",
+    "pointSet": "Selected",
+    "clickMap": "Click on map",
+    "noveltyLabel": "New streets",
+    "detourDirect": "Balanced",
+    "detourExplore": "Explore",
+    "detourMax": "Max New",
+    "generateButton": "Route via New Streets"
+  },
   "live": {
     "start": "Start Live"
   },

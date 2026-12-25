@@ -57,6 +57,10 @@ interface Props {
   isPlanning?: boolean;
   planningPolygon?: LatLng[] | null;
   planningRoads?: any | null;
+  navigateStart?: LatLng | null;
+  navigateEnd?: LatLng | null;
+  isNavigateActive?: boolean;
+  onNavigatePointPicked?: (pos: LatLng) => void;
 }
 
 function polygonAreaKm2(pts: LatLng[]): number {
@@ -170,6 +174,10 @@ export const MapContainer: React.FC<Props> = ({
   isPlanning = false,
   planningPolygon = null,
   planningRoads = null,
+  navigateStart = null,
+  navigateEnd = null,
+  isNavigateActive = false,
+  onNavigatePointPicked,
 }) => {
   const { t } = useTranslation();
   const mapRef = useRef<HTMLDivElement>(null);
@@ -232,6 +240,10 @@ export const MapContainer: React.FC<Props> = ({
   onDrawingStateChangeRef.current = onDrawingStateChange;
   const onDraftVertexCountChangeRef = useRef(onDraftVertexCountChange);
   onDraftVertexCountChangeRef.current = onDraftVertexCountChange;
+  const isNavigateActiveRef = useRef(isNavigateActive);
+  isNavigateActiveRef.current = isNavigateActive;
+  const onNavigatePointPickedRef = useRef(onNavigatePointPicked);
+  onNavigatePointPickedRef.current = onNavigatePointPicked;
 
   const draftVerticesRef = useRef<LatLng[]>([]);
   const closedPolygonRef = useRef<LatLng[] | null>(null);
@@ -241,6 +253,7 @@ export const MapContainer: React.FC<Props> = ({
   const liveMarkerRef = useRef<maplibregl.Marker | null>(null);
   const locateMarkerRef = useRef<maplibregl.Marker | null>(null);
   const gapFillMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const navMarkersRef = useRef<maplibregl.Marker[]>([]);
   const hasCenteredLiveRef = useRef(false);
 
   const syncDrawSource = useCallback((map: maplibregl.Map) => {
@@ -710,6 +723,11 @@ export const MapContainer: React.FC<Props> = ({
 
       if (gapFillCenterRef.current && onGapFillCenterChangeRef.current) {
         onGapFillCenterChangeRef.current({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+        return;
+      }
+
+      if (isNavigateActiveRef.current && onNavigatePointPickedRef.current) {
+        onNavigatePointPickedRef.current({ lat: e.lngLat.lat, lng: e.lngLat.lng });
       }
     });
 
@@ -753,13 +771,14 @@ export const MapContainer: React.FC<Props> = ({
     map.easeTo({ pitch: next3D ? 48 : 0, duration: 450 });
   }, [mapTheme]);
 
-  // Cursor feedback during polygon draw or gap-fill placement
+  // Cursor feedback during polygon draw, gap-fill, or A->B navigation placement
   useEffect(() => {
     const map = mapInstance.current;
     if (!map) return;
-    map.getCanvas().style.cursor = isDrawingPolygon || gapFillCenter ? 'crosshair' : '';
+    map.getCanvas().style.cursor =
+      isDrawingPolygon || gapFillCenter || isNavigateActive ? 'crosshair' : '';
     if (styleLoadedRef.current) syncDrawSource(map);
-  }, [isDrawingPolygon, gapFillCenter, syncDrawSource]);
+  }, [isDrawingPolygon, gapFillCenter, isNavigateActive, syncDrawSource]);
 
   // Handle toolbar polygon actions (undo, finish, cancel, clear)
   useEffect(() => {
@@ -886,6 +905,36 @@ export const MapContainer: React.FC<Props> = ({
       });
     }
   }, [liveExplore, livePosition, liveTrail, mapTheme, sportMode, syncFogLayer]);
+
+  // Render Start (A) and Destination (B) markers during A->B Explore Navigation
+  useEffect(() => {
+    const map = mapInstance.current;
+    for (const m of navMarkersRef.current) m.remove();
+    navMarkersRef.current = [];
+    if (!map || !isNavigateActive) return;
+
+    const makeBadge = (label: string, bg: string) => {
+      const el = document.createElement('div');
+      el.style.cssText = `width:26px;height:26px;border-radius:999px;background:${bg};color:#ffffff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2.5px solid #ffffff;box-shadow:0 3px 8px rgba(0,0,0,0.3);pointer-events:none;`;
+      el.textContent = label;
+      return el;
+    };
+
+    if (navigateStart) {
+      navMarkersRef.current.push(
+        new maplibregl.Marker({ element: makeBadge('A', '#4a6b46'), anchor: 'center' })
+          .setLngLat([navigateStart.lng, navigateStart.lat])
+          .addTo(map)
+      );
+    }
+    if (navigateEnd) {
+      navMarkersRef.current.push(
+        new maplibregl.Marker({ element: makeBadge('B', '#e11d48'), anchor: 'center' })
+          .setLngLat([navigateEnd.lng, navigateEnd.lat])
+          .addTo(map)
+      );
+    }
+  }, [isNavigateActive, navigateStart, navigateEnd]);
 
   // Sync Gap-Fill concentric rings
   useEffect(() => {

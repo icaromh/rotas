@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'prompt',
         workbox: {
+          cleanupOutdatedCaches: true,
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
@@ -26,13 +27,13 @@ export default defineConfig(({ mode }) => {
               urlPattern: /^https:\/\/[a-d]\.basemaps\.cartocdn\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'osm-tiles',
+                cacheName: 'map-tiles-cors-v2',
                 expiration: {
-                  maxEntries: 1000,
+                  maxEntries: 1200,
                   maxAgeSeconds: 60 * 60 * 24 * 30, // 30 Days
                 },
                 cacheableResponse: {
-                  statuses: [0, 200],
+                  statuses: [200],
                 },
               },
             },

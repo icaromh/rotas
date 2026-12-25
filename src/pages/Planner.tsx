@@ -5,6 +5,7 @@ import { MapContainer, type PolygonAction } from '../components/MapContainer';
 import { Sidebar } from '../components/Sidebar';
 import { Toolbar } from '../components/Toolbar';
 import { GapFillBar } from '../components/GapFillBar';
+import { NavigateBar } from '../components/NavigateBar';
 import { Loader } from '../components/Loader';
 import { RouteTimeline } from '../components/RouteTimeline';
 import { useRouteTimeline } from '../hooks/useRouteTimeline';
@@ -37,6 +38,11 @@ export const Planner: React.FC = () => {
 
   const [gapFillCenter, setGapFillCenter] = useState<{ lat: number; lng: number } | null>(null);
   const [gapFillTargetKm, setGapFillTargetKm] = useState<number>(5);
+  const [isNavigateOpen, setIsNavigateOpen] = useState(false);
+  const [navStart, setNavStart] = useState<{ lat: number; lng: number } | null>(null);
+  const [navEnd, setNavEnd] = useState<{ lat: number; lng: number } | null>(null);
+  const [navPicking, setNavPicking] = useState<'start' | 'end'>('end');
+  const [navPenalty, setNavPenalty] = useState<number>(5);
   const [isDrawingPolygon, setIsDrawingPolygon] = useState(false);
   const [draftVertexCount, setDraftVertexCount] = useState(0);
   const [hasDrawnPolygon, setHasDrawnPolygon] = useState(false);
@@ -278,9 +284,106 @@ export const Planner: React.FC = () => {
 
   const handleOpenGapFill = () => {
     setIsDrawingPolygon(false);
+    setIsNavigateOpen(false);
     const map = (window as any).map;
     const center = map ? map.getCenter() : { lat: 41.3874, lng: 2.1686 };
     setGapFillCenter({ lat: center.lat, lng: center.lng });
+  };
+
+  const handleOpenNavigate = () => {
+    setIsDrawingPolygon(false);
+    setGapFillCenter(null);
+    setIsNavigateOpen(true);
+    setNavEnd(null);
+    setNavPicking('end');
+
+    const map = (window as any).map;
+    const center = map ? map.getCenter() : { lat: 41.3874, lng: 2.1686 };
+    setNavStart({ lat: center.lat, lng: center.lng });
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setNavStart({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        },
+        () => {
+          // Keep map center fallback silently
+        },
+        { enableHighAccuracy: false, timeout: 5000 }
+      );
+    }
+  };
+
+  const handleNavigatePointPicked = (pos: { lat: number; lng: number }) => {
+    if (navPicking === 'start') {
+      setNavStart(pos);
+      setNavPicking('end');
+    } else {
+      setNavEnd(pos);
+    }
+  };
+
+  const handleGenerateNavigate = async () => {
+    if (!navStart || !navEnd) return;
+    setIsNavigateOpen(false);
+    const activeMode = useAppStore.getState().sportMode;
+    const effSafety = useAppStore.getState().safetyPreference;
+
+    // Build a generous bounding box around A and B so the router can swing around walked streets
+    const minLat = Math.min(navStart.lat, navEnd.lat);
+    const maxLat = Math.max(navStart.lat, navEnd.lat);
+    const minLng = Math.min(navStart.lng, navEnd.lng);
+    const maxLng = Math.max(navStart.lng, navEnd.lng);
+    const padLat = Math.max(0.005, (maxLat - minLat) * 0.45);
+    const padLng = Math.max(0.006, (maxLng - minLng) * 0.45);
+
+    const corridorPoly = [
+      { lat: minLat - padLat, lng: minLng - padLng },
+      { lat: minLat - padLat, lng: maxLng + padLng },
+      { lat: maxLat + padLat, lng: maxLng + padLng },
+      { lat: maxLat + padLat, lng: minLng - padLng },
+    ];
+
+    currentPolygonBounds.current = corridorPoly;
+    currentNeighborhoodNameRef.current = t('navigate.routeName');
+    lastGapFillRef.current = null;
+
+    setLoader({
+      isLoading: true,
+      title: t('planner.generatingRoute'),
+      subtitle: activeMode === 'bike' ? t('planner.analyzingBike') : t('planner.analyzingWalk'),
+    });
+    setPlanningState({ active: true, polygon: corridorPoly, roads: null });
+
+    try {
+      const overpassData = await roadNetworkMutation.mutateAsync({
+        polygon: corridorPoly,
+        mode: activeMode,
+        bufferMeters: 0,
+        safety: effSafety,
+      });
+      lastOverpassDataRef.current = overpassData;
+      setPlanningState({ active: true, polygon: corridorPoly, roads: overpassData });
+
+      const activityPaths = extractActivityPaths();
+      workerRef.current?.postMessage({
+        requestType: 'navigate_ab',
+        overpassData,
+        polygon: corridorPoly,
+        startPoint: navStart,
+        endPoint: navEnd,
+        penaltyMultiplier: navPenalty,
+        mode: activeMode,
+        safety: effSafety,
+        avoidCompleted: true,
+        closeLoop: false,
+        activityPaths,
+      });
+    } catch (err: any) {
+      alert(t('planner.errorGeneration') + ' ' + err.message);
+      setLoader({ isLoading: false, title: '', subtitle: '' });
+      setPlanningState({ active: false, polygon: null, roads: null });
+    }
   };
 
   const handleGenerateGapFill = async ({
@@ -348,6 +451,10 @@ export const Planner: React.FC = () => {
           isPlanning={planningState.active}
           planningPolygon={planningState.polygon}
           planningRoads={planningState.roads}
+          navigateStart={navStart}
+          navigateEnd={navEnd}
+          isNavigateActive={isNavigateOpen}
+          onNavigatePointPicked={handleNavigatePointPicked}
         />
 
         <div className="absolute inset-0 pointer-events-none p-4 md:p-6 z-[1000] flex items-start gap-4">
@@ -367,14 +474,17 @@ export const Planner: React.FC = () => {
           />
           <Toolbar
             onOpenGapFill={handleOpenGapFill}
+            onOpenNavigate={handleOpenNavigate}
             onGenerate={handleGenerate}
             isDoneMode={isDoneMode}
             isGapFillOpen={Boolean(gapFillCenter)}
+            isNavigateOpen={isNavigateOpen}
             isDrawingPolygon={isDrawingPolygon}
             draftVertexCount={draftVertexCount}
             hasDrawnPolygon={hasDrawnPolygon}
             onStartDrawing={() => {
               setGapFillCenter(null);
+              setIsNavigateOpen(false);
               setIsDrawingPolygon(true);
             }}
             onPolygonAction={dispatchPolygonAction}
@@ -409,6 +519,18 @@ export const Planner: React.FC = () => {
             });
           }
         }}
+      />
+      <NavigateBar
+        isOpen={isNavigateOpen}
+        start={navStart}
+        end={navEnd}
+        picking={navPicking}
+        penalty={navPenalty}
+        onPickingChange={setNavPicking}
+        onStartChange={setNavStart}
+        onPenaltyChange={setNavPenalty}
+        onClose={() => setIsNavigateOpen(false)}
+        onGenerate={handleGenerateNavigate}
       />
       <Loader {...loader} nonBlocking={planningState.active} />
     </>

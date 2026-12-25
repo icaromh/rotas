@@ -247,6 +247,22 @@
     "appSection": "Aplicación",
     "language": "Idioma"
   },
+  "navigate": {
+    "toolbarButton": "Navegar",
+    "title": "Navegación Exploratoria (A → B)",
+    "routeName": "Ruta Exploratoria",
+    "pickStartHint": "Haz clic en el mapa para fijar el inicio (A) o usa Mi GPS.",
+    "pickEndHint": "Haz clic en cualquier punto del mapa para elegir tu destino (B).",
+    "startLabel": "Inicio",
+    "endLabel": "Destino",
+    "pointSet": "Seleccionado",
+    "clickMap": "Clic en el mapa",
+    "noveltyLabel": "Calles nuevas",
+    "detourDirect": "Directa",
+    "detourExplore": "Explorar",
+    "detourMax": "Máx. Nuevas",
+    "generateButton": "Trazar por Calles Nuevas"
+  },
   "live": {
     "start": "Iniciar En Vivo"
   },

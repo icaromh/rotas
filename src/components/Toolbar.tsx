@@ -6,9 +6,11 @@ import { usePostHog } from 'posthog-js/react';
 
 interface Props {
   onOpenGapFill: () => void;
+  onOpenNavigate: () => void;
   onGenerate: () => void;
   isDoneMode: boolean;
   isGapFillOpen?: boolean;
+  isNavigateOpen?: boolean;
   isDrawingPolygon: boolean;
   draftVertexCount: number;
   hasDrawnPolygon: boolean;
@@ -18,9 +20,11 @@ interface Props {
 
 export const Toolbar: React.FC<Props> = ({
   onOpenGapFill,
+  onOpenNavigate,
   onGenerate,
   isDoneMode,
   isGapFillOpen = false,
+  isNavigateOpen = false,
   isDrawingPolygon,
   draftVertexCount,
   hasDrawnPolygon,
@@ -109,6 +113,34 @@ export const Toolbar: React.FC<Props> = ({
             className={isGapFillOpen ? 'invert brightness-0' : ''}
           />
           <span className="hidden sm:inline">{t('gapFill.toolbarButton')}</span>
+        </button>
+
+        {/* Explore Navigation (A -> B avoiding walked streets) */}
+        <button
+          type="button"
+          id="navigate-ab-btn"
+          onClick={onOpenNavigate}
+          title={t('navigate.title')}
+          aria-pressed={isNavigateOpen}
+          className={`flex items-center justify-center gap-1.5 rounded-full h-9 px-3 text-xs font-bold transition-colors cursor-pointer ${
+            isNavigateOpen
+              ? 'bg-[#4a6b46] text-white shadow-xs'
+              : 'hover:bg-gray-100 text-gray-700'
+          }`}
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <polygon points="3 11 22 2 13 21 11 13 3 11" />
+          </svg>
+          <span className="hidden sm:inline">{t('navigate.toolbarButton')}</span>
         </button>
 
         <div className="w-px h-5 bg-gray-200 mx-0.5" />

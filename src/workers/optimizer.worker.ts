@@ -5,6 +5,7 @@ import {
   type ActivitySegmentGrid,
 } from '../utils/coverageMatcher';
 import { solveArcOrienteering } from './orienteering';
+import { solveNoveltyNavigation } from './noveltyRouter';
 
 console.log('[Worker] Worker module carregado e inicializado com sucesso.');
 
@@ -1062,6 +1063,8 @@ self.onmessage = async (e: MessageEvent<any>) => {
     requestType = 'polygon',
     polygon,
     startPoint,
+    endPoint,
+    penaltyMultiplier = 5,
     targetDistanceKm,
     mode,
     overpassData,
@@ -1078,6 +1081,33 @@ self.onmessage = async (e: MessageEvent<any>) => {
   }
 
   try {
+    if (requestType === 'navigate_ab' && startPoint && endPoint) {
+      const navResult = solveNoveltyNavigation({
+        overpassData,
+        start: startPoint,
+        end: endPoint,
+        mode,
+        activityPaths,
+        penaltyMultiplier,
+      });
+      self.postMessage({
+        type: 'success',
+        path: navResult.path,
+        distance: navResult.distanceKm,
+        newDistance: navResult.newDistanceKm,
+        repeatedDistance: navResult.repeatedDistanceKm,
+        rawInput: {
+          polygon,
+          mode,
+          overpassData,
+          bufferMeters,
+          safety,
+          avoidCompleted: true,
+          closeLoop: false,
+        },
+      });
+      return;
+    }
     let completedGrid: ActivitySegmentGrid | undefined;
     if (avoidCompleted && Array.isArray(activityPaths) && activityPaths.length > 0 && Array.isArray(polygon) && polygon.length > 0) {
       let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
