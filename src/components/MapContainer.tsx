@@ -615,11 +615,15 @@ export const MapContainer: React.FC<Props> = ({
     const group = L.layerGroup().addTo(map);
     gapFillGroupRef.current = group;
 
-    const ringRadiiKm = [10, 5, 2];
+    // Realistic street-grid footprint radius for a closed loop of length L km is ~L / 3.5
+    const loopToRadiusKm = (loopKm: number) => Math.max(0.4, Math.min(4.2, loopKm / 3.5));
+    const presetsKm = [10, 5, 2];
+    const activeRadiusKm = loopToRadiusKm(gapFillRadiusKm);
     let activeCircle: L.Circle | null = null;
 
-    for (const rKm of ringRadiiKm) {
-      const isSelected = rKm === gapFillRadiusKm;
+    for (const loopKm of presetsKm) {
+      const rKm = loopToRadiusKm(loopKm);
+      const isSelected = loopKm === gapFillRadiusKm;
       const circle = L.circle([gapFillCenter.lat, gapFillCenter.lng], {
         radius: rKm * 1000,
         color: isSelected ? '#4a6b46' : '#6b7280',
@@ -634,20 +638,32 @@ export const MapContainer: React.FC<Props> = ({
         activeCircle = circle;
       }
 
-      // Label at the north edge of each ring
+      // Label at the north edge of each loop ring
       const northLat = gapFillCenter.lat + rKm / 111.32;
       L.marker([northLat, gapFillCenter.lng], {
         interactive: false,
         icon: L.divIcon({
           className: '',
-          iconSize: [48, 20],
-          iconAnchor: [24, 10],
-          html: `<div style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;border-radius:999px;padding:1px 6px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.18);${
+          iconSize: [58, 20],
+          iconAnchor: [29, 10],
+          html: `<div style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;border-radius:999px;padding:1px 7px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.18);${
             isSelected
               ? 'background:#4a6b46;color:#ffffff;'
-              : 'background:rgba(255,255,255,0.9);color:#4b5563;border:1px solid #d1d5db;'
-          }">${rKm} km</div>`,
+              : 'background:rgba(255,255,255,0.92);color:#4b5563;border:1px solid #d1d5db;'
+          }">~${loopKm} km</div>`,
         }),
+      }).addTo(group);
+    }
+
+    // If user typed a custom distance not in [2, 5, 10], draw its active ring too
+    if (!presetsKm.includes(gapFillRadiusKm)) {
+      activeCircle = L.circle([gapFillCenter.lat, gapFillCenter.lng], {
+        radius: activeRadiusKm * 1000,
+        color: '#4a6b46',
+        weight: 2.5,
+        fillColor: '#4a6b46',
+        fillOpacity: 0.12,
+        interactive: false,
       }).addTo(group);
     }
 

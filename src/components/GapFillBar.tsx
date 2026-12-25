@@ -4,28 +4,22 @@ import { XIcon, BikeIcon, WalkIcon } from './icons';
 import { Button } from './ui/Button';
 import { useAppStore } from '../store/useAppStore';
 
-export type GapFillRadiusKm = 2 | 5 | 10;
-
 interface Props {
   isOpen: boolean;
   center: { lat: number; lng: number } | null;
-  radiusKm: GapFillRadiusKm;
   targetDistanceKm: number;
-  onRadiusChange: (radiusKm: GapFillRadiusKm) => void;
   onTargetDistanceChange: (km: number) => void;
   onCenterChange: (pos: { lat: number; lng: number }) => void;
   onClose: () => void;
   onGenerate: () => void;
 }
 
-const RADII: GapFillRadiusKm[] = [2, 5, 10];
+const LOOP_PRESETS = [2, 5, 10];
 
 export const GapFillBar: React.FC<Props> = ({
   isOpen,
   center,
-  radiusKm,
   targetDistanceKm,
-  onRadiusChange,
   onTargetDistanceChange,
   onCenterChange,
   onClose,
@@ -86,32 +80,29 @@ export const GapFillBar: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Radius selector (2 km / 5 km / 10 km) + Target Distance */}
+        {/* Single intuitive Loop Distance picker (2 km / 5 km / 10 km + custom) */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mr-0.5">
-              {t('gapFill.radiusLabel')}
+              {t('gapFill.routeLabel')}
             </span>
-            {RADII.map((r) => (
+            {LOOP_PRESETS.map((km) => (
               <button
-                key={r}
+                key={km}
                 type="button"
-                onClick={() => onRadiusChange(r)}
+                onClick={() => onTargetDistanceChange(km)}
                 className={`px-3 py-1.5 rounded-full text-xs font-extrabold border transition-colors cursor-pointer ${
-                  radiusKm === r
+                  targetDistanceKm === km
                     ? 'bg-[#4a6b46] text-white border-[#4a6b46] shadow-xs'
                     : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
                 }`}
               >
-                {r} km
+                {km} km
               </button>
             ))}
           </div>
 
           <div className="flex items-center gap-1.5">
-            <label htmlFor="gapfill-bar-km" className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
-              {t('gapFill.routeLabel')}
-            </label>
             <input
               id="gapfill-bar-km"
               type="number"
@@ -119,7 +110,10 @@ export const GapFillBar: React.FC<Props> = ({
               max={50}
               step={0.5}
               value={targetDistanceKm}
-              onChange={(e) => onTargetDistanceChange(Math.max(1, Math.min(50, parseFloat(e.target.value) || 5)))}
+              onChange={(e) =>
+                onTargetDistanceChange(Math.max(1, Math.min(50, parseFloat(e.target.value) || 5)))
+              }
+              aria-label={t('gapFill.targetDistance')}
               className="w-16 px-2 py-1 rounded-lg border border-gray-200 text-xs font-extrabold text-gray-900 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4a6b46]"
             />
             <span className="text-xs font-semibold text-gray-500">km</span>

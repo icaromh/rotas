@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.12.2] - 2026-12-25
+### Fixed
+- **Gap-Fill Loop Footprint Rings**: Replaced raw geometric radius rings (2 km / 5 km / 10 km radius) with realistic street-grid **loop-footprint rings** (`radius ≈ loopKm / 3.5`, so `~2 km` ≈ 0.6 km radius, `~5 km` ≈ 1.4 km radius, `~10 km` ≈ 2.8 km radius) and simplified `GapFillBar.tsx` to a single intuitive loop distance picker (`2 / 5 / 10 km` + custom km).
+
 ## [2.12.1] - 2026-12-25
 ### Fixed
 - **City & Area Progress (`CoverageModal.tsx`)**: Added an immediate **Visible Map Area** completion summary card, converted Overpass fallback payloads via `osmtogeojson`, streamed neighborhood completion results live into the UI as each area finishes, and surfaced actionable error feedback instead of failing silently when zoomed out too far.

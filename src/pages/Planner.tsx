@@ -6,7 +6,7 @@ import { Sidebar } from '../components/Sidebar';
 import { Toolbar } from '../components/Toolbar';
 import { PreferencesModal } from '../components/PreferencesModal';
 import { AboutModal } from '../components/AboutModal';
-import { GapFillBar, type GapFillRadiusKm } from '../components/GapFillBar';
+import { GapFillBar } from '../components/GapFillBar';
 import { Loader } from '../components/Loader';
 import { RouteTimeline } from '../components/RouteTimeline';
 import { useRouteTimeline } from '../hooks/useRouteTimeline';
@@ -40,7 +40,6 @@ export const Planner: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [gapFillCenter, setGapFillCenter] = useState<{ lat: number; lng: number } | null>(null);
-  const [gapFillRadiusKm, setGapFillRadiusKm] = useState<GapFillRadiusKm>(2);
   const [gapFillTargetKm, setGapFillTargetKm] = useState<number>(5);
   const [loader, setLoader] = useState({ isLoading: false, title: '', subtitle: '' });
   const [stravaPaths, setStravaPaths] = useState<any>(null);
@@ -199,25 +198,17 @@ export const Planner: React.FC = () => {
     setGapFillCenter({ lat: center.lat, lng: center.lng });
   };
 
-  const handleGapFillRadiusChange = (r: GapFillRadiusKm) => {
-    setGapFillRadiusKm(r);
-    // Suggest a matching loop distance when switching radius presets
-    setGapFillTargetKm(r === 2 ? 5 : r === 5 ? 10 : 15);
-  };
-
   const handleGenerateGapFill = async ({
     startPoint,
     targetDistanceKm,
-    radiusKm,
   }: {
     startPoint: { lat: number; lng: number };
     targetDistanceKm: number;
-    radiusKm: number;
   }) => {
     setGapFillCenter(null);
     const activeMode = useAppStore.getState().sportMode;
-    // Clamp road fetch radius to <= 4.2 km so Overture tile count stays within Worker limits
-    const fetchRadiusKm = Math.min(radiusKm, Math.max(2, targetDistanceKm * 0.48), 4.2);
+    // Realistic loop footprint radius (~L / 3.5, with small margin so the solver can explore cleanly)
+    const fetchRadiusKm = Math.max(0.5, Math.min(4.2, targetDistanceKm / 3.0));
     // Build a 16-vertex circular polygon of fetchRadiusKm around startPoint
     const latDeg = fetchRadiusKm / 111.32;
     const lngDeg = fetchRadiusKm / (111.32 * Math.cos((startPoint.lat * Math.PI) / 180));
@@ -304,7 +295,7 @@ export const Planner: React.FC = () => {
           stravaPaths={stravaPaths}
           showStravaPaths={showStravaPaths}
           gapFillCenter={gapFillCenter}
-          gapFillRadiusKm={gapFillRadiusKm}
+          gapFillRadiusKm={gapFillTargetKm}
           onGapFillCenterChange={setGapFillCenter}
         />
 
@@ -348,9 +339,7 @@ export const Planner: React.FC = () => {
       <GapFillBar
         isOpen={Boolean(gapFillCenter)}
         center={gapFillCenter}
-        radiusKm={gapFillRadiusKm}
         targetDistanceKm={gapFillTargetKm}
-        onRadiusChange={handleGapFillRadiusChange}
         onTargetDistanceChange={setGapFillTargetKm}
         onCenterChange={setGapFillCenter}
         onClose={() => setGapFillCenter(null)}
@@ -359,7 +348,6 @@ export const Planner: React.FC = () => {
             handleGenerateGapFill({
               startPoint: gapFillCenter,
               targetDistanceKm: gapFillTargetKm,
-              radiusKm: gapFillRadiusKm,
             });
           }
         }}
