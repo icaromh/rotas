@@ -4,6 +4,13 @@
 ### Changed
 - **City-Only Analytics & Automatic Activity Discovery (`Analytics.tsx`, `overpass.ts`, `divisionCoverage.ts`, `style.css`)**: Replaced the manual neighborhood viewport scanner on `/analytics` with automatic **city-only coverage analysis** driven directly by the user's synced Strava/GPX activities. Samples representative points across all synced activities, discovers every visited city (`admin_level=8` with `admin_level=6|7` fallback), splits large city boundaries into cached Overture road chunks with cross-chunk coordinate deduplication and MultiPolygon/hole support, and presents **Cities Completed (≥ 90%)**, combined coverage %, an **All / Completed** filter, sport-scoped lists (eliminating duplicate Bike/Walk rows), unobstructed city boundary polygons + street-level overlays on the map, and accessible native `<progress>` bars. Localized in `en-US`, `pt-BR`, and `es-ES` with unit tests in `tests/divisionCoverage.test.ts`.
 
+## [2.22.1] - 2026-12-25
+### Added
+- **Route Direction Arrows & Turn Cue Indicators (`MapContainer.tsx`)**: Added crisp directional chevrons spaced along the entire generated/previewed route (`symbol-placement: 'line'`) plus Start (`▶`), Finish (`⚑`), and zoomed-in turn-cue dots (`extractTurnWaypoints`) so the direction of travel is immediately clear on the map.
+
+### Changed
+- **Softly Dimmed Past Tracks During Route Preview (`MapContainer.tsx`)**: Automatically fades and softens (`opacity <= 0.14`, `line-blur: 1.5`) previously imported Strava/GPX paths whenever a generated or shared route is in preview so the active route stands out cleanly.
+
 ## [2.22.0] - 2026-12-25
 ### Fixed
 - **Broken/Missing Map Tiles on Zoom In/Out (`vite.config.ts`, `src/map/styles.ts`)**: Upgraded the Workbox tile cache from `osm-tiles` (`statuses: [0, 200]`) to `map-tiles-cors-v2` (`statuses: [200]` only + `cleanupOutdatedCaches: true`) and capped CARTO raster `maxzoom` at `19`, preventing old opaque status-0 responses from breaking MapLibre's CORS WebGL tile fetches across zoom levels on mobile and desktop.

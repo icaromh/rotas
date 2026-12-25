@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertModal } from './AlertModal';
 import { useAppStore } from '../store/useAppStore';
 import { buildCumulativeDistances, slicePathAtDistance } from '../utils/routeTimeline';
+import { extractTurnWaypoints } from '../utils/gpxExport';
 import { useLiveExplore } from '../hooks/useLiveExplore';
 import {
   ENABLE_EXPERIMENTAL_MAP_THEMES,
@@ -155,6 +156,44 @@ function setGeoJSONSource(map: maplibregl.Map, id: string, data: GeoJSON.Feature
   if (src) src.setData(data);
 }
 
+/**
+ * Registers a crisp right-pointing directional chevron image in MapLibre for route-flow arrows.
+ */
+function ensureRouteArrowImage(map: maplibregl.Map): void {
+  if (map.hasImage('route-arrow')) return;
+  const size = 28;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Dark subtle halo for contrast over any route color
+  ctx.beginPath();
+  ctx.moveTo(9, 6);
+  ctx.lineTo(19, 14);
+  ctx.lineTo(9, 22);
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  // Crisp white directional chevron
+  ctx.beginPath();
+  ctx.moveTo(9, 6);
+  ctx.lineTo(19, 14);
+  ctx.lineTo(9, 22);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3.2;
+  ctx.stroke();
+
+  const imgData = ctx.getImageData(0, 0, size, size);
+  map.addImage('route-arrow', imgData, { pixelRatio: 2 });
+}
+
 export const MapContainer: React.FC<Props> = ({
   onPolygonDrawn,
   onPolygonDeleted,
@@ -223,6 +262,8 @@ export const MapContainer: React.FC<Props> = ({
   timelineDistRef.current = timelineDistanceKm;
   const isSharedRef = useRef(isSharedView);
   isSharedRef.current = isSharedView;
+  const isDoneRef = useRef(isDoneMode);
+  isDoneRef.current = isDoneMode;
   const gapFillCenterRef = useRef(gapFillCenter);
   gapFillCenterRef.current = gapFillCenter;
   const gapFillRadiusRef = useRef(gapFillRadiusKm);
@@ -254,6 +295,7 @@ export const MapContainer: React.FC<Props> = ({
   const locateMarkerRef = useRef<maplibregl.Marker | null>(null);
   const gapFillMarkersRef = useRef<maplibregl.Marker[]>([]);
   const navMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const routeCueMarkersRef = useRef<maplibregl.Marker[]>([]);
   const hasCenteredLiveRef = useRef(false);
 
   const syncDrawSource = useCallback((map: maplibregl.Map) => {
@@ -268,8 +310,16 @@ export const MapContainer: React.FC<Props> = ({
     const visible = showStravaRef.current && !fogModeRef.current && stravaPathsRef.current?.features;
     setGeoJSONSource(map, 'strava-paths', visible ? stravaPathsRef.current : EMPTY_FC);
     if (map.getLayer('strava-paths-line')) {
+      const isPreviewingRoute =
+        (isDoneRef.current || isSharedRef.current) && polylineRef.current.length > 0;
       map.setPaintProperty('strava-paths-line', 'line-color', stravaColorRef.current);
-      map.setPaintProperty('strava-paths-line', 'line-opacity', stravaOpacityRef.current);
+      map.setPaintProperty(
+        'strava-paths-line',
+        'line-opacity',
+        isPreviewingRoute ? Math.min(stravaOpacityRef.current * 0.2, 0.14) : stravaOpacityRef.current
+      );
+      map.setPaintProperty('strava-paths-line', 'line-width', isPreviewingRoute ? 2 : 3);
+      map.setPaintProperty('strava-paths-line', 'line-blur', isPreviewingRoute ? 1.5 : 0);
     }
   }, []);
 
@@ -310,15 +360,61 @@ export const MapContainer: React.FC<Props> = ({
       timelineMarkerRef.current.remove();
       timelineMarkerRef.current = null;
     }
+    for (const m of routeCueMarkersRef.current) m.remove();
+    routeCueMarkersRef.current = [];
 
     if (pts.length === 0) {
       setGeoJSONSource(map, 'route-base', EMPTY_FC);
       setGeoJSONSource(map, 'route-remaining', EMPTY_FC);
       setGeoJSONSource(map, 'route-traveled', EMPTY_FC);
+      setGeoJSONSource(map, 'route-turn-cues', EMPTY_FC);
       return;
     }
 
     setGeoJSONSource(map, 'route-base', pointsToLineFC(pts));
+
+    // Extract Start/Finish + turn-by-turn cues for visual navigation guidance
+    const cues = extractTurnWaypoints(pts);
+    const turnFeatures: GeoJSON.Feature[] = [];
+    for (const cue of cues) {
+      if (cue.type === 'Start') {
+        const el = document.createElement('div');
+        el.title = cue.desc;
+        el.style.cssText =
+          'width:22px;height:22px;border-radius:999px;background:#16a34a;color:#ffffff;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.3);';
+        el.textContent = '▶';
+        routeCueMarkersRef.current.push(
+          new maplibregl.Marker({ element: el, anchor: 'center' })
+            .setLngLat([cue.lng, cue.lat])
+            .addTo(map)
+        );
+      } else if (cue.type === 'Finish') {
+        const startPt = pts[0];
+        const endPt = pts[pts.length - 1];
+        const sameSpot =
+          Math.abs(startPt.lat - endPt.lat) < 0.00015 &&
+          Math.abs(startPt.lng - endPt.lng) < 0.00015;
+        if (!sameSpot) {
+          const el = document.createElement('div');
+          el.title = cue.desc;
+          el.style.cssText =
+            'width:22px;height:22px;border-radius:999px;background:#0f172a;color:#ffffff;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.3);';
+          el.textContent = '⚑';
+          routeCueMarkersRef.current.push(
+            new maplibregl.Marker({ element: el, anchor: 'center' })
+              .setLngLat([cue.lng, cue.lat])
+              .addTo(map)
+          );
+        }
+      } else {
+        turnFeatures.push({
+          type: 'Feature',
+          properties: { name: cue.name, desc: cue.desc },
+          geometry: { type: 'Point', coordinates: [cue.lng, cue.lat] },
+        });
+      }
+    }
+    setGeoJSONSource(map, 'route-turn-cues', { type: 'FeatureCollection', features: turnFeatures });
     if (map.getLayer('route-base-line')) {
       const baseColor = shared ? '#10b981' : theme === 'pixel' ? '#22c58b' : '#ef4444';
       map.setPaintProperty('route-base-line', 'line-color', baseColor);
@@ -639,6 +735,42 @@ export const MapContainer: React.FC<Props> = ({
         });
       }
 
+      ensureRouteArrowImage(map);
+      if (!map.getLayer('route-direction-arrows')) {
+        map.addLayer({
+          id: 'route-direction-arrows',
+          type: 'symbol',
+          source: 'route-base',
+          layout: {
+            'symbol-placement': 'line',
+            'symbol-spacing': 75,
+            'icon-image': 'route-arrow',
+            'icon-size': 0.85,
+            'icon-rotation-alignment': 'map',
+            'icon-pitch-alignment': 'map',
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+          },
+          paint: { 'icon-opacity': 0.95 },
+        });
+      }
+
+      addSourceIfMissing('route-turn-cues');
+      if (!map.getLayer('route-turn-cues-dots')) {
+        map.addLayer({
+          id: 'route-turn-cues-dots',
+          type: 'circle',
+          source: 'route-turn-cues',
+          minzoom: 14.5,
+          paint: {
+            'circle-radius': 4,
+            'circle-color': '#ffffff',
+            'circle-stroke-color': '#1e293b',
+            'circle-stroke-width': 2,
+          },
+        });
+      }
+
       syncStravaLayer(map);
       syncFogLayer(map);
       syncDrawSource(map);
@@ -855,14 +987,26 @@ export const MapContainer: React.FC<Props> = ({
     }
   }, [timelineDistanceKm, currentPolylineData, mapTheme, sportMode, syncRouteAndTimeline]);
 
-  // Update Strava overlay & WebGL2 GPU Fog
+  // Update Strava overlay & WebGL2 GPU Fog (auto-dims past paths during route preview)
   useEffect(() => {
     const map = mapInstance.current;
     if (map && styleLoadedRef.current) {
       syncStravaLayer(map);
       syncFogLayer(map);
     }
-  }, [stravaPaths, showStravaPaths, fogMode, stravaColor, stravaOpacity, mapTheme, syncStravaLayer, syncFogLayer]);
+  }, [
+    stravaPaths,
+    showStravaPaths,
+    fogMode,
+    stravaColor,
+    stravaOpacity,
+    mapTheme,
+    isDoneMode,
+    isSharedView,
+    currentPolylineData,
+    syncStravaLayer,
+    syncFogLayer,
+  ]);
 
   // Sync live GPS trail into fog & marker
   useEffect(() => {
