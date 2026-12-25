@@ -58,7 +58,7 @@ export const RouteTimeline: React.FC<Props> = ({
       id="route-timeline"
       role="region"
       aria-label={t('timeline.label')}
-      className="absolute top-3 inset-x-3 md:top-auto md:bottom-6 md:left-[22rem] md:right-6 md:max-w-xl md:mx-auto z-[1001] pointer-events-auto"
+      className="fixed bottom-3 inset-x-3 md:absolute md:bottom-6 md:left-[22rem] md:right-6 md:max-w-xl md:mx-auto z-[1002] pointer-events-auto"
     >
       <div className="bg-white/95 backdrop-blur-md shadow-2xl border border-gray-200/80 rounded-2xl px-3 py-2.5 md:px-4 md:py-3 flex flex-col gap-1.5 md:gap-2">
         {/* Top row: Play/Pause, Distance Readout, Speed, Close */}

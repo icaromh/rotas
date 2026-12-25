@@ -4,6 +4,10 @@
 ### Changed
 - **City-Only Analytics & Automatic Activity Discovery (`Analytics.tsx`, `overpass.ts`, `divisionCoverage.ts`, `style.css`)**: Replaced the manual neighborhood viewport scanner on `/analytics` with automatic **city-only coverage analysis** driven directly by the user's synced Strava/GPX activities. Samples representative points across all synced activities, discovers every visited city (`admin_level=8` with `admin_level=6|7` fallback), splits large city boundaries into cached Overture road chunks with cross-chunk coordinate deduplication and MultiPolygon/hole support, and presents **Cities Completed (≥ 90%)**, combined coverage %, an **All / Completed** filter, sport-scoped lists (eliminating duplicate Bike/Walk rows), unobstructed city boundary polygons + street-level overlays on the map, and accessible native `<progress>` bars. Localized in `en-US`, `pt-BR`, and `es-ES` with unit tests in `tests/divisionCoverage.test.ts`.
 
+## [2.22.2] - 2026-12-25
+### Fixed
+- **Unobstructed Mobile Route Preview (`Sidebar.tsx`, `RouteTimeline.tsx`, `MapContainer.tsx`)**: Collapsed the mobile route card by default into a sleek 1-line bottom summary bar (`distance · time · Preview · Expand`) leaving ~85% of the screen for the map, automatically hid `Sidebar` on mobile while the `RouteTimeline` scrubber is active at the bottom, and reduced mobile `fitBounds` bottom padding from `350px` to `130px`.
+
 ## [2.22.1] - 2026-12-25
 ### Added
 - **Route Direction Arrows & Turn Cue Indicators (`MapContainer.tsx`)**: Added crisp directional chevrons spaced along the entire generated/previewed route (`symbol-placement: 'line'`) plus Start (`▶`), Finish (`⚑`), and zoomed-in turn-cue dots (`extractTurnWaypoints`) so the direction of travel is immediately clear on the map.

@@ -971,7 +971,7 @@ export const MapContainer: React.FC<Props> = ({
       const padding =
         isDoneMode || isSharedView
           ? isMobile
-            ? { top: 50, left: 50, right: 50, bottom: 350 }
+            ? { top: 40, left: 32, right: 32, bottom: 130 }
             : { top: 50, left: 370, right: 50, bottom: 50 }
           : { top: 50, left: 50, right: 50, bottom: 50 };
 

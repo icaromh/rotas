@@ -49,6 +49,7 @@ export const Sidebar: React.FC<Props> = ({
   const closeLoop = useAppStore(state => state.closeLoop);
   const setCloseLoop = useAppStore(state => state.setCloseLoop);
   const [isTuneOpen, setIsTuneOpen] = useState(false);
+  const [isMobileExpanded, setIsMobileExpanded] = useState(false);
   const { t } = useTranslation();
   const posthog = usePostHog();
 
@@ -106,10 +107,58 @@ export const Sidebar: React.FC<Props> = ({
   };
 
   return (
-    <aside id="sidebar" className="fixed bottom-3 inset-x-3 md:inset-auto md:relative md:w-80 bg-white shadow-2xl md:shadow-xl flex flex-col pointer-events-auto h-auto max-h-[58vh] md:max-h-[calc(100vh-7rem)] rounded-3xl overflow-hidden z-[1002] md:z-50 border border-gray-200/70">
+    <aside
+      id="sidebar"
+      className={`${
+        isPreviewing ? 'hidden md:flex' : 'flex'
+      } fixed bottom-3 inset-x-3 md:inset-auto md:relative md:w-80 bg-white shadow-2xl md:shadow-xl flex-col pointer-events-auto h-auto max-h-[68vh] md:max-h-[calc(100vh-7rem)] rounded-3xl overflow-hidden z-[1002] md:z-50 border border-gray-200/70`}
+    >
+      {/* Mobile Compact Summary Bar (collapsed by default so 85% of map stays visible) */}
+      <div className="md:hidden px-3.5 py-2.5 bg-white flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setIsMobileExpanded((v) => !v)}
+          className="flex items-center gap-2 min-w-0 text-left cursor-pointer flex-1"
+          aria-expanded={isMobileExpanded}
+        >
+          <span className="bg-[#4a6b46] text-white text-[10px] px-2 py-0.5 rounded-md uppercase tracking-wider font-extrabold shrink-0">
+            {sportMode === 'bike' ? t('sidebar.sport.bike') : t('sidebar.sport.walk')}
+          </span>
+          <span className="text-sm font-extrabold text-gray-900 tabular-nums shrink-0">
+            {currentDistanceKm.toFixed(1)} km
+          </span>
+          <span className="text-xs font-medium text-gray-500 tabular-nums truncate">
+            · {h > 0 ? `${h}h ${m}m` : `${m} min`}
+          </span>
+          <ChevronDownIcon
+            size={15}
+            className={`text-gray-400 shrink-0 transition-transform ${
+              isMobileExpanded ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
 
-      {/* Compact Data-First Header */}
-      <div className="px-4 py-3 bg-white border-b border-gray-100 shrink-0 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              posthog.capture('route_preview_toggled', {
+                action: isPreviewing ? 'stopped' : 'started',
+                sport_mode: sportMode,
+                distance_km: currentDistanceKm,
+              });
+              onPreviewToggle();
+            }}
+            className="flex items-center gap-1 bg-[#4a6b46] text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-xs cursor-pointer"
+          >
+            <PlayCircleIcon className="w-4 h-4" />
+            {t('sidebar.actions.preview')}
+          </button>
+        </div>
+      </div>
+
+      {/* Desktop Header */}
+      <div className="hidden md:flex px-4 py-3 bg-white border-b border-gray-100 shrink-0 items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <h2 id="neighborhood-name" className="text-base font-extrabold text-gray-900 truncate">
             {currentNeighborhoodName || t('sidebar.customRoute')}
@@ -132,7 +181,27 @@ export const Sidebar: React.FC<Props> = ({
         )}
       </div>
 
-      <div className="p-3.5 md:p-4 flex-grow overflow-y-auto flex flex-col gap-3 bg-[#f8f7f5] custom-scrollbar relative">
+      <div
+        className={`${
+          isMobileExpanded ? 'flex' : 'hidden md:flex'
+        } p-3.5 md:p-4 flex-grow overflow-y-auto flex-col gap-3 bg-[#f8f7f5] custom-scrollbar relative border-t border-gray-100 md:border-t-0`}
+      >
+        {/* Mobile New Plan button inside expanded sheet */}
+        {!isSharedView && onReset && (
+          <div className="md:hidden flex items-center justify-between gap-2">
+            <span className="text-sm font-extrabold text-gray-900 truncate">
+              {currentNeighborhoodName || t('sidebar.customRoute')}
+            </span>
+            <button
+              type="button"
+              onClick={onReset}
+              className="text-xs font-bold text-gray-600 bg-white border border-gray-200 rounded-full px-2.5 py-1 flex items-center gap-1 shrink-0 cursor-pointer"
+            >
+              <RefreshIcon size={12} />
+              {t('toolbar.newPlan')}
+            </button>
+          </div>
+        )}
         <div id="results-panel" className="flex-col gap-3 flex-grow flex">
           <div className="grid grid-cols-2 gap-2 bg-white rounded-2xl p-3 border border-gray-100">
             <div className="flex flex-col items-center text-center">
@@ -316,7 +385,12 @@ export const Sidebar: React.FC<Props> = ({
         </div>
       </div>
 
-      <div id="actions-footer" className="shrink-0 flex flex-col gap-2.5 md:gap-3 p-3 md:p-5 bg-white md:bg-[#f8f7f5] border-t border-gray-100">
+      <div
+        id="actions-footer"
+        className={`${
+          isMobileExpanded ? 'flex' : 'hidden md:flex'
+        } shrink-0 flex-col gap-2.5 md:gap-3 p-3 md:p-5 bg-white md:bg-[#f8f7f5] border-t border-gray-100`}
+      >
         <div className="grid grid-cols-2 gap-2">
           <Button
             id="preview-btn"
