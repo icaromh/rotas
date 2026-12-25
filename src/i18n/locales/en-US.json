@@ -194,6 +194,22 @@
     "gpsDenied": "Could not access your GPS location. Try using Map Center instead.",
     "noMap": "Map is not ready yet."
   },
+  "cloudDebug": {
+    "button": "Tune Clouds",
+    "title": "Cloud Fog Tuner",
+    "reset": "Reset defaults",
+    "opacity": "Overall Opacity",
+    "minAlpha": "Gap Density (Min Alpha)",
+    "cloudScale": "Cloud Size",
+    "contrast": "Puff Contrast",
+    "lighting": "Sunlit Relief",
+    "brushMeters": "Clear Width",
+    "feather": "Edge Softness",
+    "shadow": "Shadow",
+    "highlight": "Highlight",
+    "copyJson": "Copy Config JSON",
+    "copied": "Copied!"
+  },
   "common": {
     "close": "Close"
   }

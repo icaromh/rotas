@@ -194,6 +194,22 @@
     "gpsDenied": "Não foi possível acessar seu GPS. Tente usar o Centro do Mapa.",
     "noMap": "O mapa ainda não está pronto."
   },
+  "cloudDebug": {
+    "button": "Ajustar Nuvens",
+    "title": "Ajuste das Nuvens",
+    "reset": "Restaurar padrão",
+    "opacity": "Opacidade Geral",
+    "minAlpha": "Densidade (Alpha Mín.)",
+    "cloudScale": "Tamanho das Nuvens",
+    "contrast": "Contraste",
+    "lighting": "Relevo de Luz",
+    "brushMeters": "Largura Limpa",
+    "feather": "Suavidade da Borda",
+    "shadow": "Sombra",
+    "highlight": "Brilho",
+    "copyJson": "Copiar JSON",
+    "copied": "Copiado!"
+  },
   "common": {
     "close": "Fechar"
   }

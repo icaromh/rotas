@@ -1,8 +1,30 @@
 import L from 'leaflet';
 
-export interface FogOverlayOptions extends L.LayerOptions {
-  fogOpacity?: number;
-  fogBrushMeters?: number;
+export interface CloudConfig {
+  fogOpacity: number;
+  fogBrushMeters: number;
+  featherSpread: number;
+  cloudScale: number;
+  contrast: number;
+  lightStrength: number;
+  shadowColor: string;
+  highlightColor: string;
+  minAlpha: number;
+}
+
+export const DEFAULT_CLOUD_CONFIG: CloudConfig = {
+  fogOpacity: 0.92,
+  fogBrushMeters: 38,
+  featherSpread: 1.75,
+  cloudScale: 1.0,
+  contrast: 1.0,
+  lightStrength: 1.4,
+  shadowColor: '#cad6e4',
+  highlightColor: '#ffffff',
+  minAlpha: 0.78,
+};
+
+export interface FogOverlayOptions extends L.LayerOptions, Partial<CloudConfig> {
   padding?: number;
 }
 
@@ -14,25 +36,22 @@ interface IndexedPath {
 const MAX_SEGMENT_JUMP_METERS = 150;
 const CLOUD_TILE_SIZE = 256;
 
+let cachedFbm: Float32Array | null = null;
+let cachedTileKey = '';
 let cachedCloudTile: HTMLCanvasElement | null = null;
 
-/**
- * Generates a 100% seamless, tileable 256x256 procedural cloud texture using periodic
- * multi-octave fBm value noise with subtle sunlit top-left highlights and cool sky-slate shadows.
- * Computed once and cached in memory (~5 ms).
- */
-function getCloudTileCanvas(): HTMLCanvasElement {
-  if (cachedCloudTile) return cachedCloudTile;
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const num = parseInt(full, 16);
+  if (Number.isNaN(num)) return [202, 214, 228];
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function getBaseFbm(): Float32Array {
+  if (cachedFbm) return cachedFbm;
 
   const size = CLOUD_TILE_SIZE;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(size, size);
-  const data = img.data;
-
-  // Deterministic periodic hash in [0, 1]
   const hash2D = (ix: number, iy: number, period: number, seed: number) => {
     const x = ((ix % period) + period) % period;
     const y = ((iy % period) + period) % period;
@@ -80,49 +99,65 @@ function getCloudTileCanvas(): HTMLCanvasElement {
     }
   }
 
+  cachedFbm = fbm;
+  return fbm;
+}
+
+/**
+ * Renders a 100% seamless tileable 256x256 procedural cloud texture using the cached fBm noise
+ * and customizable contrast, lighting, colors, and alpha range.
+ */
+function getCloudTileCanvas(cfg: CloudConfig): HTMLCanvasElement {
+  const key = `${cfg.contrast}|${cfg.lightStrength}|${cfg.shadowColor}|${cfg.highlightColor}|${cfg.minAlpha}`;
+  if (cachedCloudTile && cachedTileKey === key) return cachedCloudTile;
+
+  const size = CLOUD_TILE_SIZE;
+  const fbm = getBaseFbm();
+  const canvas = cachedCloudTile || document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+
+  const [sr, sg, sb] = hexToRgb(cfg.shadowColor);
+  const [hr, hg, hb] = hexToRgb(cfg.highlightColor);
+  const minA = Math.max(0.05, Math.min(1, cfg.minAlpha));
+  const maxA = Math.min(1, minA + (1 - minA) * 0.85 + 0.1);
+
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const v = fbm[y * size + x];
-      // Subtle top-left directional sunlight shading for fluffy 3D cloud puffs
       const sx = (x - 4 + size) % size;
       const sy = (y - 4 + size) % size;
-      const light = Math.max(-0.18, Math.min(0.18, (v - fbm[sy * size + sx]) * 1.4));
+      const light = Math.max(-0.25, Math.min(0.25, (v - fbm[sy * size + sx]) * cfg.lightStrength));
 
-      // Blend from soft cool sky-slate (#c8d6e5) in cloud troughs to bright sunlit white (#ffffff)
-      const puff = Math.max(0, Math.min(1, (v - 0.25) / 0.55 + light));
-      const r = Math.round(202 + puff * 53);
-      const g = Math.round(214 + puff * 41);
-      const b = Math.round(228 + puff * 27);
-      // Thicker cloud puffs are more opaque; thin wisps are slightly translucent
-      const alpha = Math.round((0.78 + Math.max(0, Math.min(1, v)) * 0.18) * 255);
+      const centered = (v - 0.5) * cfg.contrast + 0.5;
+      const puff = Math.max(0, Math.min(1, (centered - 0.25) / 0.55 + light));
+
+      const r = Math.round(sr + puff * (hr - sr));
+      const g = Math.round(sg + puff * (hg - sg));
+      const b = Math.round(sb + puff * (hb - sb));
+      const alpha = Math.round((minA + Math.max(0, Math.min(1, centered)) * (maxA - minA)) * 255);
 
       const idx = (y * size + x) * 4;
-      data[idx] = Math.min(255, r);
-      data[idx + 1] = Math.min(255, g);
-      data[idx + 2] = Math.min(255, b);
-      data[idx + 3] = Math.min(255, alpha);
+      data[idx] = Math.max(0, Math.min(255, r));
+      data[idx + 1] = Math.max(0, Math.min(255, g));
+      data[idx + 2] = Math.max(0, Math.min(255, b));
+      data[idx + 3] = Math.max(0, Math.min(255, alpha));
     }
   }
 
   ctx.putImageData(img, 0, 0);
   cachedCloudTile = canvas;
+  cachedTileKey = key;
   return canvas;
 }
 
-/**
- * FogOverlayLayer — Mobile-optimized Leaflet Cloud "Fog of War" canvas layer.
- *
- * Optimizations for mobile phones (iOS Safari / Android Chrome):
- *  - Seamless 256x256 procedural cloud pattern tiled in world/layer coordinates via `createPattern`.
- *  - Multi-pass soft feathered `destination-out` cutouts (fast on iOS Safari, no slow blur filters).
- *  - Mirrors L.Renderer's zoom-animation pipeline (CSS transform during zoom, single redraw on moveend).
- *  - Per-activity L.LatLngBounds viewport culling + 2x capped DPR + >150m GPS jump breaking.
- */
 export const FogOverlayLayer = L.Layer.extend({
   options: {
     padding: 0.4,
-    fogOpacity: 0.92,
-    fogBrushMeters: 38,
+    ...DEFAULT_CLOUD_CONFIG,
   },
 
   initialize: function (geojsonData: any, options?: FogOverlayOptions) {
@@ -131,6 +166,26 @@ export const FogOverlayLayer = L.Layer.extend({
     this._liveTrail = [] as L.LatLng[];
     L.setOptions(this, options);
     this._preprocessPaths();
+  },
+
+  _refreshPattern: function () {
+    if (!this._ctx) return;
+    const cfg: CloudConfig = {
+      fogOpacity: this.options.fogOpacity ?? DEFAULT_CLOUD_CONFIG.fogOpacity,
+      fogBrushMeters: this.options.fogBrushMeters ?? DEFAULT_CLOUD_CONFIG.fogBrushMeters,
+      featherSpread: this.options.featherSpread ?? DEFAULT_CLOUD_CONFIG.featherSpread,
+      cloudScale: this.options.cloudScale ?? DEFAULT_CLOUD_CONFIG.cloudScale,
+      contrast: this.options.contrast ?? DEFAULT_CLOUD_CONFIG.contrast,
+      lightStrength: this.options.lightStrength ?? DEFAULT_CLOUD_CONFIG.lightStrength,
+      shadowColor: this.options.shadowColor ?? DEFAULT_CLOUD_CONFIG.shadowColor,
+      highlightColor: this.options.highlightColor ?? DEFAULT_CLOUD_CONFIG.highlightColor,
+      minAlpha: this.options.minAlpha ?? DEFAULT_CLOUD_CONFIG.minAlpha,
+    };
+    const pattern = this._ctx.createPattern(getCloudTileCanvas(cfg), 'repeat');
+    if (pattern && typeof pattern.setTransform === 'function' && typeof DOMMatrix !== 'undefined') {
+      pattern.setTransform(new DOMMatrix().scale(cfg.cloudScale));
+    }
+    this._cloudPattern = pattern;
   },
 
   _preprocessPaths: function () {
@@ -165,7 +220,7 @@ export const FogOverlayLayer = L.Layer.extend({
     this._canvas = document.createElement('canvas');
     this._canvas.style.pointerEvents = 'none';
     this._ctx = this._canvas.getContext('2d')!;
-    this._cloudPattern = this._ctx.createPattern(getCloudTileCanvas(), 'repeat');
+    this._refreshPattern();
 
     const pane = this.getPane();
     if (pane) pane.appendChild(this._canvas);
@@ -192,11 +247,6 @@ export const FogOverlayLayer = L.Layer.extend({
     return this;
   },
 
-  /**
-   * During continuous pan/scroll: keep 0-cost panning while inside the pre-padded cloud
-   * buffer, and synchronously re-center & redraw the cloud canvas BEFORE the viewport edge
-   * ever exposes uncovered map tiles.
-   */
   _onMove: function () {
     if (!this._map || !this._bounds || (this._map as any)._animatingZoom) return;
     const size = this._map.getSize();
@@ -272,8 +322,8 @@ export const FogOverlayLayer = L.Layer.extend({
     const zoom = this._zoom ?? 15;
     const metersPerPixel =
       (156543.03392 * Math.cos((centerLat * Math.PI) / 180)) / Math.pow(2, zoom);
-    const brushMeters = this.options.fogBrushMeters ?? 38;
-    return Math.max(4, Math.min(48, brushMeters / Math.max(0.1, metersPerPixel)));
+    const brushMeters = this.options.fogBrushMeters ?? DEFAULT_CLOUD_CONFIG.fogBrushMeters;
+    return Math.max(4, Math.min(64, brushMeters / Math.max(0.1, metersPerPixel)));
   },
 
   _redraw: function () {
@@ -284,10 +334,9 @@ export const FogOverlayLayer = L.Layer.extend({
     const min = bounds.min!;
     const bSize = bounds.getSize();
 
-    // 1. Clear canvas & fill with seamless tiled cloud layer
     ctx.clearRect(min.x, min.y, bSize.x, bSize.y);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = this.options.fogOpacity ?? 0.92;
+    ctx.globalAlpha = this.options.fogOpacity ?? DEFAULT_CLOUD_CONFIG.fogOpacity;
     ctx.fillStyle = this._cloudPattern || '#e2e8f0';
     ctx.fillRect(min.x, min.y, bSize.x, bSize.y);
 
@@ -296,9 +345,10 @@ export const FogOverlayLayer = L.Layer.extend({
     if (!hasPaths && !hasLive) return;
 
     const brushPx = this._computeBrushPx();
+    const spread = Math.max(1, this.options.featherSpread ?? DEFAULT_CLOUD_CONFIG.featherSpread);
+    const midMult = 1 + (spread - 1) * 0.48;
     const viewGeoBounds = this._map.getBounds().pad(this.options.padding + 0.1);
 
-    // Collect visible paths once for multi-pass soft feathering
     const visiblePaths: L.LatLng[][] = [];
     if (hasPaths) {
       for (const item of this._paths as IndexedPath[]) {
@@ -331,18 +381,20 @@ export const FogOverlayLayer = L.Layer.extend({
       }
     };
 
-    // 2. Multi-pass soft feathered cutouts so clouds gently part around explored streets
     ctx.globalCompositeOperation = 'destination-out';
     ctx.strokeStyle = 'rgba(0,0,0,1)';
     ctx.fillStyle = 'rgba(0,0,0,1)';
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
-    const featherPasses = [
-      { widthMult: 1.75, alpha: 0.26 },
-      { widthMult: 1.35, alpha: 0.52 },
-      { widthMult: 1.0, alpha: 1.0 },
-    ];
+    const featherPasses =
+      spread <= 1.02
+        ? [{ widthMult: 1.0, alpha: 1.0 }]
+        : [
+            { widthMult: spread, alpha: 0.26 },
+            { widthMult: midMult, alpha: 0.52 },
+            { widthMult: 1.0, alpha: 1.0 },
+          ];
 
     if (visiblePaths.length > 0) {
       traceAllPaths();
@@ -378,6 +430,7 @@ export const FogOverlayLayer = L.Layer.extend({
 
   setOptions: function (options: FogOverlayOptions) {
     L.setOptions(this, options);
-    if (this._map) this._update();
+    this._refreshPattern();
+    if (this._map) this._redraw();
   },
 });

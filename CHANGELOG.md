@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.15.0] - 2026-12-25
+### Added
+- **Live Cloud Fog Tuner (`CloudDebugPanel.tsx`)**: Added an interactive floating debug panel (visible whenever Fog of War is enabled) to tune `fogOpacity`, `minAlpha`, `cloudScale`, `contrast`, `lightStrength`, `fogBrushMeters`, `featherSpread`, `shadowColor`, and `highlightColor` in real time, with one-click **Reset** and **Copy Config JSON**. Localized in `en-US`, `pt-BR`, and `es-ES`.
+
 ## [2.14.2] - 2026-12-25
 ### Fixed
 - **Zero-Lag Fog Panning (`FogOverlayLayer.ts`)**: Increased canvas pre-padding to `0.4` (40% buffer beyond all edges) and added synchronous edge-proximity redraws on `move` so the cloud fog always renders *ahead* of incoming map tiles during scrolling instead of waiting for `moveend`.
