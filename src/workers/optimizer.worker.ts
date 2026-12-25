@@ -1068,6 +1068,7 @@ self.onmessage = async (e: MessageEvent<any>) => {
     bufferMeters = 20,
     safety = 'any',
     avoidCompleted = false,
+    closeLoop = true,
     activityPaths = [],
   } = e.data;
   
@@ -1141,7 +1142,8 @@ self.onmessage = async (e: MessageEvent<any>) => {
         contractedEdges,
         startPoint,
         targetDistanceKm * 1000,
-        mode
+        mode,
+        closeLoop
       );
 
       if (orient.path.length < 2) {
@@ -1179,41 +1181,107 @@ self.onmessage = async (e: MessageEvent<any>) => {
 
     // 5. Generate Eulerian Circuit
     const circuitNodeIds = hierholzer(eulerGraph);
-    
+
+    // Unpack circuit steps (consuming parallel edges in order)
+    interface CircuitStep {
+      u: string;
+      v: string;
+      id: string;
+      dist: number;
+      isCompleted: boolean;
+      geometry?: { lat: number; lon: number }[];
+    }
+    const rawSteps: CircuitStep[] = [];
+    for (let i = 0; i < circuitNodeIds.length - 1; i++) {
+      const u = circuitNodeIds[i];
+      const v = circuitNodeIds[i + 1];
+      const edges = eulerGraph.outEdges(u, v);
+      if (edges.length > 0) {
+        const edgeAttr = edges[0].attributes;
+        rawSteps.push({
+          u,
+          v,
+          id: edgeAttr.id || `${u}->${v}`,
+          dist: edgeAttr.distance || 0,
+          isCompleted: Boolean(edgeAttr.isCompleted),
+          geometry: Array.isArray(edgeAttr.geometry) ? edgeAttr.geometry : undefined,
+        });
+        edges.shift();
+      }
+    }
+
+    // If open route (closeLoop === false), cut the closed cycle open at the longest
+    // contiguous run of redundant (already-covered or duplicate) edges so the user
+    // doesn't have to walk back to the start unnecessarily.
+    let activeSteps = rawSteps;
+    if (!closeLoop && rawSteps.length > 2) {
+      const idCounts = new Map<string, number>();
+      for (const s of rawSteps) {
+        idCounts.set(s.id, (idCounts.get(s.id) || 0) + 1);
+      }
+
+      // Find the longest contiguous run of removable steps (either completed or duplicated)
+      // without ever removing the last remaining copy of an uncompleted required edge
+      const n = rawSteps.length;
+      let bestCutStart = -1;
+      let bestCutLen = 0;
+      let bestCutDist = 0;
+
+      for (let start = 0; start < n; start++) {
+        const tempCounts = new Map(idCounts);
+        let runDist = 0;
+        let runLen = 0;
+        for (let k = 0; k < n - 1; k++) {
+          const step = rawSteps[(start + k) % n];
+          const remaining = tempCounts.get(step.id) || 0;
+          if (!step.isCompleted && remaining <= 1) break;
+          tempCounts.set(step.id, remaining - 1);
+          runDist += step.dist;
+          runLen++;
+        }
+        if (runDist > bestCutDist) {
+          bestCutDist = runDist;
+          bestCutStart = start;
+          bestCutLen = runLen;
+        }
+      }
+
+      if (bestCutStart !== -1 && bestCutLen > 0) {
+        const rotated: CircuitStep[] = [];
+        const keepCount = n - bestCutLen;
+        const beginIdx = (bestCutStart + bestCutLen) % n;
+        for (let k = 0; k < keepCount; k++) {
+          rotated.push(rawSteps[(beginIdx + k) % n]);
+        }
+        activeSteps = rotated;
+      }
+    }
+
     // Calculate total distance and format path (unpacking super-edge geometries)
     let totalDistanceMeters = 0;
     let newDistanceMeters = 0;
     const seenEdgeIds = new Set<string>();
     const finalPath: {lat: number, lng: number}[] = [];
     
-    for (let i = 0; i < circuitNodeIds.length - 1; i++) {
-      const u = circuitNodeIds[i];
-      const v = circuitNodeIds[i+1];
-      const posU = eulerGraph.getNodeAttributes(u);
+    for (let i = 0; i < activeSteps.length; i++) {
+      const step = activeSteps[i];
+      const posU = eulerGraph.getNodeAttributes(step.u);
       
-      if (i === 0) finalPath.push({ lat: posU.lat, lng: posU.lon });
+      if (i === 0 && posU) finalPath.push({ lat: posU.lat, lng: posU.lon });
       
-      // Find edge length & intermediate geometry
-      const edges = eulerGraph.outEdges(u, v);
-      if (edges.length > 0) {
-          const edgeAttr = edges[0].attributes;
-          const segDist = edgeAttr.distance || 0;
-          totalDistanceMeters += segDist;
-          if (!edgeAttr.isCompleted && edgeAttr.id && !seenEdgeIds.has(edgeAttr.id)) {
-            seenEdgeIds.add(edgeAttr.id);
-            newDistanceMeters += segDist;
-          }
-          if (Array.isArray(edgeAttr.geometry)) {
-            for (const pt of edgeAttr.geometry) {
-              finalPath.push({ lat: pt.lat, lng: pt.lon });
-            }
-          }
-          // Consume used edge for multi-edge traversal tracking
-          edges.shift();
+      totalDistanceMeters += step.dist;
+      if (!step.isCompleted && step.id && !seenEdgeIds.has(step.id)) {
+        seenEdgeIds.add(step.id);
+        newDistanceMeters += step.dist;
+      }
+      if (step.geometry) {
+        for (const pt of step.geometry) {
+          finalPath.push({ lat: pt.lat, lng: pt.lon });
+        }
       }
       
-      const posV = eulerGraph.getNodeAttributes(v);
-      finalPath.push({ lat: posV.lat, lng: posV.lon });
+      const posV = eulerGraph.getNodeAttributes(step.v);
+      if (posV) finalPath.push({ lat: posV.lat, lng: posV.lon });
     }
     
     const repeatedDistanceMeters = Math.max(0, totalDistanceMeters - newDistanceMeters);
@@ -1230,7 +1298,8 @@ self.onmessage = async (e: MessageEvent<any>) => {
         overpassData,
         bufferMeters,
         safety,
-        avoidCompleted
+        avoidCompleted,
+        closeLoop
       }
     });
     

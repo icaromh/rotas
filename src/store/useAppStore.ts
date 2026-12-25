@@ -7,6 +7,7 @@ const AppStateSchema = z.object({
   bufferMeters: z.number().min(0).max(100),
   safetyPreference: z.enum(['any', 'safe', 'strict']),
   avoidCompleted: z.boolean(),
+  closeLoop: z.boolean(),
   fogMode: z.boolean(),
   stravaOpacity: z.number().min(0).max(1),
   stravaColor: z.string(),
@@ -22,6 +23,7 @@ interface AppStore extends AppState {
   setBufferMeters: (meters: number) => void;
   setSafetyPreference: (pref: AppState['safetyPreference']) => void;
   setAvoidCompleted: (avoid: boolean) => void;
+  setCloseLoop: (closeLoop: boolean) => void;
   setFogMode: (fog: boolean) => void;
   setLiveExplore: (live: boolean) => void;
   setStravaOpacity: (opacity: number) => void;
@@ -33,6 +35,7 @@ export const useAppStore = create<AppStore>((set) => {
   let initialBuffer = 20;
   let initialSafety: AppState['safetyPreference'] = 'any';
   let initialAvoidCompleted = false;
+  let initialCloseLoop = true;
   let initialFogMode = false;
   let initialStravaOpacity = 0.6;
   let initialStravaColor = '#fc4c02';
@@ -41,6 +44,7 @@ export const useAppStore = create<AppStore>((set) => {
     const savedBuffer = localStorage.getItem('rotas_bufferMeters');
     const savedSafety = localStorage.getItem('rotas_safety');
     const savedAvoid = localStorage.getItem('rotas_avoidCompleted');
+    const savedCloseLoop = localStorage.getItem('rotas_closeLoop');
     const savedFog = localStorage.getItem('rotas_fogMode');
     const savedOpacity = localStorage.getItem('rotas_stravaOpacity');
     const savedColor = localStorage.getItem('rotas_stravaColor');
@@ -50,6 +54,7 @@ export const useAppStore = create<AppStore>((set) => {
       initialSafety = savedSafety as AppState['safetyPreference'];
     }
     if (savedAvoid !== null) initialAvoidCompleted = savedAvoid === 'true';
+    if (savedCloseLoop !== null) initialCloseLoop = savedCloseLoop !== 'false';
     if (savedFog !== null) initialFogMode = savedFog === 'true';
     if (savedOpacity !== null) initialStravaOpacity = parseFloat(savedOpacity);
     if (savedColor !== null) initialStravaColor = savedColor;
@@ -64,6 +69,7 @@ export const useAppStore = create<AppStore>((set) => {
     bufferMeters: initialBuffer,
     safetyPreference: initialSafety,
     avoidCompleted: initialAvoidCompleted,
+    closeLoop: initialCloseLoop,
     fogMode: initialFogMode,
     stravaOpacity: initialStravaOpacity,
     stravaColor: initialStravaColor,
@@ -84,6 +90,11 @@ export const useAppStore = create<AppStore>((set) => {
     setAvoidCompleted: (avoid) => {
       set({ avoidCompleted: avoid });
       try { localStorage.setItem('rotas_avoidCompleted', String(avoid)); } catch(e) {}
+    },
+
+    setCloseLoop: (closeLoop) => {
+      set({ closeLoop });
+      try { localStorage.setItem('rotas_closeLoop', String(closeLoop)); } catch(e) {}
     },
 
     setFogMode: (fog) => {

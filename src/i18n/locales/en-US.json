@@ -12,6 +12,11 @@
     "estTime": "Est. time",
     "newVsRepeated": "{{newKm}} km new · {{repeatKm}} km repeat",
     "switchSport": "Switch sport and regenerate route",
+    "tune": {
+      "title": "Tune Route",
+      "closeLoop": "Return to Start (Loop)",
+      "closeLoopHelp": "Finish back where you started. Turn off to skip the return walk and cover streets in fewer km."
+    },
     "sport": {
       "bike": "Ride",
       "walk": "Walk"

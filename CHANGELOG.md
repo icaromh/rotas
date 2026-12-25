@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.16.0] - 2026-12-25
+### Added
+- **In-Preview Live Route Tweaks (`Sidebar.tsx`, `Planner.tsx`)**: Added a collapsible **Tune Route** drawer inside the generated-route preview sidebar allowing instant experimentation with **Avoid Completed Streets**, **Return to Start (Loop vs. Open Route)**, and **Polygon Expansion (`0–100 m`)**, reusing cached road data in memory so toggle recalculations run in milliseconds without re-fetching.
+- **Open-Path Optimization (`closeLoop: false`)**: Added `closeLoop` support to `useAppStore.ts`, `PreferencesModal.tsx`, `optimizer.worker.ts` (cutting the closed Eulerian cycle at its longest redundant deadhead run), and `orienteering.ts` (using 100% of the distance budget without forcing a return leg). Localized in `en-US`, `pt-BR`, and `es-ES` with unit tests (`tests/orienteering.test.ts`).
+
 ## [2.15.1] - 2026-12-25
 ### Changed
 - **Finalized Cloud Fog Preset**: Baked the tuned cloud parameters (`fogOpacity: 1`, `fogBrushMeters: 40`, `featherSpread: 1.65`, `cloudScale: 2.2`, `contrast: 1`, `lightStrength: 1.9`, `shadowColor: #afbed0`, `highlightColor: #ffffff`, `minAlpha: 0.96`) into `DEFAULT_CLOUD_CONFIG` in `FogOverlayLayer.ts` across both Planner and `/analytics`, and removed the temporary `CloudDebugPanel`.

@@ -20,7 +20,7 @@ export const Planner: React.FC = () => {
   const setSportMode = useAppStore(state => state.setSportMode);
   const bufferMeters = useAppStore(state => state.bufferMeters);
   const safetyPreference = useAppStore(state => state.safetyPreference);
-  const avoidCompleted = useAppStore(state => state.avoidCompleted);
+  const closeLoop = useAppStore(state => state.closeLoop);
   const { t } = useTranslation();
   const posthog = usePostHog();
 
@@ -49,6 +49,9 @@ export const Planner: React.FC = () => {
 
   const currentPolygonBounds = useRef<{ lat: number, lng: number }[] | null>(null);
   const currentNeighborhoodNameRef = useRef<string | null>(null);
+  const lastOverpassDataRef = useRef<any>(null);
+  const lastFetchKeyRef = useRef<string>('');
+  const lastGapFillRef = useRef<{ startPoint: { lat: number; lng: number }; targetDistanceKm: number } | null>(null);
   const workerRef = useRef<Worker | null>(null);
 
   const roadNetworkMutation = useMutation({
@@ -108,14 +111,49 @@ export const Planner: React.FC = () => {
   const handlePolygonDeleted = () => {
     currentPolygonBounds.current = null;
     currentNeighborhoodNameRef.current = null;
+    lastOverpassDataRef.current = null;
+    lastFetchKeyRef.current = '';
+    lastGapFillRef.current = null;
     setRouteData({ path: [], distanceKm: 0, neighborhoodName: null });
     setIsDoneMode(false);
   };
 
+  const extractActivityPaths = () => {
+    const activityPaths: [number, number][][] = [];
+    if (stravaPaths?.features) {
+      for (const f of stravaPaths.features) {
+        const coords = f?.geometry?.coordinates;
+        if (f?.geometry?.type === 'LineString' && Array.isArray(coords)) {
+          activityPaths.push(coords.map(([lng, lat]: [number, number]) => [lat, lng]));
+        } else if (f?.geometry?.type === 'MultiLineString' && Array.isArray(coords)) {
+          for (const line of coords) {
+            if (Array.isArray(line)) {
+              activityPaths.push(line.map(([lng, lat]: [number, number]) => [lat, lng]));
+            }
+          }
+        }
+      }
+    }
+    return activityPaths;
+  };
+
   const generateRouteForPolygon = async (
     polygon: { lat: number; lng: number }[],
-    mode: 'bike' | 'walk'
+    mode: 'bike' | 'walk',
+    overrides?: {
+      bufferMeters?: number;
+      avoidCompleted?: boolean;
+      closeLoop?: boolean;
+    }
   ) => {
+    const effBuffer = overrides?.bufferMeters ?? useAppStore.getState().bufferMeters;
+    const effAvoid = overrides?.avoidCompleted ?? useAppStore.getState().avoidCompleted;
+    const effCloseLoop = overrides?.closeLoop ?? useAppStore.getState().closeLoop;
+    const effSafety = useAppStore.getState().safetyPreference;
+
+    const fetchKey = `${mode}:${effBuffer}:${effSafety}:${polygon.length}:${polygon[0]?.lat.toFixed(4)}`;
+    const canReuseRoads = lastOverpassDataRef.current && lastFetchKeyRef.current === fetchKey;
+
     setLoader({
       isLoading: true,
       title: t('planner.generatingRoute'),
@@ -123,38 +161,46 @@ export const Planner: React.FC = () => {
     });
 
     try {
-      const overpassData = await roadNetworkMutation.mutateAsync({
-        polygon,
-        mode,
-        bufferMeters,
-        safety: safetyPreference
-      });
-
-      const activityPaths: [number, number][][] = [];
-      if (avoidCompleted && stravaPaths?.features) {
-        for (const f of stravaPaths.features) {
-          const coords = f?.geometry?.coordinates;
-          if (f?.geometry?.type === 'LineString' && Array.isArray(coords)) {
-            activityPaths.push(coords.map(([lng, lat]: [number, number]) => [lat, lng]));
-          } else if (f?.geometry?.type === 'MultiLineString' && Array.isArray(coords)) {
-            for (const line of coords) {
-              if (Array.isArray(line)) {
-                activityPaths.push(line.map(([lng, lat]: [number, number]) => [lat, lng]));
-              }
-            }
-          }
-        }
+      let overpassData = lastOverpassDataRef.current;
+      if (!canReuseRoads) {
+        overpassData = await roadNetworkMutation.mutateAsync({
+          polygon,
+          mode,
+          bufferMeters: effBuffer,
+          safety: effSafety
+        });
+        lastOverpassDataRef.current = overpassData;
+        lastFetchKeyRef.current = fetchKey;
       }
 
-      workerRef.current?.postMessage({
-        overpassData,
-        polygon,
-        mode,
-        bufferMeters,
-        safety: safetyPreference,
-        avoidCompleted,
-        activityPaths
-      });
+      const activityPaths = effAvoid ? extractActivityPaths() : [];
+
+      if (lastGapFillRef.current) {
+        workerRef.current?.postMessage({
+          requestType: 'gap_fill',
+          overpassData,
+          polygon,
+          startPoint: lastGapFillRef.current.startPoint,
+          targetDistanceKm: lastGapFillRef.current.targetDistanceKm,
+          mode,
+          bufferMeters: effBuffer,
+          safety: effSafety,
+          avoidCompleted: effAvoid,
+          closeLoop: effCloseLoop,
+          activityPaths
+        });
+      } else {
+        workerRef.current?.postMessage({
+          overpassData,
+          polygon,
+          mode,
+          bufferMeters: effBuffer,
+          safety: effSafety,
+          avoidCompleted: effAvoid,
+          closeLoop: effCloseLoop,
+          activityPaths
+        });
+      }
     } catch (err: any) {
       alert(t('planner.errorGeneration') + ' ' + err.message);
       setLoader({ isLoading: false, title: '', subtitle: '' });
@@ -168,6 +214,9 @@ export const Planner: React.FC = () => {
       setRouteData({ path: [], distanceKm: 0, neighborhoodName: null });
       currentPolygonBounds.current = null;
       currentNeighborhoodNameRef.current = null;
+      lastOverpassDataRef.current = null;
+      lastFetchKeyRef.current = '';
+      lastGapFillRef.current = null;
       return;
     }
 
@@ -176,6 +225,7 @@ export const Planner: React.FC = () => {
       return;
     }
 
+    lastGapFillRef.current = null;
     await generateRouteForPolygon(currentPolygonBounds.current, sportMode);
   };
 
@@ -190,6 +240,16 @@ export const Planner: React.FC = () => {
     if (currentPolygonBounds.current) {
       await generateRouteForPolygon(currentPolygonBounds.current, newMode);
     }
+  };
+
+  const handlePreviewTweak = async (overrides: {
+    bufferMeters?: number;
+    avoidCompleted?: boolean;
+    closeLoop?: boolean;
+  }) => {
+    if (!currentPolygonBounds.current) return;
+    const activeMode = useAppStore.getState().sportMode;
+    await generateRouteForPolygon(currentPolygonBounds.current, activeMode, overrides);
   };
 
   const handleOpenGapFill = () => {
@@ -223,53 +283,13 @@ export const Planner: React.FC = () => {
 
     currentPolygonBounds.current = circlePoly;
     currentNeighborhoodNameRef.current = `${targetDistanceKm} km ${t('gapFill.toolbarButton')}`;
+    lastGapFillRef.current = { startPoint, targetDistanceKm };
 
-    setLoader({
-      isLoading: true,
-      title: t('planner.generatingRoute'),
-      subtitle: activeMode === 'bike' ? t('planner.analyzingBike') : t('planner.analyzingWalk'),
+    await generateRouteForPolygon(circlePoly, activeMode, {
+      bufferMeters: 0,
+      avoidCompleted: true,
+      closeLoop,
     });
-
-    try {
-      const overpassData = await roadNetworkMutation.mutateAsync({
-        polygon: circlePoly,
-        mode: activeMode,
-        bufferMeters: 0,
-        safety: safetyPreference,
-      });
-
-      const activityPaths: [number, number][][] = [];
-      if (stravaPaths?.features) {
-        for (const f of stravaPaths.features) {
-          const coords = f?.geometry?.coordinates;
-          if (f?.geometry?.type === 'LineString' && Array.isArray(coords)) {
-            activityPaths.push(coords.map(([lng, lat]: [number, number]) => [lat, lng]));
-          } else if (f?.geometry?.type === 'MultiLineString' && Array.isArray(coords)) {
-            for (const line of coords) {
-              if (Array.isArray(line)) {
-                activityPaths.push(line.map(([lng, lat]: [number, number]) => [lat, lng]));
-              }
-            }
-          }
-        }
-      }
-
-      workerRef.current?.postMessage({
-        requestType: 'gap_fill',
-        overpassData,
-        polygon: circlePoly,
-        startPoint,
-        targetDistanceKm,
-        mode: activeMode,
-        bufferMeters: 0,
-        safety: safetyPreference,
-        avoidCompleted: true,
-        activityPaths,
-      });
-    } catch (err: any) {
-      alert(t('planner.errorGeneration') + ' ' + err.message);
-      setLoader({ isLoading: false, title: '', subtitle: '' });
-    }
   };
 
 
@@ -312,6 +332,7 @@ export const Planner: React.FC = () => {
             currentPathData={routeData.path}
             onReset={handleGenerate}
             onSportChange={handleSportSwitch}
+            onTweakRegenerate={handlePreviewTweak}
           />
           <Toolbar 
             onOpenSettings={() => setIsSettingsOpen(true)}

@@ -19,6 +19,8 @@ export const PreferencesModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const setSafetyPreference = useAppStore(state => state.setSafetyPreference);
   const avoidCompleted = useAppStore(state => state.avoidCompleted);
   const setAvoidCompleted = useAppStore(state => state.setAvoidCompleted);
+  const closeLoop = useAppStore(state => state.closeLoop);
+  const setCloseLoop = useAppStore(state => state.setCloseLoop);
   const sportMode = useAppStore(state => state.sportMode);
   const { t } = useTranslation();
   const posthog = usePostHog();
@@ -118,6 +120,28 @@ export const PreferencesModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 className="sr-only peer"
                 checked={avoidCompleted}
                 onChange={(e) => setAvoidCompleted(e.target.checked)}
+              />
+              <div className="w-11 h-6 bg-gray-200 peer-focus-visible:outline-2 peer-focus-visible:outline-[#4a6b46] rounded-full peer peer-checked:bg-[#4a6b46] transition-colors" />
+              <div className="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform peer-checked:translate-x-5" />
+            </label>
+          </div>
+
+          <div className="flex items-start justify-between gap-4 pt-2 border-t border-gray-100">
+            <div className="flex flex-col gap-0.5">
+              <label htmlFor="close-loop-toggle" className="text-sm font-bold text-gray-800 cursor-pointer">
+                {t('sidebar.tune.closeLoop')}
+              </label>
+              <p className="text-xs text-gray-500 leading-relaxed">
+                {t('sidebar.tune.closeLoopHelp')}
+              </p>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-0.5">
+              <input
+                id="close-loop-toggle"
+                type="checkbox"
+                className="sr-only peer"
+                checked={closeLoop}
+                onChange={(e) => setCloseLoop(e.target.checked)}
               />
               <div className="w-11 h-6 bg-gray-200 peer-focus-visible:outline-2 peer-focus-visible:outline-[#4a6b46] rounded-full peer peer-checked:bg-[#4a6b46] transition-colors" />
               <div className="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform peer-checked:translate-x-5" />

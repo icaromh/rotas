@@ -12,6 +12,11 @@
     "estTime": "Tiempo est.",
     "newVsRepeated": "{{newKm}} km nuevos · {{repeatKm}} km repetidos",
     "switchSport": "Cambiar deporte y regenerar ruta",
+    "tune": {
+      "title": "Ajustar Ruta",
+      "closeLoop": "Volver al Inicio (Circuito)",
+      "closeLoopHelp": "Termina donde empezaste. Desactívalo para ahorrar km y no tener que regresar al inicio."
+    },
     "sport": {
       "bike": "Bici",
       "walk": "Caminata"

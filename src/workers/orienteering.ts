@@ -110,7 +110,8 @@ export function solveArcOrienteering(
   edges: BaseEdge[],
   startPoint: { lat: number; lng: number },
   targetDistanceMeters: number,
-  mode: string
+  mode: string,
+  closeLoop = true
 ): OrienteeringResult {
   if (sccGraph.order === 0 || edges.length === 0) {
     return { path: [], totalDistanceMeters: 0, newDistanceMeters: 0, repeatedDistanceMeters: 0 };
@@ -209,7 +210,7 @@ export function solveArcOrienteering(
       let bestScore = -Infinity;
 
       for (const c of candidates) {
-        const retDist = distToStart.get(c.to);
+        const retDist = closeLoop ? distToStart.get(c.to) : 0;
         if (retDist === undefined) continue;
         if (totalDist + c.dist + retDist > maxBudget) continue;
 
@@ -259,27 +260,29 @@ export function solveArcOrienteering(
       curr = bestChoice.to;
 
       // Stop expanding if we're close to budget and can't add much more
-      const remToHome = distToStart.get(curr) ?? 0;
+      const remToHome = closeLoop ? (distToStart.get(curr) ?? 0) : 0;
       if (totalDist + remToHome >= targetDistanceMeters * 0.96) {
         break;
       }
     }
 
-    // Close the loop back to startNode via shortest return path
-    let guard = 0;
-    while (curr !== startNode && guard++ < 500) {
-      const ret = nextToStart.get(curr);
-      if (!ret) break;
-      steps.push({ from: curr, edge: ret.edge });
-      totalDist += ret.edge.dist;
-      if (!ret.edge.isCompleted && !visitedIds.has(ret.edge.id)) {
-        newDist += ret.edge.dist;
+    // Close the loop back to startNode via shortest return path (only when closeLoop is true)
+    if (closeLoop) {
+      let guard = 0;
+      while (curr !== startNode && guard++ < 500) {
+        const ret = nextToStart.get(curr);
+        if (!ret) break;
+        steps.push({ from: curr, edge: ret.edge });
+        totalDist += ret.edge.dist;
+        if (!ret.edge.isCompleted && !visitedIds.has(ret.edge.id)) {
+          newDist += ret.edge.dist;
+        }
+        visitedIds.add(ret.edge.id);
+        curr = ret.to;
       }
-      visitedIds.add(ret.edge.id);
-      curr = ret.to;
     }
 
-    if (curr === startNode && steps.length > 0) {
+    if ((!closeLoop || curr === startNode) && steps.length > 0) {
       if (
         !bestRun ||
         newDist > bestRun.newDist ||

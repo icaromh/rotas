@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAppStore } from '../store/useAppStore';
-import { StopCircleIcon, PlayCircleIcon, ShareIcon, RefreshIcon, BikeIcon, WalkIcon } from './icons';
+import { StopCircleIcon, PlayCircleIcon, ShareIcon, RefreshIcon, BikeIcon, WalkIcon, SettingsIcon, ChevronDownIcon } from './icons';
 import { Button } from './ui/Button';
 import { ExportGpxButton } from './ExportGpxButton';
 import { encodeRoute } from '../utils/routeSharing';
@@ -20,6 +20,11 @@ interface Props {
   currentPathData: { lat: number; lng: number }[];
   onReset?: () => void;
   onSportChange?: (mode: 'bike' | 'walk') => void;
+  onTweakRegenerate?: (overrides: {
+    bufferMeters?: number;
+    avoidCompleted?: boolean;
+    closeLoop?: boolean;
+  }) => void;
 }
 
 export const Sidebar: React.FC<Props> = ({
@@ -33,9 +38,17 @@ export const Sidebar: React.FC<Props> = ({
   currentNeighborhoodName,
   currentPathData,
   onReset,
-  onSportChange
+  onSportChange,
+  onTweakRegenerate
 }) => {
   const sportMode = useAppStore(state => state.sportMode);
+  const bufferMeters = useAppStore(state => state.bufferMeters);
+  const setBufferMeters = useAppStore(state => state.setBufferMeters);
+  const avoidCompleted = useAppStore(state => state.avoidCompleted);
+  const setAvoidCompleted = useAppStore(state => state.setAvoidCompleted);
+  const closeLoop = useAppStore(state => state.closeLoop);
+  const setCloseLoop = useAppStore(state => state.setCloseLoop);
+  const [isTuneOpen, setIsTuneOpen] = useState(false);
   const { t } = useTranslation();
   const posthog = usePostHog();
 
@@ -184,6 +197,121 @@ export const Sidebar: React.FC<Props> = ({
                 <WalkIcon size={15} />
                 {t('sidebar.sport.walk')}
               </button>
+            </div>
+          )}
+
+          {/* Live Route Tweaks Drawer */}
+          {!isSharedView && onTweakRegenerate && (
+            <div className="border border-gray-200/80 rounded-2xl bg-white overflow-hidden">
+              <button
+                type="button"
+                id="toggle-tune-route-btn"
+                onClick={() => setIsTuneOpen((v) => !v)}
+                className="w-full px-3 py-2 flex items-center justify-between text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5">
+                  <SettingsIcon size={14} className="text-[#4a6b46]" />
+                  {t('sidebar.tune.title')}
+                </span>
+                <ChevronDownIcon
+                  size={14}
+                  className={`text-gray-400 transition-transform ${isTuneOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {isTuneOpen && (
+                <div className="px-3 pb-3 pt-1 border-t border-gray-100 flex flex-col gap-3 text-xs">
+                  {/* Avoid Completed Streets */}
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
+                    <span className="font-semibold text-gray-700">
+                      {t('preferences.avoidCompleted')}
+                    </span>
+                    <div className="relative shrink-0">
+                      <input
+                        id="preview-avoid-completed"
+                        type="checkbox"
+                        className="sr-only"
+                        checked={avoidCompleted}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          setAvoidCompleted(next);
+                          onTweakRegenerate({ avoidCompleted: next });
+                        }}
+                      />
+                      <div
+                        className={`block w-9 h-5 rounded-full transition-colors ${
+                          avoidCompleted ? 'bg-[#4a6b46]' : 'bg-gray-300'
+                        }`}
+                      />
+                      <div
+                        className={`absolute left-0.5 top-0.5 bg-white w-4 h-4 rounded-full transition-transform ${
+                          avoidCompleted ? 'translate-x-4' : ''
+                        }`}
+                      />
+                    </div>
+                  </label>
+
+                  {/* Close Loop / Return to Start */}
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
+                    <span className="font-semibold text-gray-700">
+                      {t('sidebar.tune.closeLoop')}
+                    </span>
+                    <div className="relative shrink-0">
+                      <input
+                        id="preview-close-loop"
+                        type="checkbox"
+                        className="sr-only"
+                        checked={closeLoop}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          setCloseLoop(next);
+                          onTweakRegenerate({ closeLoop: next });
+                        }}
+                      />
+                      <div
+                        className={`block w-9 h-5 rounded-full transition-colors ${
+                          closeLoop ? 'bg-[#4a6b46]' : 'bg-gray-300'
+                        }`}
+                      />
+                      <div
+                        className={`absolute left-0.5 top-0.5 bg-white w-4 h-4 rounded-full transition-transform ${
+                          closeLoop ? 'translate-x-4' : ''
+                        }`}
+                      />
+                    </div>
+                  </label>
+
+                  {/* Buffer Meters */}
+                  <div className="flex flex-col gap-1">
+                    <div className="flex justify-between font-semibold text-gray-700">
+                      <span>{t('preferences.routeBuffer')}</span>
+                      <span className="text-[#4a6b46] tabular-nums">
+                        {bufferMeters}{t('preferences.meters')}
+                      </span>
+                    </div>
+                    <input
+                      id="preview-buffer-slider"
+                      type="range"
+                      min="0"
+                      max="100"
+                      step="5"
+                      value={bufferMeters}
+                      onChange={(e) => setBufferMeters(parseInt(e.target.value, 10))}
+                      onPointerUp={(e) =>
+                        onTweakRegenerate({
+                          bufferMeters: parseInt((e.target as HTMLInputElement).value, 10),
+                        })
+                      }
+                      onKeyUp={(e) =>
+                        onTweakRegenerate({
+                          bufferMeters: parseInt((e.target as HTMLInputElement).value, 10),
+                        })
+                      }
+                      className="w-full accent-[#4a6b46] cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
