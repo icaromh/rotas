@@ -654,6 +654,38 @@ describe('solveMCPPAndBuildEulerianGraph (MCPP → Eulerian Graph)', () => {
     // No required edges → nothing to traverse → empty result
     expect(eulerGraph.size).toBe(0);
   });
+
+  it('uses a shorter already-completed street as a bridge instead of taking a longer detour', () => {
+    // Two parallel streets between nodes 1 and 2:
+    // - e_new (130m, uncompleted target)
+    // - e_done (100m, already completed, optional bridge)
+    // Optimal closed walk: take e_new (130m) + return via e_done (100m) = 230m
+    // (NOT 130m + 130m = 260m!)
+    const nodes = new Map<number, any>([
+      [1, { lat: 0, lon: 0 }],
+      [2, { lat: 0.001, lon: 0 }],
+    ]);
+
+    const scc = new CustomMultiGraph();
+    scc.addNode('1', nodes.get(1));
+    scc.addNode('2', nodes.get(2));
+    scc.addDirectedEdge('1', '2', { distance: 130, id: 'e_new' });
+    scc.addDirectedEdge('2', '1', { distance: 130, id: 'e_new' });
+    scc.addDirectedEdge('1', '2', { distance: 100, id: 'e_done' });
+    scc.addDirectedEdge('2', '1', { distance: 100, id: 'e_done' });
+
+    const baseEdges: BaseEdge[] = [
+      { id: 'e_new', u: '1', v: '2', dist: 130, isTarget: true, isCompleted: false, isOneway: false },
+      { id: 'e_done', u: '1', v: '2', dist: 100, isTarget: false, isCompleted: true, isOneway: false },
+    ];
+
+    const eulerGraph = solveMCPPAndBuildEulerianGraph(nodes, scc, baseEdges, 'walk');
+    let totalDist = 0;
+    eulerGraph.forEachDirectedEdge((_id, attr) => {
+      totalDist += attr.distance;
+    });
+    expect(totalDist).toBe(230);
+  });
 });
 
 // ---------------------------------------------------------------------------

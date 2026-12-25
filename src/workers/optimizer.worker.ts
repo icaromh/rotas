@@ -571,7 +571,9 @@ export function balanceEulerianDegrees(
 
   for (const e of baseEdges) {
     if (!sccGraph.hasNode(e.u) || !sccGraph.hasNode(e.v)) continue;
-    const transitPenalty = e.isTarget ? 1 : (e.isCompleted ? 1.5 : 5);
+    // Use true physical distance (+0.1% tie-breaker) for already-completed inside-polygon streets
+    // so we never detour onto a longer route just to avoid a completed street.
+    const transitPenalty = e.isTarget ? 1 : (e.isCompleted ? 1.001 : 5);
     adj.get(e.u)!.push({
       to: e.v,
       cost: e.dist * transitPenalty,
@@ -727,7 +729,9 @@ export function solveMCPPAndBuildEulerianGraph(nodes: Map<number, any>, sccGraph
 
   sccEdges.forEach(e => {
     model.constraints[`req_${e.id}`] = { min: e.isTarget ? 1 : 0 };
-    const transitPenalty = e.isTarget ? 1 : (e.isCompleted ? 1.5 : 5);
+    // Use true physical distance (+0.1% tie-breaker) for already-completed inside-polygon streets
+    // so avoiding them never makes the overall route physically longer.
+    const transitPenalty = e.isTarget ? 1 : (e.isCompleted ? 1.001 : 5);
     
     model.variables[`fwd_${e.id}`] = {
       cost: e.dist * transitPenalty,

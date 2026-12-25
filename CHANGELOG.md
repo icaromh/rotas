@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.11.1] - 2026-12-25
+### Fixed
+- **Avoid Completed Streets Cost Weight**: Reduced the transit cost multiplier for already-completed inside-polygon streets in `optimizer.worker.ts` from `1.5x` to `1.001x` (a minimal 0.1% tie-breaker), ensuring the optimizer only skips completed streets when unnecessary and always uses them as bridges whenever doing so reduces total physical walking/cycling distance. Added unit test in `tests/optimizer.test.ts`.
+
 ## [2.11.0] - 2026-12-25
 ### Added
 - **Distance-Budgeted Gap-Fill Loop (Phase 3 — Arc Orienteering)**:
