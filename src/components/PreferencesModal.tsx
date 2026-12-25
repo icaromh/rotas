@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { useAppStore } from '../store/useAppStore';
+import { MAP_THEME_OPTIONS } from '../utils/mapThemes';
 import { SettingsIcon, XIcon, ChevronDownIcon } from './icons';
 import { Button } from './ui/Button';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +22,8 @@ export const PreferencesModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const setAvoidCompleted = useAppStore(state => state.setAvoidCompleted);
   const closeLoop = useAppStore(state => state.closeLoop);
   const setCloseLoop = useAppStore(state => state.setCloseLoop);
+  const mapTheme = useAppStore(state => state.mapTheme);
+  const setMapTheme = useAppStore(state => state.setMapTheme);
   const sportMode = useAppStore(state => state.sportMode);
   const { t } = useTranslation();
   const posthog = usePostHog();
@@ -146,6 +149,37 @@ export const PreferencesModal: React.FC<Props> = ({ isOpen, onClose }) => {
               <div className="w-11 h-6 bg-gray-200 peer-focus-visible:outline-2 peer-focus-visible:outline-[#4a6b46] rounded-full peer peer-checked:bg-[#4a6b46] transition-colors" />
               <div className="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform peer-checked:translate-x-5" />
             </label>
+          </div>
+          <div className="flex flex-col gap-2 pt-2 border-t border-gray-100">
+            <label className="text-sm font-bold text-gray-800">{t('mapTheme.title')}</label>
+            <div className="grid grid-cols-2 gap-2">
+              {MAP_THEME_OPTIONS.map((opt) => {
+                const active = mapTheme === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setMapTheme(opt.id)}
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
+                      active
+                        ? 'border-[#4a6b46] bg-[#4a6b46]/10 text-gray-900 shadow-xs'
+                        : 'border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700'
+                    }`}
+                  >
+                    <span className="flex -space-x-1 shrink-0">
+                      {opt.swatches.map((hex, idx) => (
+                        <span
+                          key={idx}
+                          className="w-3.5 h-3.5 rounded-full border border-white shadow-xs"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </span>
+                    <span className="text-xs font-bold truncate">{t(opt.labelKey)}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 

@@ -9,6 +9,7 @@ import { Button } from '../components/ui/Button';
 import { BikeIcon, WalkIcon } from '../components/icons';
 import { FogOverlayLayer, DEFAULT_CLOUD_CONFIG } from '../components/FogOverlayLayer';
 import { useAppStore } from '../store/useAppStore';
+import { getMapTileUrl } from '../utils/mapThemes';
 import { fetchNeighborhoods, fetchRoadNetwork } from '../api/overpass';
 import {
   fetchCloudCoverage,
@@ -46,6 +47,7 @@ export const Analytics: React.FC = () => {
   const stravaColor = useAppStore((state) => state.stravaColor);
   const stravaOpacity = useAppStore((state) => state.stravaOpacity);
   const fogMode = useAppStore((state) => state.fogMode);
+  const mapTheme = useAppStore((state) => state.mapTheme);
 
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [stravaPaths, setStravaPaths] = useState<ActivityFeatureCollection | null>(null);
@@ -60,6 +62,7 @@ export const Analytics: React.FC = () => {
 
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const stravaLayerRef = useRef<L.GeoJSON | null>(null);
   const fogLayerRef = useRef<any>(null);
   const divisionLayerRef = useRef<L.LayerGroup | null>(null);
@@ -72,15 +75,9 @@ export const Analytics: React.FC = () => {
     const map = L.map(mapRef.current, { zoomControl: true }).setView([41.3874, 2.1686], 13);
     mapInstance.current = map;
 
-    const cartoApiKey =
-      import.meta.env.VITE_CARTO_API_KEY ||
-      import.meta.env.VITE_PUBLIC_CARTO_API_KEY ||
-      'cb1_31fh_1_c6e72b990e4cfdf7146f4a12';
-    const tileUrl = `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png${
-      cartoApiKey ? `?key=${cartoApiKey}` : ''
-    }`;
+    const tileUrl = getMapTileUrl(useAppStore.getState().mapTheme);
 
-    L.tileLayer(tileUrl, {
+    tileLayerRef.current = L.tileLayer(tileUrl, {
       attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
       subdomains: 'abcd',
       maxZoom: 20,
@@ -89,8 +86,16 @@ export const Analytics: React.FC = () => {
     return () => {
       map.remove();
       mapInstance.current = null;
+      tileLayerRef.current = null;
     };
   }, []);
+
+  // Switch basemap tiles when mapTheme changes
+  useEffect(() => {
+    if (tileLayerRef.current) {
+      tileLayerRef.current.setUrl(getMapTileUrl(mapTheme));
+    }
+  }, [mapTheme]);
 
   // Load saved coverage from cloud or localStorage
   useEffect(() => {
@@ -521,7 +526,7 @@ export const Analytics: React.FC = () => {
 
         {/* Right / Top Interactive Heatmap Map */}
         <div className="flex-1 relative min-h-[40vh]">
-          <div ref={mapRef} className="absolute inset-0 z-0" />
+          <div ref={mapRef} className={`absolute inset-0 z-0 map-theme-${mapTheme}`} />
         </div>
       </div>
 

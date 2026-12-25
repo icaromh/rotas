@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.17.0] - 2026-12-25
+### Added
+- **Fantasy & Pokémon-Inspired Map Themes (`mapThemes.ts`, `MapContainer.tsx`, `Analytics.tsx`, `style.css`)**: Added 4 selectable map styles persisted in `useAppStore`: **Classic** (CARTO Voyager), **Adventure** (vibrant Pokémon-inspired emerald grass, cerulean water, and sunlit golden roads), **RPG Atlas** (warm antique fantasy parchment), and **Night** (CARTO Dark Matter).
+- **One-Tap Map Style Picker (`ActivityOverlayMenu.tsx`, `PreferencesModal.tsx`)**: Added a visual 4-theme swatch switcher in both the quick overlay menu and Route Settings modal, fully localized in `en-US`, `pt-BR`, and `es-ES`.
+
 ## [2.16.0] - 2026-12-25
 ### Added
 - **In-Preview Live Route Tweaks (`Sidebar.tsx`, `Planner.tsx`)**: Added a collapsible **Tune Route** drawer inside the generated-route preview sidebar allowing instant experimentation with **Avoid Completed Streets**, **Return to Start (Loop vs. Open Route)**, and **Polygon Expansion (`0–100 m`)**, reusing cached road data in memory so toggle recalculations run in milliseconds without re-fetching.

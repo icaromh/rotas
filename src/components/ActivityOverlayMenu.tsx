@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from './ui/Button';
 import { RefreshIcon } from './icons';
 import { useAppStore } from '../store/useAppStore';
+import { MAP_THEME_OPTIONS } from '../utils/mapThemes';
 import {
   activitiesToFeatureCollection,
   parseActivityFiles,
@@ -51,6 +52,8 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
   const setStravaOpacity = useAppStore((state) => state.setStravaOpacity);
   const fogMode = useAppStore((state) => state.fogMode);
   const setFogMode = useAppStore((state) => state.setFogMode);
+  const mapTheme = useAppStore((state) => state.mapTheme);
+  const setMapTheme = useAppStore((state) => state.setMapTheme);
   const liveExplore = useAppStore((state) => state.liveExplore);
   const setLiveExplore = useAppStore((state) => state.setLiveExplore);
 
@@ -430,6 +433,41 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
                 />
               </div>
             </label>
+          </div>
+
+          {/* Fantasy / Map Theme Switcher */}
+          <div className="flex flex-col gap-1.5 border-t border-gray-100 pt-3">
+            <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+              {t('mapTheme.title')}
+            </span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {MAP_THEME_OPTIONS.map((opt) => {
+                const active = mapTheme === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setMapTheme(opt.id)}
+                    className={`flex items-center gap-2 px-2 py-1.5 rounded-lg border text-left transition-all cursor-pointer ${
+                      active
+                        ? 'border-[#4a6b46] bg-[#4a6b46]/10 text-gray-900'
+                        : 'border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700'
+                    }`}
+                  >
+                    <span className="flex -space-x-1 shrink-0">
+                      {opt.swatches.map((hex, idx) => (
+                        <span
+                          key={idx}
+                          className="w-3 h-3 rounded-full border border-white"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </span>
+                    <span className="text-[11px] font-bold truncate">{t(opt.labelKey)}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

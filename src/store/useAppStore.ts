@@ -9,6 +9,7 @@ const AppStateSchema = z.object({
   avoidCompleted: z.boolean(),
   closeLoop: z.boolean(),
   fogMode: z.boolean(),
+  mapTheme: z.enum(['classic', 'pokemon', 'parchment', 'dark']),
   stravaOpacity: z.number().min(0).max(1),
   stravaColor: z.string(),
 });
@@ -25,6 +26,7 @@ interface AppStore extends AppState {
   setAvoidCompleted: (avoid: boolean) => void;
   setCloseLoop: (closeLoop: boolean) => void;
   setFogMode: (fog: boolean) => void;
+  setMapTheme: (theme: AppState['mapTheme']) => void;
   setLiveExplore: (live: boolean) => void;
   setStravaOpacity: (opacity: number) => void;
   setStravaColor: (color: string) => void;
@@ -37,6 +39,7 @@ export const useAppStore = create<AppStore>((set) => {
   let initialAvoidCompleted = false;
   let initialCloseLoop = true;
   let initialFogMode = false;
+  let initialMapTheme: AppState['mapTheme'] = 'classic';
   let initialStravaOpacity = 0.6;
   let initialStravaColor = '#fc4c02';
   
@@ -46,6 +49,7 @@ export const useAppStore = create<AppStore>((set) => {
     const savedAvoid = localStorage.getItem('rotas_avoidCompleted');
     const savedCloseLoop = localStorage.getItem('rotas_closeLoop');
     const savedFog = localStorage.getItem('rotas_fogMode');
+    const savedTheme = localStorage.getItem('rotas_mapTheme');
     const savedOpacity = localStorage.getItem('rotas_stravaOpacity');
     const savedColor = localStorage.getItem('rotas_stravaColor');
 
@@ -56,6 +60,9 @@ export const useAppStore = create<AppStore>((set) => {
     if (savedAvoid !== null) initialAvoidCompleted = savedAvoid === 'true';
     if (savedCloseLoop !== null) initialCloseLoop = savedCloseLoop !== 'false';
     if (savedFog !== null) initialFogMode = savedFog === 'true';
+    if (savedTheme !== null && ['classic', 'pokemon', 'parchment', 'dark'].includes(savedTheme)) {
+      initialMapTheme = savedTheme as AppState['mapTheme'];
+    }
     if (savedOpacity !== null) initialStravaOpacity = parseFloat(savedOpacity);
     if (savedColor !== null) initialStravaColor = savedColor;
   } catch (e) {
@@ -71,6 +78,7 @@ export const useAppStore = create<AppStore>((set) => {
     avoidCompleted: initialAvoidCompleted,
     closeLoop: initialCloseLoop,
     fogMode: initialFogMode,
+    mapTheme: initialMapTheme,
     stravaOpacity: initialStravaOpacity,
     stravaColor: initialStravaColor,
 
@@ -100,6 +108,11 @@ export const useAppStore = create<AppStore>((set) => {
     setFogMode: (fog) => {
       set({ fogMode: fog });
       try { localStorage.setItem('rotas_fogMode', String(fog)); } catch(e) {}
+    },
+
+    setMapTheme: (theme) => {
+      set({ mapTheme: theme });
+      try { localStorage.setItem('rotas_mapTheme', theme); } catch(e) {}
     },
 
     setLiveExplore: (live) => set({ liveExplore: live }),

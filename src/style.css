@@ -388,3 +388,27 @@ input[type="range"].route-timeline-slider:focus-visible {
   outline-offset: 4px;
   border-radius: 6px;
 }
+
+/* --- Fantasy / Pokémon-Inspired Map Themes --- */
+.map-theme-pokemon {
+  background-color: #c7ebd1 !important;
+}
+.map-theme-pokemon .leaflet-tile-pane {
+  /* Vibrant emerald grass, cerulean water, sunlit golden-cream roads (Pokémon adventure vibe) */
+  filter: saturate(2.15) contrast(1.08) brightness(1.03) hue-rotate(-8deg);
+}
+
+.map-theme-parchment {
+  background-color: #dfd1b8 !important;
+}
+.map-theme-parchment .leaflet-tile-pane {
+  /* Warm antique fantasy atlas parchment */
+  filter: sepia(0.58) saturate(1.35) contrast(1.08) brightness(0.97) hue-rotate(-10deg);
+}
+
+.map-theme-dark {
+  background-color: #161b22 !important;
+}
+.map-theme-dark .leaflet-tile-pane {
+  filter: contrast(1.06) brightness(1.04);
+}

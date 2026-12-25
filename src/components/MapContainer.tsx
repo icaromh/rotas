@@ -12,6 +12,7 @@ import { useAppStore } from '../store/useAppStore';
 import { buildCumulativeDistances, slicePathAtDistance } from '../utils/routeTimeline';
 import { FogOverlayLayer, DEFAULT_CLOUD_CONFIG } from './FogOverlayLayer';
 import { useLiveExplore } from '../hooks/useLiveExplore';
+import { getMapTileUrl } from '../utils/mapThemes';
 
 // Fix Leaflet's default icon paths for Vite
 import icon from 'leaflet/dist/images/marker-icon.png';
@@ -107,11 +108,13 @@ export const MapContainer: React.FC<Props> = ({
   const stravaOpacity = useAppStore(state => state.stravaOpacity);
   const stravaColor = useAppStore(state => state.stravaColor);
   const fogMode = useAppStore(state => state.fogMode);
+  const mapTheme = useAppStore(state => state.mapTheme);
   const liveExplore = useAppStore(state => state.liveExplore);
   const setLiveExplore = useAppStore(state => state.setLiveExplore);
   const { position: livePosition, trail: liveTrail } = useLiveExplore(liveExplore);
 
   const neighborhoodsMutation = useMutation({ mutationFn: fetchNeighborhoods });
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const pathLayerRef = useRef<L.Polyline | null>(null);
   const traveledPolylineRef = useRef<L.Polyline | null>(null);
   const remainingPolylineRef = useRef<L.Polyline | null>(null);
@@ -156,10 +159,9 @@ export const MapContainer: React.FC<Props> = ({
     (window as any).map = map;
     (window as any).L = L;
 
-    const cartoApiKey = import.meta.env.VITE_CARTO_API_KEY || import.meta.env.VITE_PUBLIC_CARTO_API_KEY || 'cb1_31fh_1_c6e72b990e4cfdf7146f4a12';
-    const tileUrl = `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png${cartoApiKey ? `?key=${cartoApiKey}` : ''}`;
+    const tileUrl = getMapTileUrl(useAppStore.getState().mapTheme);
 
-    L.tileLayer(tileUrl, {
+    tileLayerRef.current = L.tileLayer(tileUrl, {
       attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
       subdomains: 'abcd',
       maxZoom: 20
@@ -402,6 +404,13 @@ export const MapContainer: React.FC<Props> = ({
     });
 
   }, []);
+
+  // Switch basemap tiles when mapTheme changes (e.g. Voyager <-> Dark Matter)
+  useEffect(() => {
+    if (tileLayerRef.current) {
+      tileLayerRef.current.setUrl(getMapTileUrl(mapTheme));
+    }
+  }, [mapTheme]);
 
   // Handle currentPathData updates (Drawing the route polyline)
   useEffect(() => {
@@ -758,7 +767,11 @@ export const MapContainer: React.FC<Props> = ({
 
   return (
     <>
-      <div className="absolute inset-0 z-0 pointer-events-auto" ref={mapRef} id="map-container" />
+      <div
+        className={`absolute inset-0 z-0 pointer-events-auto map-theme-${mapTheme}`}
+        ref={mapRef}
+        id="map-container"
+      />
       {liveExplore && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[1001] pointer-events-auto">
           <div className="flex items-center gap-2 bg-gray-900/90 text-white text-xs font-bold px-3.5 py-2 rounded-full shadow-xl border border-white/15 backdrop-blur-md whitespace-nowrap">

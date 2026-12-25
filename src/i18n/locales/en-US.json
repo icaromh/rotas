@@ -215,6 +215,13 @@
     "copyJson": "Copy Config JSON",
     "copied": "Copied!"
   },
+  "mapTheme": {
+    "title": "Map Style",
+    "classic": "Classic",
+    "pokemon": "Adventure",
+    "parchment": "RPG Atlas",
+    "dark": "Night"
+  },
   "common": {
     "close": "Close"
   }
