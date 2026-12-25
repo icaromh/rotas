@@ -4,6 +4,10 @@
 ### Changed
 - **City-Only Analytics & Automatic Activity Discovery (`Analytics.tsx`, `overpass.ts`, `divisionCoverage.ts`, `style.css`)**: Replaced the manual neighborhood viewport scanner on `/analytics` with automatic **city-only coverage analysis** driven directly by the user's synced Strava/GPX activities. Samples representative points across all synced activities, discovers every visited city (`admin_level=8` with `admin_level=6|7` fallback), splits large city boundaries into cached Overture road chunks with cross-chunk coordinate deduplication and MultiPolygon/hole support, and presents **Cities Completed (≥ 90%)**, combined coverage %, an **All / Completed** filter, sport-scoped lists (eliminating duplicate Bike/Walk rows), unobstructed city boundary polygons + street-level overlays on the map, and accessible native `<progress>` bars. Localized in `en-US`, `pt-BR`, and `es-ES` with unit tests in `tests/divisionCoverage.test.ts`.
 
+## [2.23.2] - 2026-12-25
+### Changed
+- **100% Full-Screen Live Mode (`LiveExplore.tsx`)**: Removed the top navigation bar (`TopNav`) from `/live` so the map and turn-by-turn navigation HUD occupy 100% of the viewport, loading synced/local activities directly and providing a minimal floating back pill (`← Planner`) in the top-left corner.
+
 ## [2.23.1] - 2026-12-25
 ### Added
 - **Live GPS Auto-Follow & 1-Tap Re-center (`MapContainer.tsx`)**: Smoothly keeps the map centered on your live GPS dot (`easeTo`) as you walk or ride in Live mode, automatically pauses auto-follow when you manually drag the map to look around, and turns the GPS button into a 1-tap **Re-center** pill to snap back and resume following. Localized in `en-US`, `pt-BR`, and `es-ES`.
