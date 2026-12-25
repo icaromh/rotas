@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.17.3] - 2026-12-25
+### Fixed
+- **Clear Activities Confirm Button Visibility (`ActivityOverlayMenu.tsx`)**: Replaced `Button variant="ghost"` (whose `bg-transparent` overrode `bg-red-600`) with a solid `bg-red-600 hover:bg-red-700 text-white` confirmation button so "Yes, Delete" is clearly legible by default.
+
 ## [2.17.2] - 2026-12-25
 ### Fixed
 - **Map Theme Switching Blanking Tiles (`MapContainer.tsx`, `Analytics.tsx`, `style.css`)**: Moved the dynamic `map-theme-${mapTheme}` class off the Leaflet `ref={mapRef}` root element onto an outer wrapper `<div>` so React re-renders never overwrite Leaflet's runtime `.leaflet-container` classes, applied theme CSS filters directly to `img.leaflet-tile`, and guarded `tileLayer.setUrl()` so tiles only reload when the basemap URL actually changes (Voyager ↔ Dark Matter).

@@ -371,24 +371,20 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
                       {t('activities.clearConfirmPrompt', { count: activities.length })}
                     </p>
                     <div className="grid grid-cols-2 gap-1.5">
-                      <Button
+                      <button
                         type="button"
                         onClick={() => setIsConfirmingClear(false)}
-                        variant="ghost"
-                        size="sm"
-                        className="justify-center bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 text-xs py-1"
+                        className="w-full flex items-center justify-center rounded-full bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 text-xs font-semibold py-1.5 px-3 transition-colors cursor-pointer"
                       >
                         {t('draw.cancel')}
-                      </Button>
-                      <Button
+                      </button>
+                      <button
                         type="button"
                         onClick={handleClear}
-                        variant="ghost"
-                        size="sm"
-                        className="justify-center bg-red-600 text-white hover:bg-red-700 text-xs py-1"
+                        className="w-full flex items-center justify-center rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-semibold py-1.5 px-3 transition-colors cursor-pointer shadow-xs"
                       >
                         {t('activities.clearConfirmAction')}
-                      </Button>
+                      </button>
                     </div>
                   </div>
                 )}
