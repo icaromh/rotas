@@ -45,6 +45,11 @@ export const Planner: React.FC = () => {
   const [draftVertexCount, setDraftVertexCount] = useState(0);
   const [hasDrawnPolygon, setHasDrawnPolygon] = useState(false);
   const [polygonAction, setPolygonAction] = useState<PolygonAction | null>(null);
+  const [planningState, setPlanningState] = useState<{
+    active: boolean;
+    polygon: { lat: number; lng: number }[] | null;
+    roads: any | null;
+  }>({ active: false, polygon: null, roads: null });
   const [loader, setLoader] = useState({ isLoading: false, title: '', subtitle: '' });
   const [stravaPaths, setStravaPaths] = useState<any>(null);
   const [showStravaPaths, setShowStravaPaths] = useState(false);
@@ -80,6 +85,7 @@ export const Planner: React.FC = () => {
           neighborhoodName: currentNeighborhoodNameRef.current
         });
         setLoader({ isLoading: false, title: '', subtitle: '' });
+        setPlanningState({ active: false, polygon: null, roads: null });
         setIsDoneMode(true);
         posthog.capture('route_generated', {
           sport_mode: activeMode,
@@ -93,6 +99,7 @@ export const Planner: React.FC = () => {
         const displayMsg = code === 'ALL_COMPLETED' ? t('planner.allCompleted') : (t('planner.errorGeneration') + ' ' + message);
         alert(displayMsg);
         setLoader({ isLoading: false, title: '', subtitle: '' });
+        setPlanningState({ active: false, polygon: null, roads: null });
         posthog.capture('route_generation_failed', {
           sport_mode: activeMode,
           buffer_meters: bufferMeters,
@@ -172,6 +179,11 @@ export const Planner: React.FC = () => {
       title: t('planner.generatingRoute'),
       subtitle: mode === 'bike' ? t('planner.analyzingBike') : t('planner.analyzingWalk')
     });
+    setPlanningState({
+      active: true,
+      polygon,
+      roads: canReuseRoads ? lastOverpassDataRef.current : null,
+    });
 
     try {
       let overpassData = lastOverpassDataRef.current;
@@ -184,6 +196,7 @@ export const Planner: React.FC = () => {
         });
         lastOverpassDataRef.current = overpassData;
         lastFetchKeyRef.current = fetchKey;
+        setPlanningState({ active: true, polygon, roads: overpassData });
       }
 
       const activityPaths = effAvoid ? extractActivityPaths() : [];
@@ -217,6 +230,7 @@ export const Planner: React.FC = () => {
     } catch (err: any) {
       alert(t('planner.errorGeneration') + ' ' + err.message);
       setLoader({ isLoading: false, title: '', subtitle: '' });
+      setPlanningState({ active: false, polygon: null, roads: null });
     }
   };
 
@@ -336,6 +350,9 @@ export const Planner: React.FC = () => {
           onDrawingStateChange={setIsDrawingPolygon}
           polygonAction={polygonAction}
           onDraftVertexCountChange={setDraftVertexCount}
+          isPlanning={planningState.active}
+          planningPolygon={planningState.polygon}
+          planningRoads={planningState.roads}
         />
 
         <div className="absolute inset-0 pointer-events-none p-4 md:p-6 z-[1000] flex items-start gap-4">
@@ -401,7 +418,7 @@ export const Planner: React.FC = () => {
         }}
       />
       <AboutModal isOpen={isAboutOpen} onClose={() => setIsAboutOpen(false)} />
-      <Loader {...loader} />
+      <Loader {...loader} nonBlocking={planningState.active} />
     </>
   );
 };

@@ -12,6 +12,13 @@ import { useLiveExplore } from '../hooks/useLiveExplore';
 import { getPixelExplorerSvg } from '../utils/mapThemes';
 import { getMapLibreStyle, is3DVectorTheme } from '../map/styles';
 import { MapLibreFogLayer } from '../map/MapLibreFogLayer';
+import {
+  buildPlanningGraph,
+  buildPlanningNetworkFC,
+  buildScanBeamFC,
+  createProbeRunners,
+  stepProbeRunners,
+} from '../utils/planningAnimation';
 
 const MAX_AREA_KM2 = 4;
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -43,6 +50,9 @@ interface Props {
   onDrawingStateChange?: (drawing: boolean) => void;
   polygonAction?: PolygonAction | null;
   onDraftVertexCountChange?: (count: number) => void;
+  isPlanning?: boolean;
+  planningPolygon?: LatLng[] | null;
+  planningRoads?: any | null;
 }
 
 function polygonAreaKm2(pts: LatLng[]): number {
@@ -153,6 +163,9 @@ export const MapContainer: React.FC<Props> = ({
   onDrawingStateChange,
   polygonAction = null,
   onDraftVertexCountChange,
+  isPlanning = false,
+  planningPolygon = null,
+  planningRoads = null,
 }) => {
   const { t } = useTranslation();
   const mapRef = useRef<HTMLDivElement>(null);
@@ -497,6 +510,84 @@ export const MapContainer: React.FC<Props> = ({
       }
 
       addSourceIfMissing('route-base');
+      addSourceIfMissing('planning-scan');
+      if (!map.getLayer('planning-scan-fill')) {
+        map.addLayer({
+          id: 'planning-scan-fill',
+          type: 'fill',
+          source: 'planning-scan',
+          filter: ['==', ['get', 'kind'], 'area'],
+          paint: { 'fill-color': '#10b981', 'fill-opacity': 0.14 },
+        });
+      }
+      if (!map.getLayer('planning-scan-beam')) {
+        map.addLayer({
+          id: 'planning-scan-beam',
+          type: 'line',
+          source: 'planning-scan',
+          filter: ['==', ['get', 'kind'], 'beam'],
+          layout: { 'line-cap': 'round' },
+          paint: {
+            'line-color': '#34d399',
+            'line-width': 6,
+            'line-blur': 4,
+            'line-opacity': 0.85,
+          },
+        });
+      }
+
+      addSourceIfMissing('planning-network');
+      if (!map.getLayer('planning-network-line')) {
+        map.addLayer({
+          id: 'planning-network-line',
+          type: 'line',
+          source: 'planning-network',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#10b981', 'line-width': 2.2, 'line-opacity': 0.35 },
+        });
+      }
+
+      addSourceIfMissing('planning-probes');
+      if (!map.getLayer('planning-probes-glow')) {
+        map.addLayer({
+          id: 'planning-probes-glow',
+          type: 'line',
+          source: 'planning-probes',
+          filter: ['==', ['get', 'kind'], 'trail'],
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': '#34d399',
+            'line-width': 9,
+            'line-blur': 5,
+            'line-opacity': 0.65,
+          },
+        });
+      }
+      if (!map.getLayer('planning-probes-core')) {
+        map.addLayer({
+          id: 'planning-probes-core',
+          type: 'line',
+          source: 'planning-probes',
+          filter: ['==', ['get', 'kind'], 'trail'],
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#ecfdf5', 'line-width': 3, 'line-opacity': 0.95 },
+        });
+      }
+      if (!map.getLayer('planning-probes-heads')) {
+        map.addLayer({
+          id: 'planning-probes-heads',
+          type: 'circle',
+          source: 'planning-probes',
+          filter: ['==', ['get', 'kind'], 'head'],
+          paint: {
+            'circle-radius': 5,
+            'circle-color': '#fef08a',
+            'circle-stroke-color': '#059669',
+            'circle-stroke-width': 2,
+          },
+        });
+      }
+
       if (!map.getLayer('route-base-line')) {
         map.addLayer({
           id: 'route-base-line',
@@ -797,6 +888,80 @@ export const MapContainer: React.FC<Props> = ({
       syncGapFillRings(map, true);
     }
   }, [gapFillCenter, gapFillRadiusKm, syncGapFillRings]);
+
+  // Live in-polygon street calculation animation while planning a route
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (!map) return;
+
+    const clearPlanningLayers = () => {
+      if (!styleLoadedRef.current) return;
+      setGeoJSONSource(map, 'planning-scan', EMPTY_FC);
+      setGeoJSONSource(map, 'planning-network', EMPTY_FC);
+      setGeoJSONSource(map, 'planning-probes', EMPTY_FC);
+    };
+
+    if (!isPlanning || !planningPolygon || planningPolygon.length < 3) {
+      clearPlanningLayers();
+      return;
+    }
+
+    // Zoom smoothly onto the demarcated polygon so the user watches the live calculation
+    const bounds = new maplibregl.LngLatBounds();
+    for (const p of planningPolygon) bounds.extend([p.lng, p.lat]);
+    map.fitBounds(bounds, { padding: 70, duration: 500, maxZoom: 16.5 });
+
+    const graph = planningRoads ? buildPlanningGraph(planningRoads, planningPolygon) : null;
+    const runners = graph && graph.segments.length > 0 ? createProbeRunners(graph, 7) : [];
+
+    if (styleLoadedRef.current) {
+      setGeoJSONSource(
+        map,
+        'planning-network',
+        graph && graph.segments.length > 0 ? buildPlanningNetworkFC(graph) : EMPTY_FC
+      );
+    }
+
+    let rafId = 0;
+    const startTs = performance.now();
+    let lastProbeStep = 0;
+    let lastScanUpdate = 0;
+
+    const tick = (now: number) => {
+      if (styleLoadedRef.current) {
+        const elapsed = now - startTs;
+
+        // Smooth clipped scan beam strictly inside the polygon (~2.2s full ping-pong)
+        if (now - lastScanUpdate >= 33) {
+          lastScanUpdate = now;
+          const phase = (elapsed % 2200) / 2200;
+          setGeoJSONSource(map, 'planning-scan', buildScanBeamFC(planningPolygon, phase));
+
+          if (map.getLayer('planning-scan-fill')) {
+            const pulse = 0.08 + 0.09 * (0.5 + 0.5 * Math.sin(elapsed * 0.004));
+            map.setPaintProperty('planning-scan-fill', 'fill-opacity', pulse);
+          }
+          if (graph && graph.segments.length > 0 && map.getLayer('planning-network-line')) {
+            const netPulse = 0.28 + 0.2 * (0.5 + 0.5 * Math.sin(elapsed * 0.005));
+            map.setPaintProperty('planning-network-line', 'line-opacity', netPulse);
+          }
+        }
+
+        // Advance explorer probes along real connected streets inside the polygon (~13 steps/sec)
+        if (graph && runners.length > 0 && now - lastProbeStep >= 75) {
+          lastProbeStep = now;
+          setGeoJSONSource(map, 'planning-probes', stepProbeRunners(graph, runners, 12));
+        }
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearPlanningLayers();
+    };
+  }, [isPlanning, planningPolygon, planningRoads]);
 
   const handleToggle3D = () => {
     const map = mapInstance.current;

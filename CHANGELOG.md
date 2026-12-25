@@ -4,6 +4,10 @@
 ### Changed
 - **City-Only Analytics & Automatic Activity Discovery (`Analytics.tsx`, `overpass.ts`, `divisionCoverage.ts`, `style.css`)**: Replaced the manual neighborhood viewport scanner on `/analytics` with automatic **city-only coverage analysis** driven directly by the user's synced Strava/GPX activities. Samples representative points across all synced activities, discovers every visited city (`admin_level=8` with `admin_level=6|7` fallback), splits large city boundaries into cached Overture road chunks with cross-chunk coordinate deduplication and MultiPolygon/hole support, and presents **Cities Completed (≥ 90%)**, combined coverage %, an **All / Completed** filter, sport-scoped lists (eliminating duplicate Bike/Walk rows), unobstructed city boundary polygons + street-level overlays on the map, and accessible native `<progress>` bars. Localized in `en-US`, `pt-BR`, and `es-ES` with unit tests in `tests/divisionCoverage.test.ts`.
 
+## [2.20.0] - 2026-12-25
+### Added
+- **Live In-Polygon Street Calculation Animation (`planningAnimation.ts`, `MapContainer.tsx`, `Planner.tsx`, `Loader.tsx`)**: Replaced the full-screen blocking loader during route generation with a sleek non-blocking bottom status pill and an animated MapLibre visualization clipped strictly inside the demarcated polygon—featuring a glowing polygon-clipped scan wave while fetching road data, softly illuminated candidate streets inside the area, and 7 simultaneous glowing route-exploration probes walking along real connected streets in real time until the optimized route completes. Added unit tests in `tests/planningAnimation.test.ts`.
+
 ## [2.19.0] - 2026-12-25
 ### Added
 - **3D MapLibre GL Migration & HD-2D Toytown Vector Styles (`MapContainer.tsx`, `src/map/styles.ts`, `mapThemes.ts`)**: Migrated the Planner and Preview map from Leaflet to native `maplibre-gl` (`v6.23.1`) with OpenFreeMap vector tiles, 3D extruded pastel buildings (`fill-extrusion`), and a floating **2D / 3D** pitch toggle (`48°` tilted 3D view on **Pixel RPG**, **Adventure**, and **RPG Atlas**; flat `2D` on **Classic** and **Night**).

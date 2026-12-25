@@ -5,10 +5,32 @@ interface Props {
   isLoading: boolean;
   title: string;
   subtitle: string;
+  nonBlocking?: boolean;
 }
 
-export const Loader: React.FC<Props> = ({ isLoading, title, subtitle }) => {
+export const Loader: React.FC<Props> = ({ isLoading, title, subtitle, nonBlocking = false }) => {
   if (!isLoading) return null;
+
+  if (nonBlocking) {
+    return (
+      <div
+        id="loader-overlay"
+        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[2000] pointer-events-none px-4 w-full max-w-sm flex justify-center"
+      >
+        <div className="bg-gray-900/90 text-white backdrop-blur-md px-5 py-3 rounded-full shadow-2xl border border-white/15 flex items-center gap-3">
+          <LoaderIcon className="text-emerald-400 w-5 h-5 shrink-0" />
+          <div className="flex flex-col min-w-0">
+            <p id="loader-title" className="text-xs font-extrabold tracking-tight truncate">
+              {title}
+            </p>
+            <p id="loader-subtitle" className="text-[11px] text-gray-300 font-medium truncate">
+              {subtitle}
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div id="loader-overlay" className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[2000] flex flex-col items-center justify-center transition-opacity">
