@@ -601,8 +601,7 @@ export const MapContainer: React.FC<Props> = ({
 
     if (!fogLayerRef.current) {
       fogLayerRef.current = new (FogOverlayLayer as any)(stravaPaths || { type: 'FeatureCollection', features: [] }, {
-        fogColor: '#000000',
-        fogOpacity: 0.8,
+        fogOpacity: 0.92,
         fogBrushMeters: 38,
       }).addTo(map);
     } else {

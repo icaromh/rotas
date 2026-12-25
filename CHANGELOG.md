@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.14.1] - 2026-12-25
+### Changed
+- **Procedural Cloud Fog of War (`FogOverlayLayer.ts`)**: Upgraded the flat dark fog layer to a seamless tileable `256×256` procedural cloud texture (periodic 5-octave fBm noise with sunlit white highlights and cool sky-slate shadows) tiled in Leaflet layer coordinates via `createPattern`, with 3-pass soft feathered `destination-out` cutouts so clouds gently part around walked/cycled streets and the live GPS dot.
+
 ## [2.14.0] - 2026-12-25
 ### Added
 - **Mobile-Optimized Game-Style Fog of War (`FogOverlayLayer.ts`)**: Restored and upgraded `FogOverlayLayer` with an 80% dark veil (`#000000`) punched clear along synced Strava/GPX paths, featuring per-activity bounding-box viewport culling, 2x capped DPR for iPhone stability, zoom-proportional street brush width, and `> 150 m` GPS jump filtering. Available on both the Planner map (`MapContainer.tsx`) and `/analytics` heatmap (`Analytics.tsx`).

@@ -153,7 +153,7 @@ export const Analytics: React.FC = () => {
     if (!fogLayerRef.current) {
       fogLayerRef.current = new (FogOverlayLayer as any)(
         stravaPaths || { type: 'FeatureCollection', features: [] },
-        { fogColor: '#000000', fogOpacity: 0.8, fogBrushMeters: 38 }
+        { fogOpacity: 0.92, fogBrushMeters: 38 }
       ).addTo(map);
     } else {
       fogLayerRef.current.setGeoJSON(stravaPaths || { type: 'FeatureCollection', features: [] });
