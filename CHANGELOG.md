@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.17.2] - 2026-12-25
+### Fixed
+- **Map Theme Switching Blanking Tiles (`MapContainer.tsx`, `Analytics.tsx`, `style.css`)**: Moved the dynamic `map-theme-${mapTheme}` class off the Leaflet `ref={mapRef}` root element onto an outer wrapper `<div>` so React re-renders never overwrite Leaflet's runtime `.leaflet-container` classes, applied theme CSS filters directly to `img.leaflet-tile`, and guarded `tileLayer.setUrl()` so tiles only reload when the basemap URL actually changes (Voyager ↔ Dark Matter).
+
 ## [2.17.1] - 2026-12-25
 ### Changed
 - **Navbar Polish (`TopNav.tsx`)**: Changed navigation links (`Planner`, `Analytics`, `About`) to `font-medium` with route-aware active highlighting instead of always-bold text, hid the duplicate Analytics pie-chart icon on desktop (`md:hidden`), and turned the user initials avatar into an interactive dropdown menu showing name, email, Analytics shortcut, and Sign Out.

@@ -115,6 +115,7 @@ export const MapContainer: React.FC<Props> = ({
 
   const neighborhoodsMutation = useMutation({ mutationFn: fetchNeighborhoods });
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const currentTileUrlRef = useRef<string>('');
   const pathLayerRef = useRef<L.Polyline | null>(null);
   const traveledPolylineRef = useRef<L.Polyline | null>(null);
   const remainingPolylineRef = useRef<L.Polyline | null>(null);
@@ -160,6 +161,7 @@ export const MapContainer: React.FC<Props> = ({
     (window as any).L = L;
 
     const tileUrl = getMapTileUrl(useAppStore.getState().mapTheme);
+    currentTileUrlRef.current = tileUrl;
 
     tileLayerRef.current = L.tileLayer(tileUrl, {
       attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
@@ -405,10 +407,12 @@ export const MapContainer: React.FC<Props> = ({
 
   }, []);
 
-  // Switch basemap tiles when mapTheme changes (e.g. Voyager <-> Dark Matter)
+  // Switch basemap tiles ONLY when the tile URL actually changes (Voyager <-> Dark Matter)
   useEffect(() => {
-    if (tileLayerRef.current) {
-      tileLayerRef.current.setUrl(getMapTileUrl(mapTheme));
+    const nextUrl = getMapTileUrl(mapTheme);
+    if (tileLayerRef.current && nextUrl !== currentTileUrlRef.current) {
+      currentTileUrlRef.current = nextUrl;
+      tileLayerRef.current.setUrl(nextUrl);
     }
   }, [mapTheme]);
 
@@ -767,11 +771,9 @@ export const MapContainer: React.FC<Props> = ({
 
   return (
     <>
-      <div
-        className={`absolute inset-0 z-0 pointer-events-auto map-theme-${mapTheme}`}
-        ref={mapRef}
-        id="map-container"
-      />
+      <div className={`absolute inset-0 z-0 pointer-events-auto map-theme-${mapTheme}`}>
+        <div className="w-full h-full" ref={mapRef} id="map-container" />
+      </div>
       {liveExplore && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[1001] pointer-events-auto">
           <div className="flex items-center gap-2 bg-gray-900/90 text-white text-xs font-bold px-3.5 py-2 rounded-full shadow-xl border border-white/15 backdrop-blur-md whitespace-nowrap">

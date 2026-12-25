@@ -67,6 +67,7 @@ export const Analytics: React.FC = () => {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const currentTileUrlRef = useRef<string>('');
   const stravaLayerRef = useRef<L.GeoJSON | null>(null);
   const fogLayerRef = useRef<any>(null);
   const divisionLayerRef = useRef<L.LayerGroup | null>(null);
@@ -81,6 +82,7 @@ export const Analytics: React.FC = () => {
     mapInstance.current = map;
 
     const tileUrl = getMapTileUrl(useAppStore.getState().mapTheme);
+    currentTileUrlRef.current = tileUrl;
 
     tileLayerRef.current = L.tileLayer(tileUrl, {
       attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
@@ -92,13 +94,16 @@ export const Analytics: React.FC = () => {
       map.remove();
       mapInstance.current = null;
       tileLayerRef.current = null;
+      currentTileUrlRef.current = '';
     };
   }, []);
 
-  // Switch basemap tiles when mapTheme changes
+  // Switch basemap tiles ONLY when the tile URL actually changes
   useEffect(() => {
-    if (tileLayerRef.current) {
-      tileLayerRef.current.setUrl(getMapTileUrl(mapTheme));
+    const nextUrl = getMapTileUrl(mapTheme);
+    if (tileLayerRef.current && nextUrl !== currentTileUrlRef.current) {
+      currentTileUrlRef.current = nextUrl;
+      tileLayerRef.current.setUrl(nextUrl);
     }
   }, [mapTheme]);
 
@@ -611,8 +616,8 @@ export const Analytics: React.FC = () => {
         </aside>
 
         {/* Right / Top Interactive Heatmap Map */}
-        <div className="flex-1 relative min-h-[40vh]">
-          <div ref={mapRef} className={`absolute inset-0 z-0 map-theme-${mapTheme}`} />
+        <div className={`flex-1 relative min-h-[40vh] map-theme-${mapTheme}`}>
+          <div ref={mapRef} className="absolute inset-0 z-0" />
         </div>
       </div>
 

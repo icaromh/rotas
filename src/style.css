@@ -390,25 +390,26 @@ input[type="range"].route-timeline-slider:focus-visible {
 }
 
 /* --- Fantasy / Pokémon-Inspired Map Themes --- */
-.map-theme-pokemon {
+/* Apply filters directly to img.leaflet-tile (never .leaflet-tile-pane) and keep map-theme-* on the outer wrapper so React never overwrites Leaflet's .leaflet-container class */
+.map-theme-pokemon .leaflet-container {
   background-color: #c7ebd1 !important;
 }
-.map-theme-pokemon .leaflet-tile-pane {
+.map-theme-pokemon .leaflet-tile {
   /* Vibrant emerald grass, cerulean water, sunlit golden-cream roads (Pokémon adventure vibe) */
-  filter: saturate(2.15) contrast(1.08) brightness(1.03) hue-rotate(-8deg);
+  filter: saturate(2.3) contrast(1.08) brightness(1.02) hue-rotate(-10deg);
 }
 
-.map-theme-parchment {
+.map-theme-parchment .leaflet-container {
   background-color: #dfd1b8 !important;
 }
-.map-theme-parchment .leaflet-tile-pane {
+.map-theme-parchment .leaflet-tile {
   /* Warm antique fantasy atlas parchment */
   filter: sepia(0.58) saturate(1.35) contrast(1.08) brightness(0.97) hue-rotate(-10deg);
 }
 
-.map-theme-dark {
+.map-theme-dark .leaflet-container {
   background-color: #161b22 !important;
 }
-.map-theme-dark .leaflet-tile-pane {
+.map-theme-dark .leaflet-tile {
   filter: contrast(1.06) brightness(1.04);
 }
