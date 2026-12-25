@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.12.1] - 2026-12-25
+### Fixed
+- **City & Area Progress (`CoverageModal.tsx`)**: Added an immediate **Visible Map Area** completion summary card, converted Overpass fallback payloads via `osmtogeojson`, streamed neighborhood completion results live into the UI as each area finishes, and surfaced actionable error feedback instead of failing silently when zoomed out too far.
+
 ## [2.12.0] - 2026-12-25
 ### Added
 - **Interactive Map Radius Picker (2 km / 5 km / 10 km)**: Replaced the blocking Gap-Fill modal with a live interactive map picker (`GapFillBar.tsx` + concentric geodesic `L.circle` rings in `MapContainer.tsx`). Clicking **Gap Fill** now renders labeled `2 km`, `5 km`, and `10 km` rings directly on the map; clicking anywhere on the map (or tapping **My GPS**) moves the start pin and rings immediately so you can visually frame unvisited Strava gaps before generating a loop.

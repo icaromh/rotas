@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import osmtogeojson from 'osmtogeojson';
 import { XIcon } from './icons';
 import { Button } from './ui/Button';
 import { useAppStore } from '../store/useAppStore';
@@ -32,6 +33,11 @@ export const CoverageModal: React.FC<Props> = ({ isOpen, onClose, stravaPaths })
   const sportMode = useAppStore((state) => state.sportMode);
 
   const [items, setItems] = useState<DivisionProgress[]>([]);
+  const [viewportResult, setViewportResult] = useState<{
+    totalKm: number;
+    coveredKm: number;
+    pct: number;
+  } | null>(null);
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [isScanning, setIsScanning] = useState(false);
   const [scanStatus, setScanStatus] = useState<string | null>(null);
@@ -78,6 +84,23 @@ export const CoverageModal: React.FC<Props> = ({ isOpen, onClose, stravaPaths })
 
   if (!isOpen) return null;
 
+  const mergeAndPersist = (base: DivisionProgress[], incoming: DivisionProgress[]) => {
+    const mergedMap = new Map<string, DivisionProgress>();
+    for (const existing of base) {
+      mergedMap.set(`${existing.divisionId}:${existing.sport}`, existing);
+    }
+    for (const next of incoming) {
+      mergedMap.set(`${next.divisionId}:${next.sport}`, next);
+    }
+    const merged = Array.from(mergedMap.values());
+    try {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(merged));
+    } catch {
+      // ignore
+    }
+    return merged;
+  };
+
   const handleScanViewport = async () => {
     const map = (window as any).map;
     if (!map) {
@@ -97,27 +120,67 @@ export const CoverageModal: React.FC<Props> = ({ isOpen, onClose, stravaPaths })
 
     try {
       const bounds = map.getBounds();
-      const bbox = `${bounds.getSouth()},${bounds.getWest()},${bounds.getNorth()},${bounds.getEast()}`;
+      const s = bounds.getSouth();
+      const w = bounds.getWest();
+      const n = bounds.getNorth();
+      const e = bounds.getEast();
+      const bbox = `${s},${w},${n},${e}`;
+
+      const activityGrid = buildActivitySegmentGrid(polylines);
+
+      // 1. Always compute completion for the visible map area immediately (when reasonably zoomed)
+      const viewportPoly = [
+        { lat: s, lng: w },
+        { lat: s, lng: e },
+        { lat: n, lng: e },
+        { lat: n, lng: w },
+      ];
+      try {
+        setScanStatus(t('coverage.scanningViewport'));
+        const vpRoads = await fetchRoadNetwork(viewportPoly, sportMode, 0, 'any');
+        const vpRes = computeDivisionCoverage(viewportPoly, vpRoads, activityGrid, 20);
+        if (vpRes.totalMeters > 0) {
+          setViewportResult({
+            totalKm: vpRes.totalMeters / 1000,
+            coveredKm: vpRes.coveredMeters / 1000,
+            pct: vpRes.percentage,
+          });
+        }
+      } catch (vpErr) {
+        console.warn('[Coverage] Viewport road fetch skipped (area may be too wide):', vpErr);
+      }
+
+      // 2. Fetch neighborhoods/divisions in view (supporting both Overture GeoJSON & Overpass fallback)
+      setScanStatus(t('coverage.fetchingAreas'));
       const data = await fetchNeighborhoods(bbox);
+      const geojson: any =
+        data && typeof data === 'object' && 'type' in data && data.type === 'FeatureCollection'
+          ? data
+          : osmtogeojson(data);
 
-      const features =
-        data && typeof data === 'object' && 'features' in data && Array.isArray(data.features)
-          ? data.features.slice(0, MAX_DIVISIONS_PER_SCAN)
-          : [];
+      const features = Array.isArray(geojson?.features)
+        ? geojson.features
+            .filter(
+              (f: any) =>
+                f?.geometry?.type === 'Polygon' || f?.geometry?.type === 'MultiPolygon'
+            )
+            .slice(0, MAX_DIVISIONS_PER_SCAN)
+        : [];
 
-      if (features.length === 0) {
+      if (features.length === 0 && !viewportResult) {
         setError(t('coverage.noAreasFound'));
         return;
       }
 
-      const activityGrid = buildActivitySegmentGrid(polylines);
       const computed: DivisionProgress[] = [];
+      let currentItems = [...items];
 
       for (let i = 0; i < features.length; i++) {
         const feature = features[i];
         const name =
           feature?.properties?.name ||
           feature?.properties?.tags?.name ||
+          feature?.properties?.['name:en'] ||
           `Area ${i + 1}`;
         const divisionId = String(feature?.properties?.id || feature?.id || name);
         const subtype = String(feature?.properties?.subtype || 'neighborhood');
@@ -136,38 +199,27 @@ export const CoverageModal: React.FC<Props> = ({ isOpen, onClose, stravaPaths })
           const roadData = await fetchRoadNetwork(ring, sportMode, 0, 'any');
           const res = computeDivisionCoverage(ring, roadData, activityGrid, 20);
           if (res.totalMeters > 0) {
-            computed.push({
+            const entry: DivisionProgress = {
               divisionId,
               divisionName: name,
               subtype,
               sport: sportMode,
               totalMeters: res.totalMeters,
               coveredMeters: res.coveredMeters,
-            });
+            };
+            computed.push(entry);
+            // Stream progress live into the UI as each neighborhood completes
+            currentItems = mergeAndPersist(currentItems, [entry]);
+            setItems(currentItems);
           }
-        } catch {
-          // Skip areas that fail to fetch
+        } catch (areaErr) {
+          console.warn(`[Coverage] Skipping "${name}":`, areaErr);
         }
       }
 
-      // Merge with existing items by divisionId + sport
-      const mergedMap = new Map<string, DivisionProgress>();
-      for (const existing of items) {
-        mergedMap.set(`${existing.divisionId}:${existing.sport}`, existing);
-      }
-      for (const next of computed) {
-        mergedMap.set(`${next.divisionId}:${next.sport}`, next);
-      }
-      const merged = Array.from(mergedMap.values());
-      setItems(merged);
-
-      try {
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(merged));
-      } catch {
-        // ignore
-      }
-
-      if (user && computed.length > 0) {
+      if (computed.length === 0 && !viewportResult) {
+        setError(t('coverage.noRoadsInAreas'));
+      } else if (user && computed.length > 0) {
         await saveCloudCoverage(computed).catch(() => {});
       }
     } catch (err: any) {
@@ -197,7 +249,30 @@ export const CoverageModal: React.FC<Props> = ({ isOpen, onClose, stravaPaths })
         </div>
 
         <div className="p-5 flex flex-col gap-4 overflow-y-auto custom-scrollbar">
-          {/* Overall Summary Card */}
+          {/* Visible Map Area Summary */}
+          {viewportResult && (
+            <div className="p-4 rounded-2xl bg-[#4a6b46]/10 border border-[#4a6b46]/25 flex flex-col gap-2">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#4a6b46]">
+                  {t('coverage.viewportTitle')}
+                </span>
+                <span className="text-2xl font-extrabold text-[#4a6b46] tabular-nums">
+                  {viewportResult.pct.toFixed(1)}%
+                </span>
+              </div>
+              <div className="w-full h-2.5 bg-white rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#4a6b46] rounded-full transition-all duration-300"
+                  style={{ width: `${Math.min(100, viewportResult.pct)}%` }}
+                />
+              </div>
+              <div className="text-xs font-medium text-gray-700 tabular-nums">
+                {viewportResult.coveredKm.toFixed(2)} km / {viewportResult.totalKm.toFixed(2)} km
+              </div>
+            </div>
+          )}
+
+          {/* Overall Neighborhoods Summary Card */}
           {items.length > 0 && (
             <div className="p-4 rounded-2xl bg-[#f4f1ea] border border-[#e5e0d4] flex flex-col gap-2">
               <div className="flex items-baseline justify-between">
@@ -290,9 +365,11 @@ export const CoverageModal: React.FC<Props> = ({ isOpen, onClose, stravaPaths })
               </div>
             </div>
           ) : (
-            <p className="text-xs text-gray-500 text-center py-4">
-              {t('coverage.emptyHint')}
-            </p>
+            !viewportResult && (
+              <p className="text-xs text-gray-500 text-center py-4">
+                {t('coverage.emptyHint')}
+              </p>
+            )
           )}
         </div>
       </div>

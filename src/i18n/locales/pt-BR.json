@@ -153,9 +153,11 @@
   "coverage": {
     "title": "Progresso na Cidade e Bairros",
     "subtitle": "Veja qual porcentagem das ruas você já completou em cada bairro.",
+    "viewportTitle": "Área Visível no Mapa",
     "overallTitle": "Progresso Combinado ({{count}} áreas)",
     "scanButton": "Analisar Área Atual do Mapa",
     "scanning": "Analisando...",
+    "scanningViewport": "Analisando ruas na área visível do mapa...",
     "fetchingAreas": "Buscando bairros na tela...",
     "scanningProgress": "Analisando {{current}}/{{total}}: {{name}}",
     "areasList": "Bairros",
@@ -165,6 +167,7 @@
     "noMap": "Abra o mapa do Planejador para analisar bairros.",
     "noActivities": "Importe suas atividades do Strava / GPX primeiro para medir o progresso.",
     "noAreasFound": "Nenhum bairro encontrado nesta visualização. Tente aproximar ou mover o mapa.",
+    "noRoadsInAreas": "Não foi possível carregar as ruas neste nível de zoom. Aproxime um pouco o mapa de um bairro e clique em Analisar novamente.",
     "scanFailed": "Falha ao analisar a cobertura da área."
   },
   "gapFill": {

@@ -153,9 +153,11 @@
   "coverage": {
     "title": "City & Area Progress",
     "subtitle": "See what percentage of streets you have completed in each neighborhood.",
+    "viewportTitle": "Visible Map Area",
     "overallTitle": "Combined Progress ({{count}} areas)",
     "scanButton": "Analyze Current Map Area",
     "scanning": "Analyzing...",
+    "scanningViewport": "Analyzing streets in visible map area...",
     "fetchingAreas": "Fetching neighborhoods in view...",
     "scanningProgress": "Analyzing {{current}}/{{total}}: {{name}}",
     "areasList": "Neighborhoods",
@@ -165,6 +167,7 @@
     "noMap": "Open the Planner map to analyze neighborhoods.",
     "noActivities": "Import your Strava / GPX activities first to measure street completion.",
     "noAreasFound": "No neighborhoods found in this viewport. Try zooming in or panning over a city.",
+    "noRoadsInAreas": "Could not load street data for this zoom level. Try zooming in closer to a neighborhood and clicking Analyze again.",
     "scanFailed": "Failed to analyze area coverage."
   },
   "gapFill": {
