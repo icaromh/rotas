@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+### Changed
+- **City-Only Analytics & Automatic Activity Discovery (`Analytics.tsx`, `overpass.ts`, `divisionCoverage.ts`, `style.css`)**: Replaced the manual neighborhood viewport scanner on `/analytics` with automatic **city-only coverage analysis** driven directly by the user's synced Strava/GPX activities. Samples representative points across all synced activities, discovers every visited city (`admin_level=8` with `admin_level=6|7` fallback), splits large city boundaries into cached Overture road chunks with cross-chunk coordinate deduplication and MultiPolygon/hole support, and presents **Cities Completed (≥ 90%)**, combined coverage %, an **All / Completed** filter, sport-scoped lists (eliminating duplicate Bike/Walk rows), unobstructed city boundary polygons + street-level overlays on the map, and accessible native `<progress>` bars. Localized in `en-US`, `pt-BR`, and `es-ES` with unit tests in `tests/divisionCoverage.test.ts`.
+
 ## [2.18.0] - 2026-12-25
 ### Added
 - **Pixel RPG Map Theme (`mapThemes.ts`, `FogOverlayLayer.ts`, `MapContainer.tsx`, `Analytics.tsx`, `style.css`)**: Added a retro pixel-art RPG map style featuring a warm sunlit cream-and-sand town palette, a **world-locked 4×4 Bayer ordered-dithered indigo-purple Fog of War** (semi-transparent checkerboard so unexplored streets stay faintly visible under chunky retro pixel edges), and a **16×16 pixel-art explorer sprite** (cyclist in Ride mode, adventurer in Walk mode) for both Live GPS Clear and Route Timeline preview markers. Localized in `en-US`, `pt-BR`, and `es-ES`.

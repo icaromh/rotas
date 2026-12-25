@@ -1,91 +1,145 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AlertModal } from './AlertModal';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
-import 'leaflet-draw/dist/leaflet.draw.css';
-import 'leaflet-draw';
-import osmtogeojson from 'osmtogeojson';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import * as maplibregl from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import 'maplibre-gl/dist/maplibre-gl.css';
+
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { useTranslation } from 'react-i18next';
-import { useMutation } from '@tanstack/react-query';
-import { fetchNeighborhoods } from '../api/overpass';
+import { AlertModal } from './AlertModal';
 import { useAppStore } from '../store/useAppStore';
 import { buildCumulativeDistances, slicePathAtDistance } from '../utils/routeTimeline';
-import { FogOverlayLayer, DEFAULT_CLOUD_CONFIG } from './FogOverlayLayer';
 import { useLiveExplore } from '../hooks/useLiveExplore';
-import { createPixelExplorerIcon, getMapTileUrl } from '../utils/mapThemes';
-
-// Fix Leaflet's default icon paths for Vite
-import icon from 'leaflet/dist/images/marker-icon.png';
-import iconShadow from 'leaflet/dist/images/marker-shadow.png';
-import iconRetina from 'leaflet/dist/images/marker-icon-2x.png';
-
-let DefaultIcon = L.icon({
-  iconUrl: icon,
-  shadowUrl: iconShadow,
-  iconRetinaUrl: iconRetina,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  tooltipAnchor: [16, -28],
-  shadowSize: [41, 41]
-});
-L.Marker.prototype.options.icon = DefaultIcon;
-
-// Fix Leaflet-Draw "type is not defined" ReferenceError in ES modules/strict mode
-const defaultPrecision = { km: 2, ha: 2, m: 0, mi: 2, ac: 2, yd: 0, ft: 0, nm: 2 };
-if (L.GeometryUtil) {
-  (L.GeometryUtil as any).readableArea = function (area: number, isMetric?: any, precision?: any): string {
-    const p = L.Util.extend({}, defaultPrecision, precision);
-    let areaStr: string;
-
-    if (isMetric) {
-      let units = ['ha', 'm'];
-      const type = typeof isMetric;
-      if (type === 'string') units = [isMetric];
-      else if (type !== 'boolean') units = isMetric;
-
-      if (area >= 1000000 && units.indexOf('km') !== -1) {
-        areaStr = L.GeometryUtil.formattedNumber((area * 0.000001) as any, p.km) + ' km²';
-      } else if (area >= 10000 && units.indexOf('ha') !== -1) {
-        areaStr = L.GeometryUtil.formattedNumber((area * 0.0001) as any, p.ha) + ' ha';
-      } else {
-        areaStr = L.GeometryUtil.formattedNumber(area as any, p.m) + ' m²';
-      }
-    } else {
-      const areaYards = area / 0.836127;
-      if (areaYards >= 3097600) {
-        areaStr = L.GeometryUtil.formattedNumber((areaYards / 3097600) as any, p.mi) + ' mi²';
-      } else if (areaYards >= 4840) {
-        areaStr = L.GeometryUtil.formattedNumber((areaYards / 4840) as any, p.ac) + ' acres';
-      } else {
-        areaStr = L.GeometryUtil.formattedNumber(areaYards as any, p.yd) + ' yd²';
-      }
-    }
-    return areaStr;
-  };
-}
+import { getPixelExplorerSvg } from '../utils/mapThemes';
+import { getMapLibreStyle, is3DVectorTheme } from '../map/styles';
+import { MapLibreFogLayer } from '../map/MapLibreFogLayer';
 
 const MAX_AREA_KM2 = 4;
+const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+
+export interface PolygonAction {
+  type: 'undo' | 'finish' | 'cancel' | 'clear';
+  nonce: number;
+}
+
+interface LatLng {
+  lat: number;
+  lng: number;
+}
 
 interface Props {
-  onPolygonDrawn: (bounds: any, neighborhoodName: string | null) => void;
+  onPolygonDrawn: (bounds: LatLng[], neighborhoodName: string | null) => void;
   onPolygonDeleted: () => void;
   setGlobalLoader: (loading: boolean, title?: string, sub?: string) => void;
-  currentPolylineData: { lat: number, lng: number }[];
+  currentPolylineData: LatLng[];
   timelineDistanceKm: number | null;
   isSharedView: boolean;
   isDoneMode: boolean;
   stravaPaths?: any;
   showStravaPaths?: boolean;
-  gapFillCenter?: { lat: number; lng: number } | null;
+  gapFillCenter?: LatLng | null;
   gapFillRadiusKm?: number;
-  onGapFillCenterChange?: (pos: { lat: number; lng: number }) => void;
+  onGapFillCenterChange?: (pos: LatLng) => void;
+  isDrawingPolygon?: boolean;
+  onDrawingStateChange?: (drawing: boolean) => void;
+  polygonAction?: PolygonAction | null;
+  onDraftVertexCountChange?: (count: number) => void;
 }
 
-export const MapContainer: React.FC<Props> = ({ 
-  onPolygonDrawn, 
-  onPolygonDeleted, 
-  setGlobalLoader,
+function polygonAreaKm2(pts: LatLng[]): number {
+  if (pts.length < 3) return 0;
+  let avgLat = 0;
+  for (const p of pts) avgLat += p.lat;
+  avgLat /= pts.length;
+  const kmLat = 111.32;
+  const kmLng = 111.32 * Math.cos((avgLat * Math.PI) / 180);
+  let area = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    area += pts[j].lng * kmLng * (pts[i].lat * kmLat) - pts[i].lng * kmLng * (pts[j].lat * kmLat);
+  }
+  return Math.abs(area) / 2;
+}
+
+function loopToRadiusKm(loopKm: number): number {
+  return Math.max(0.4, Math.min(4.2, loopKm / 3.5));
+}
+
+function createCircleRing(center: LatLng, radiusKm: number, steps = 64): [number, number][] {
+  const latDeg = radiusKm / 111.32;
+  const lngDeg = radiusKm / (111.32 * Math.cos((center.lat * Math.PI) / 180));
+  const ring: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const angle = (i / steps) * Math.PI * 2;
+    ring.push([center.lng + Math.cos(angle) * lngDeg, center.lat + Math.sin(angle) * latDeg]);
+  }
+  return ring;
+}
+
+function pointsToLineFC(pts: LatLng[]): GeoJSON.FeatureCollection {
+  if (pts.length < 2) return EMPTY_FC;
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'LineString',
+          coordinates: pts.map((p) => [p.lng, p.lat]),
+        },
+      },
+    ],
+  };
+}
+
+function buildPolygonFC(
+  draft: LatLng[],
+  closed: LatLng[] | null,
+  isDrawing: boolean
+): GeoJSON.FeatureCollection {
+  const features: GeoJSON.Feature[] = [];
+  const active = closed && closed.length >= 3 ? closed : isDrawing ? draft : [];
+
+  if (active.length >= 3) {
+    const ring = [...active.map((p) => [p.lng, p.lat]), [active[0].lng, active[0].lat]];
+    features.push({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'Polygon', coordinates: [ring] },
+    });
+    features.push({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: ring },
+    });
+  } else if (active.length === 2) {
+    features.push({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: active.map((p) => [p.lng, p.lat]) },
+    });
+  }
+
+  if (isDrawing) {
+    draft.forEach((p, idx) => {
+      features.push({
+        type: 'Feature',
+        properties: { canClose: idx === 0 && draft.length >= 3 },
+        geometry: { type: 'Point', coordinates: [p.lng, p.lat] },
+      });
+    });
+  }
+
+  return { type: 'FeatureCollection', features };
+}
+
+function setGeoJSONSource(map: maplibregl.Map, id: string, data: GeoJSON.FeatureCollection): void {
+  const src = map.getSource(id) as maplibregl.GeoJSONSource | undefined;
+  if (src) src.setData(data);
+}
+
+export const MapContainer: React.FC<Props> = ({
+  onPolygonDrawn,
+  onPolygonDeleted,
   currentPolylineData,
   timelineDistanceKm,
   isSharedView,
@@ -95,704 +149,711 @@ export const MapContainer: React.FC<Props> = ({
   gapFillCenter = null,
   gapFillRadiusKm = 2,
   onGapFillCenterChange,
+  isDrawingPolygon = false,
+  onDrawingStateChange,
+  polygonAction = null,
+  onDraftVertexCountChange,
 }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const mapRef = useRef<HTMLDivElement>(null);
-  const mapInstance = useRef<L.Map | null>(null);
-  const drawnItemsRef = useRef<L.FeatureGroup | null>(null);
+  const mapInstance = useRef<maplibregl.Map | null>(null);
+  const styleLoadedRef = useRef(false);
 
-  // AlertModal state — lifted above Leaflet event scope so it can trigger a React re-render
   const [isAlertOpen, setIsAlertOpen] = useState(false);
   const [alertMessage, setAlertMessage] = useState('');
-  
-  const stravaOpacity = useAppStore(state => state.stravaOpacity);
-  const stravaColor = useAppStore(state => state.stravaColor);
-  const fogMode = useAppStore(state => state.fogMode);
-  const mapTheme = useAppStore(state => state.mapTheme);
-  const sportMode = useAppStore(state => state.sportMode);
-  const liveExplore = useAppStore(state => state.liveExplore);
-  const setLiveExplore = useAppStore(state => state.setLiveExplore);
+  const [is3D, setIs3D] = useState(() => is3DVectorTheme(useAppStore.getState().mapTheme));
+
+  const stravaOpacity = useAppStore((state) => state.stravaOpacity);
+  const stravaColor = useAppStore((state) => state.stravaColor);
+  const fogMode = useAppStore((state) => state.fogMode);
+  const mapTheme = useAppStore((state) => state.mapTheme);
+  const sportMode = useAppStore((state) => state.sportMode);
+  const liveExplore = useAppStore((state) => state.liveExplore);
+  const setLiveExplore = useAppStore((state) => state.setLiveExplore);
   const { position: livePosition, trail: liveTrail } = useLiveExplore(liveExplore);
 
-  const neighborhoodsMutation = useMutation({ mutationFn: fetchNeighborhoods });
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const currentTileUrlRef = useRef<string>('');
-  const pathLayerRef = useRef<L.Polyline | null>(null);
-  const traveledPolylineRef = useRef<L.Polyline | null>(null);
-  const remainingPolylineRef = useRef<L.Polyline | null>(null);
-  const timelineMarkerRef = useRef<L.CircleMarker | L.Marker | null>(null);
-  const cumulativeKmRef = useRef<number[]>([]);
-  const stravaLayerRef = useRef<L.GeoJSON | null>(null);
-  const stravaRendererRef = useRef<L.Canvas | null>(null);
-  const fogLayerRef = useRef<any>(null);
-  const liveMarkerRef = useRef<L.CircleMarker | L.Marker | null>(null);
-  const hasCenteredLiveRef = useRef(false);
-  const gapFillGroupRef = useRef<L.LayerGroup | null>(null);
-  const gapFillActiveRef = useRef(false);
+  // Latest-state refs for event handlers and style.load re-hydration
+  const currentThemeRef = useRef(mapTheme);
+  const sportModeRef = useRef(sportMode);
+  sportModeRef.current = sportMode;
+  const fogModeRef = useRef(fogMode);
+  fogModeRef.current = fogMode;
+  const showStravaRef = useRef(Boolean(showStravaPaths));
+  showStravaRef.current = Boolean(showStravaPaths);
+  const stravaPathsRef = useRef(stravaPaths);
+  stravaPathsRef.current = stravaPaths;
+  const stravaColorRef = useRef(stravaColor);
+  stravaColorRef.current = stravaColor;
+  const stravaOpacityRef = useRef(stravaOpacity);
+  stravaOpacityRef.current = stravaOpacity;
+  const liveExploreRef = useRef(liveExplore);
+  liveExploreRef.current = liveExplore;
+  const liveTrailRef = useRef(liveTrail);
+  liveTrailRef.current = liveTrail;
+  const polylineRef = useRef(currentPolylineData);
+  polylineRef.current = currentPolylineData;
+  const timelineDistRef = useRef(timelineDistanceKm);
+  timelineDistRef.current = timelineDistanceKm;
+  const isSharedRef = useRef(isSharedView);
+  isSharedRef.current = isSharedView;
+  const gapFillCenterRef = useRef(gapFillCenter);
+  gapFillCenterRef.current = gapFillCenter;
+  const gapFillRadiusRef = useRef(gapFillRadiusKm);
+  gapFillRadiusRef.current = gapFillRadiusKm;
+  const isDrawingRef = useRef(isDrawingPolygon);
+  isDrawingRef.current = isDrawingPolygon;
+
+  const onPolygonDrawnRef = useRef(onPolygonDrawn);
+  onPolygonDrawnRef.current = onPolygonDrawn;
+  const onPolygonDeletedRef = useRef(onPolygonDeleted);
+  onPolygonDeletedRef.current = onPolygonDeleted;
   const onGapFillCenterChangeRef = useRef(onGapFillCenterChange);
   onGapFillCenterChangeRef.current = onGapFillCenterChange;
+  const onDrawingStateChangeRef = useRef(onDrawingStateChange);
+  onDrawingStateChangeRef.current = onDrawingStateChange;
+  const onDraftVertexCountChangeRef = useRef(onDraftVertexCountChange);
+  onDraftVertexCountChangeRef.current = onDraftVertexCountChange;
 
-  // Update Leaflet Draw Localization on language change
-  useEffect(() => {
-    L.drawLocal.draw.toolbar.actions.title = t('draw.cancel');
-    L.drawLocal.draw.toolbar.actions.text = t('draw.cancel');
-    L.drawLocal.draw.toolbar.finish.title = t('draw.finish');
-    L.drawLocal.draw.toolbar.finish.text = t('draw.finish');
-    L.drawLocal.draw.toolbar.undo.title = t('draw.deleteLastPoint');
-    L.drawLocal.draw.toolbar.undo.text = t('draw.deleteLastPoint');
-    L.drawLocal.draw.toolbar.buttons.polygon = t('draw.drawPolygon');
-    
-    L.drawLocal.draw.handlers.polygon.tooltip.start = t('draw.clickToStart');
-    L.drawLocal.draw.handlers.polygon.tooltip.cont = t('draw.clickToContinue');
-    L.drawLocal.draw.handlers.polygon.tooltip.end = t('draw.clickToEnd');
+  const draftVerticesRef = useRef<LatLng[]>([]);
+  const closedPolygonRef = useRef<LatLng[] | null>(null);
+  const cumulativeKmRef = useRef<number[]>([]);
+  const fogLayerRef = useRef<MapLibreFogLayer | null>(null);
+  const timelineMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const liveMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const locateMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const gapFillMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const hasCenteredLiveRef = useRef(false);
 
-    // Manually update the draw button title if it exists
-    const polyBtn = document.querySelector('.leaflet-draw-draw-polygon');
-    if (polyBtn) polyBtn.setAttribute('title', t('draw.drawPolygon'));
-  }, [i18n.language, t]);
+  const syncDrawSource = useCallback((map: maplibregl.Map) => {
+    setGeoJSONSource(
+      map,
+      'draw-polygon',
+      buildPolygonFC(draftVerticesRef.current, closedPolygonRef.current, isDrawingRef.current)
+    );
+  }, []);
 
-  // Initialize Map
+  const syncStravaLayer = useCallback((map: maplibregl.Map) => {
+    const visible = showStravaRef.current && !fogModeRef.current && stravaPathsRef.current?.features;
+    setGeoJSONSource(map, 'strava-paths', visible ? stravaPathsRef.current : EMPTY_FC);
+    if (map.getLayer('strava-paths-line')) {
+      map.setPaintProperty('strava-paths-line', 'line-color', stravaColorRef.current);
+      map.setPaintProperty('strava-paths-line', 'line-opacity', stravaOpacityRef.current);
+    }
+  }, []);
+
+  const syncFogLayer = useCallback((map: maplibregl.Map) => {
+    const shouldShowFog = fogModeRef.current && (showStravaRef.current || liveExploreRef.current);
+    if (!shouldShowFog) {
+      if (map.getLayer('rotas-gpu-fog')) {
+        map.removeLayer('rotas-gpu-fog');
+      }
+      return;
+    }
+
+    const mode = currentThemeRef.current === 'pixel' ? 'pixel' : 'clouds';
+    if (!fogLayerRef.current) {
+      fogLayerRef.current = new MapLibreFogLayer(mode);
+    } else {
+      fogLayerRef.current.setMode(mode);
+    }
+
+    fogLayerRef.current.setData(
+      stravaPathsRef.current || EMPTY_FC,
+      liveExploreRef.current ? liveTrailRef.current : []
+    );
+
+    if (!map.getLayer('rotas-gpu-fog')) {
+      const beforeId = map.getLayer('draw-polygon-fill') ? 'draw-polygon-fill' : undefined;
+      map.addLayer(fogLayerRef.current, beforeId);
+    }
+  }, []);
+
+  const syncRouteAndTimeline = useCallback((map: maplibregl.Map) => {
+    const pts = polylineRef.current;
+    const distKm = timelineDistRef.current;
+    const shared = isSharedRef.current;
+    const theme = currentThemeRef.current;
+
+    if (timelineMarkerRef.current) {
+      timelineMarkerRef.current.remove();
+      timelineMarkerRef.current = null;
+    }
+
+    if (pts.length === 0) {
+      setGeoJSONSource(map, 'route-base', EMPTY_FC);
+      setGeoJSONSource(map, 'route-remaining', EMPTY_FC);
+      setGeoJSONSource(map, 'route-traveled', EMPTY_FC);
+      return;
+    }
+
+    setGeoJSONSource(map, 'route-base', pointsToLineFC(pts));
+    if (map.getLayer('route-base-line')) {
+      const baseColor = shared ? '#10b981' : theme === 'pixel' ? '#22c58b' : '#ef4444';
+      map.setPaintProperty('route-base-line', 'line-color', baseColor);
+      map.setPaintProperty('route-base-line', 'line-width', shared ? 6 : 4);
+      map.setPaintProperty('route-base-line', 'line-opacity', distKm === null ? 0.88 : 0);
+    }
+
+    if (distKm === null) {
+      setGeoJSONSource(map, 'route-remaining', EMPTY_FC);
+      setGeoJSONSource(map, 'route-traveled', EMPTY_FC);
+      return;
+    }
+
+    const slice = slicePathAtDistance(pts, cumulativeKmRef.current, distKm);
+    setGeoJSONSource(map, 'route-remaining', pointsToLineFC(slice.remainingPath));
+    setGeoJSONSource(map, 'route-traveled', pointsToLineFC(slice.traveledPath));
+
+    if (map.getLayer('route-remaining-line')) {
+      map.setPaintProperty(
+        'route-remaining-line',
+        'line-color',
+        theme === 'pixel' ? '#6ee7b7' : '#fb7185'
+      );
+    }
+    if (map.getLayer('route-traveled-line')) {
+      map.setPaintProperty(
+        'route-traveled-line',
+        'line-color',
+        theme === 'pixel' ? '#059669' : '#991b1b'
+      );
+    }
+
+    if (slice.currentPosition) {
+      const el = document.createElement('div');
+      if (theme === 'pixel') {
+        el.innerHTML = getPixelExplorerSvg(sportModeRef.current);
+        timelineMarkerRef.current = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+          .setLngLat([slice.currentPosition.lng, slice.currentPosition.lat])
+          .addTo(map);
+      } else {
+        el.style.cssText =
+          'width:14px;height:14px;border-radius:999px;background:#991b1b;border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.35);';
+        timelineMarkerRef.current = new maplibregl.Marker({ element: el, anchor: 'center' })
+          .setLngLat([slice.currentPosition.lng, slice.currentPosition.lat])
+          .addTo(map);
+      }
+    }
+  }, []);
+
+  const syncGapFillRings = useCallback((map: maplibregl.Map, fit = false) => {
+    for (const m of gapFillMarkersRef.current) m.remove();
+    gapFillMarkersRef.current = [];
+
+    const center = gapFillCenterRef.current;
+    const radiusKm = gapFillRadiusRef.current;
+    if (!center) {
+      setGeoJSONSource(map, 'gapfill-rings', EMPTY_FC);
+      return;
+    }
+
+    const presetsKm = [10, 5, 2];
+    const features: GeoJSON.Feature[] = [];
+
+    for (const loopKm of presetsKm) {
+      const rKm = loopToRadiusKm(loopKm);
+      const isSelected = loopKm === radiusKm;
+      const ring = createCircleRing(center, rKm);
+      features.push({
+        type: 'Feature',
+        properties: { selected: isSelected },
+        geometry: { type: 'Polygon', coordinates: [ring] },
+      });
+
+      const northLat = center.lat + rKm / 111.32;
+      const badge = document.createElement('div');
+      badge.style.cssText = `display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;border-radius:999px;padding:1px 7px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.18);pointer-events:none;${
+        isSelected
+          ? 'background:#4a6b46;color:#ffffff;'
+          : 'background:rgba(255,255,255,0.92);color:#4b5563;border:1px solid #d1d5db;'
+      }`;
+      badge.textContent = `~${loopKm} km`;
+      gapFillMarkersRef.current.push(
+        new maplibregl.Marker({ element: badge, anchor: 'center' })
+          .setLngLat([center.lng, northLat])
+          .addTo(map)
+      );
+    }
+
+    if (!presetsKm.includes(radiusKm)) {
+      const ring = createCircleRing(center, loopToRadiusKm(radiusKm));
+      features.push({
+        type: 'Feature',
+        properties: { selected: true },
+        geometry: { type: 'Polygon', coordinates: [ring] },
+      });
+    }
+
+    setGeoJSONSource(map, 'gapfill-rings', { type: 'FeatureCollection', features });
+
+    const pin = document.createElement('div');
+    pin.style.cssText =
+      'width:16px;height:16px;border-radius:999px;background:#4a6b46;border:3px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.3);pointer-events:none;';
+    gapFillMarkersRef.current.push(
+      new maplibregl.Marker({ element: pin, anchor: 'center' })
+        .setLngLat([center.lng, center.lat])
+        .addTo(map)
+    );
+
+    if (fit) {
+      const activeRing = createCircleRing(center, loopToRadiusKm(radiusKm));
+      const bounds = new maplibregl.LngLatBounds();
+      for (const pt of activeRing) bounds.extend(pt);
+      map.fitBounds(bounds, {
+        padding: { top: 40, left: 40, right: 40, bottom: 180 },
+        maxZoom: 15,
+        duration: 400,
+      });
+    }
+  }, []);
+
+  const ensureOverlayLayers = useCallback(
+    (map: maplibregl.Map) => {
+      const addSourceIfMissing = (id: string) => {
+        if (!map.getSource(id)) {
+          map.addSource(id, { type: 'geojson', data: EMPTY_FC });
+        }
+      };
+
+      addSourceIfMissing('strava-paths');
+      if (!map.getLayer('strava-paths-line')) {
+        map.addLayer({
+          id: 'strava-paths-line',
+          type: 'line',
+          source: 'strava-paths',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': stravaColorRef.current,
+            'line-width': 3,
+            'line-opacity': stravaOpacityRef.current,
+          },
+        });
+      }
+
+      addSourceIfMissing('draw-polygon');
+      if (!map.getLayer('draw-polygon-fill')) {
+        map.addLayer({
+          id: 'draw-polygon-fill',
+          type: 'fill',
+          source: 'draw-polygon',
+          filter: ['==', ['geometry-type'], 'Polygon'],
+          paint: { 'fill-color': '#1f2937', 'fill-opacity': 0.18 },
+        });
+      }
+      if (!map.getLayer('draw-polygon-line')) {
+        map.addLayer({
+          id: 'draw-polygon-line',
+          type: 'line',
+          source: 'draw-polygon',
+          filter: ['==', ['geometry-type'], 'LineString'],
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#1f2937', 'line-width': 2.5, 'line-dasharray': [4, 3] },
+        });
+      }
+      if (!map.getLayer('draw-polygon-vertices')) {
+        map.addLayer({
+          id: 'draw-polygon-vertices',
+          type: 'circle',
+          source: 'draw-polygon',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: {
+            'circle-radius': ['case', ['boolean', ['get', 'canClose'], false], 7, 5],
+            'circle-color': ['case', ['boolean', ['get', 'canClose'], false], '#4a6b46', '#ffffff'],
+            'circle-stroke-color': '#1f2937',
+            'circle-stroke-width': 2,
+          },
+        });
+      }
+
+      addSourceIfMissing('gapfill-rings');
+      if (!map.getLayer('gapfill-rings-fill')) {
+        map.addLayer({
+          id: 'gapfill-rings-fill',
+          type: 'fill',
+          source: 'gapfill-rings',
+          paint: {
+            'fill-color': '#4a6b46',
+            'fill-opacity': ['case', ['boolean', ['get', 'selected'], false], 0.12, 0],
+          },
+        });
+      }
+      if (!map.getLayer('gapfill-rings-line-dashed')) {
+        map.addLayer({
+          id: 'gapfill-rings-line-dashed',
+          type: 'line',
+          source: 'gapfill-rings',
+          filter: ['!', ['boolean', ['get', 'selected'], false]],
+          paint: { 'line-color': '#6b7280', 'line-width': 1.5, 'line-dasharray': [4, 4] },
+        });
+      }
+      if (!map.getLayer('gapfill-rings-line-solid')) {
+        map.addLayer({
+          id: 'gapfill-rings-line-solid',
+          type: 'line',
+          source: 'gapfill-rings',
+          filter: ['boolean', ['get', 'selected'], false],
+          paint: { 'line-color': '#4a6b46', 'line-width': 2.5 },
+        });
+      }
+
+      addSourceIfMissing('route-base');
+      if (!map.getLayer('route-base-line')) {
+        map.addLayer({
+          id: 'route-base-line',
+          type: 'line',
+          source: 'route-base',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#ef4444', 'line-width': 4, 'line-opacity': 0.88 },
+        });
+      }
+
+      addSourceIfMissing('route-remaining');
+      if (!map.getLayer('route-remaining-line')) {
+        map.addLayer({
+          id: 'route-remaining-line',
+          type: 'line',
+          source: 'route-remaining',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#fb7185', 'line-width': 4, 'line-opacity': 0.78 },
+        });
+      }
+
+      addSourceIfMissing('route-traveled');
+      if (!map.getLayer('route-traveled-line')) {
+        map.addLayer({
+          id: 'route-traveled-line',
+          type: 'line',
+          source: 'route-traveled',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#991b1b', 'line-width': 5, 'line-opacity': 1 },
+        });
+      }
+
+      syncStravaLayer(map);
+      syncFogLayer(map);
+      syncDrawSource(map);
+      syncGapFillRings(map, false);
+      syncRouteAndTimeline(map);
+    },
+    [syncDrawSource, syncFogLayer, syncGapFillRings, syncRouteAndTimeline, syncStravaLayer]
+  );
+
+  const commitDraftPolygon = useCallback(() => {
+    const map = mapInstance.current;
+    const pts = [...draftVerticesRef.current];
+    if (pts.length < 3) return;
+
+    const areaKm2 = polygonAreaKm2(pts);
+    draftVerticesRef.current = [];
+    onDraftVertexCountChangeRef.current?.(0);
+    onDrawingStateChangeRef.current?.(false);
+
+    if (areaKm2 > MAX_AREA_KM2) {
+      closedPolygonRef.current = null;
+      if (map && styleLoadedRef.current) syncDrawSource(map);
+      setAlertMessage(
+        t('map.polygonTooLarge', { areaKm2: areaKm2.toFixed(2), maxArea: MAX_AREA_KM2 })
+      );
+      setIsAlertOpen(true);
+      return;
+    }
+
+    closedPolygonRef.current = pts;
+    if (map && styleLoadedRef.current) syncDrawSource(map);
+    onPolygonDrawnRef.current(pts, null);
+  }, [syncDrawSource, t]);
+
+  // Initialize MapLibre GL map
   useEffect(() => {
     if (!mapRef.current || mapInstance.current) return;
 
-    const isMobile = window.innerWidth < 768;
-    const map = L.map(mapRef.current, { zoomControl: false }).setView([41.3874, 2.1686], 16);
+    const initialTheme = useAppStore.getState().mapTheme;
+    const map = new maplibregl.Map({
+      container: mapRef.current,
+      style: getMapLibreStyle(initialTheme),
+      center: [2.1686, 41.3874],
+      zoom: 15.5,
+      pitch: is3DVectorTheme(initialTheme) ? 48 : 0,
+      maxPitch: 65,
+      attributionControl: { compact: true },
+    });
+
     mapInstance.current = map;
     (window as any).map = map;
-    (window as any).L = L;
 
-    const tileUrl = getMapTileUrl(useAppStore.getState().mapTheme);
-    currentTileUrlRef.current = tileUrl;
+    const onStyleReady = () => {
+      styleLoadedRef.current = true;
+      ensureOverlayLayers(map);
+    };
 
-    tileLayerRef.current = L.tileLayer(tileUrl, {
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 20
-    }).addTo(map);
+    map.on('load', onStyleReady);
+    map.on('style.load', onStyleReady);
 
-    // Locate Control
-    const LocateControl = L.Control.extend({
-      options: { position: isMobile ? 'topright' : 'bottomright' },
-      onAdd: function () {
-        const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control leaflet-control-custom');
-        container.style.backgroundColor = 'white';
-        container.style.width = '34px';
-        container.style.height = '34px';
-        container.style.cursor = 'pointer';
-        container.style.display = 'flex';
-        container.style.alignItems = 'center';
-        container.style.justifyContent = 'center';
-        container.title = 'Minha Localização (GPS)';
-
-        container.innerHTML = `<img src="/icons/gps-locate.svg" width="16" height="16" alt="Locate me" />`;
-
-        container.onclick = function (e: Event) {
-          e.stopPropagation();
-          map.locate({ setView: true, maxZoom: 16 });
-        }
-        return container;
-      }
-    });
-    map.addControl(new LocateControl());
-
-    let userMarker: L.CircleMarker | null = null;
-    map.on('locationfound', (e: L.LocationEvent) => {
-      if (!userMarker) {
-        userMarker = L.circleMarker(e.latlng, {
-          radius: 8, color: '#ffffff', weight: 2, fillColor: '#3b82f6', fillOpacity: 1
-        }).addTo(map);
-      } else {
-        userMarker.setLatLng(e.latlng);
-      }
+    map.on('pitchend', () => {
+      setIs3D(map.getPitch() > 5);
     });
 
-    const drawnItems = new L.FeatureGroup();
-    drawnItemsRef.current = drawnItems;
-    map.addLayer(drawnItems);
-
-    const drawControl = new L.Control.Draw({
-      position: 'topleft',
-      draw: {
-        polyline: false,
-        polygon: {
-          allowIntersection: false,
-          drawError: {
-            color: '#e1e100',
-            message: '<strong>Ops!<strong> Você não pode cruzar as linhas do polígono!'
-          },
-          shapeOptions: { color: '#1f2937', weight: 2, dashArray: '5, 5', fillOpacity: 0.2 }
-        },
-        circle: false, rectangle: false, circlemarker: false, marker: false
-      },
-      edit: { featureGroup: drawnItems, remove: true }
-    });
-    
-    // Defer the toolbar attachment until the DOM container is ready
-    setTimeout(() => {
-      const drawToolsContainer = document.getElementById('draw-tools-container');
-      if (drawToolsContainer && !isSharedView) {
-        map.addControl(drawControl);
-        drawToolsContainer.appendChild(drawControl.getContainer() as Node);
-
-        // Magic Wand
-        const magicWandControl = L.DomUtil.create('div', 'leaflet-control leaflet-draw');
-        const magicWandToolbar = L.DomUtil.create('div', 'leaflet-draw-toolbar leaflet-bar', magicWandControl);
-        const magicWandBtn = L.DomUtil.create('a', 'magic-wand-btn', magicWandToolbar);
-        magicWandBtn.href = '#';
-        magicWandBtn.title = 'Magic Wand: Select Neighborhood';
-        magicWandBtn.style.backgroundImage = 'none';
-        magicWandBtn.style.display = 'flex';
-        magicWandBtn.style.alignItems = 'center';
-        magicWandBtn.style.justifyContent = 'center';
-        magicWandBtn.innerHTML = `<img src="/icons/magic-wand.svg" width="16" height="16" alt="Magic Wand" />`;
-        drawToolsContainer.appendChild(magicWandControl);
-
-        let activeNeighborhoodLayer: L.GeoJSON | null = null;
-        let isLoadingNeighborhoods = false;
-
-        // Cancel Draw Polygon if it is active
-        const cancelDraw = () => {
-          const cancelBtn = document.querySelector('.leaflet-draw-actions a[title="' + t('draw.cancel') + '"]') as HTMLElement;
-          if (cancelBtn) {
-            cancelBtn.click();
-          } else {
-            // Fallback: trigger Escape key to cancel Leaflet Draw
-            window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }));
-          }
-        };
-
-        magicWandBtn.onclick = async (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-
-          if (isLoadingNeighborhoods) return;
-          if (activeNeighborhoodLayer) {
-            map.removeLayer(activeNeighborhoodLayer);
-            activeNeighborhoodLayer = null;
-            magicWandBtn.style.backgroundColor = '';
+    map.on('click', (e: maplibregl.MapMouseEvent) => {
+      if (isDrawingRef.current) {
+        const draft = draftVerticesRef.current;
+        if (draft.length >= 3) {
+          const firstPx = map.project([draft[0].lng, draft[0].lat]);
+          const dist = Math.hypot(e.point.x - firstPx.x, e.point.y - firstPx.y);
+          if (dist <= 16) {
+            commitDraftPolygon();
             return;
           }
-
-          cancelDraw(); // Stop drawing when magic wand is activated
-
-          isLoadingNeighborhoods = true;
-          setGlobalLoader(true, t('neighborhood.searching'), t('neighborhood.fetching'));
-
-          try {
-            const bounds = map.getBounds();
-            const bbox = `${bounds.getSouth()},${bounds.getWest()},${bounds.getNorth()},${bounds.getEast()}`;
-
-            const data = await neighborhoodsMutation.mutateAsync(bbox);
-            const geojson: any =
-              data && typeof data === 'object' && 'type' in data && data.type === 'FeatureCollection'
-                ? data
-                : osmtogeojson(data);
-
-            if (!Array.isArray(geojson?.features) || geojson.features.length === 0) {
-              alert('No neighborhoods found in this area. Try moving or zooming out the map.');
-              return;
-            }
-
-            activeNeighborhoodLayer = L.geoJSON(geojson, {
-              style: { color: '#10b981', weight: 2, fillColor: '#10b981', fillOpacity: 0.2, dashArray: '5, 5' },
-              filter: (feature) => feature.geometry.type !== 'Point' && feature.geometry.type !== 'MultiPoint',
-              onEachFeature: (feature, layer) => {
-                const name = feature?.properties?.name || feature?.properties?.tags?.name || feature?.properties?.['name:en'] || null;
-                if (name) {
-                  layer.bindTooltip(name, { className: 'custom-black-tooltip', sticky: true, direction: 'top', offset: [0, -10] });
-                }
-                layer.on('mouseover', function () {
-                  if (layer instanceof L.Path) layer.setStyle({ fillOpacity: 0.5, weight: 3 });
-                });
-                layer.on('mouseout', function () {
-                  activeNeighborhoodLayer!.resetStyle(layer as L.Path);
-                });
-                layer.on('click', function () {
-                  drawnItems.clearLayers();
-                  const clickedLayer = layer as any;
-                  clickedLayer.setStyle({ color: '#1f2937', weight: 2, dashArray: '5, 5', fillOpacity: 0.2 });
-
-                  let latlngs: any[] = clickedLayer.getLatLngs();
-                  while (latlngs.length > 0 && Array.isArray(latlngs[0])) {
-                    latlngs = latlngs.reduce((prev, current) => (prev.length > current.length) ? prev : current);
-                  }
-
-                  const mappedBounds = latlngs.map((ll: any) => ({ lat: ll.lat, lng: ll.lng }));
-                  const newPolygon = L.polygon(latlngs, clickedLayer.options);
-                  drawnItems.addLayer(newPolygon);
-
-                  onPolygonDrawn(mappedBounds, name);
-
-                  map.removeLayer(activeNeighborhoodLayer!);
-                  activeNeighborhoodLayer = null;
-                  magicWandBtn.style.backgroundColor = '';
-                });
-              }
-            }).addTo(map);
-
-            magicWandBtn.style.backgroundColor = '#e5e7eb';
-
-            // Also zoom out a bit so it's easier to navigate the loaded neighborhoods on mobile
-            if (activeNeighborhoodLayer.getBounds().isValid()) {
-              map.fitBounds(activeNeighborhoodLayer.getBounds(), { padding: [10, 10] });
-            }
-
-          } catch (error) {
-            console.error(error);
-            alert('Failed to load neighborhoods from OpenStreetMap.');
-          } finally {
-            isLoadingNeighborhoods = false;
-            setGlobalLoader(false);
-          }
-        };
-
-        // If the user starts drawing manually, disable the Magic Wand selection
-        map.on(L.Draw.Event.DRAWSTART, () => {
-          if (activeNeighborhoodLayer) {
-            map.removeLayer(activeNeighborhoodLayer);
-            activeNeighborhoodLayer = null;
-            magicWandBtn.style.backgroundColor = '';
-          }
-        });
-      }
-    }, 100);
-
-    map.on(L.Draw.Event.CREATED, (e: any) => {
-      const layerType = e.layerType;
-      if (layerType === 'polygon') {
-        drawnItems.clearLayers();
-        const layer = e.layer as L.Polygon;
-        const latlngs = layer.getLatLngs()[0] as L.LatLng[];
-        const areaM2 = L.GeometryUtil.geodesicArea(latlngs);
-        const areaKm2 = areaM2 / 1_000_000;
-
-        if (areaKm2 > MAX_AREA_KM2) {
-          setAlertMessage(t('map.polygonTooLarge', { areaKm2: areaKm2.toFixed(2), maxArea: MAX_AREA_KM2 }));
-          setIsAlertOpen(true);
-          return;
         }
+        const next = [...draft, { lat: e.lngLat.lat, lng: e.lngLat.lng }];
+        draftVerticesRef.current = next;
+        onDraftVertexCountChangeRef.current?.(next.length);
+        if (styleLoadedRef.current) syncDrawSource(map);
+        return;
+      }
 
-        drawnItems.addLayer(layer);
-        const bounds = latlngs.map(ll => ({ lat: ll.lat, lng: ll.lng }));
-        onPolygonDrawn(bounds, null);
+      if (gapFillCenterRef.current && onGapFillCenterChangeRef.current) {
+        onGapFillCenterChangeRef.current({ lat: e.lngLat.lat, lng: e.lngLat.lng });
       }
     });
 
-    map.on(L.Draw.Event.EDITED, (e: any) => {
-      e.layers.eachLayer((layer: any) => {
-        const latlngs = layer.getLatLngs()[0] as L.LatLng[];
-        const areaM2 = L.GeometryUtil.geodesicArea(latlngs);
-        const areaKm2 = areaM2 / 1_000_000;
-        if (areaKm2 > MAX_AREA_KM2) {
-          setAlertMessage(t('map.polygonEditedTooLarge'));
-          setIsAlertOpen(true);
-          drawnItems.clearLayers();
-          onPolygonDeleted();
-        } else {
-          const bounds = latlngs.map(ll => ({ lat: ll.lat, lng: ll.lng }));
-          // Note: using null for neighborhood name on manual edits
-          onPolygonDrawn(bounds, null);
-        }
-      });
-    });
-
-    map.on(L.Draw.Event.DELETED, () => {
-      onPolygonDeleted();
-    });
-
-    map.on('click', (e: L.LeafletMouseEvent) => {
-      if (gapFillActiveRef.current && onGapFillCenterChangeRef.current) {
-        onGapFillCenterChangeRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
+    map.on('dblclick', (e: maplibregl.MapMouseEvent) => {
+      if (isDrawingRef.current && draftVerticesRef.current.length >= 3) {
+        e.preventDefault();
+        commitDraftPolygon();
       }
     });
 
-  }, []);
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && isDrawingRef.current) {
+        draftVerticesRef.current = [];
+        onDraftVertexCountChangeRef.current?.(0);
+        onDrawingStateChangeRef.current?.(false);
+        if (styleLoadedRef.current) syncDrawSource(map);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
 
-  // Switch basemap tiles ONLY when the tile URL actually changes (Voyager <-> Dark Matter)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      styleLoadedRef.current = false;
+      map.remove();
+      mapInstance.current = null;
+      if ((window as any).map === map) delete (window as any).map;
+    };
+  }, [commitDraftPolygon, ensureOverlayLayers, syncDrawSource]);
+
+  // Switch MapLibre style & 3D pitch when mapTheme changes
   useEffect(() => {
-    const nextUrl = getMapTileUrl(mapTheme);
-    if (tileLayerRef.current && nextUrl !== currentTileUrlRef.current) {
-      currentTileUrlRef.current = nextUrl;
-      tileLayerRef.current.setUrl(nextUrl);
-    }
+    const map = mapInstance.current;
+    if (!map || mapTheme === currentThemeRef.current) return;
+
+    currentThemeRef.current = mapTheme;
+    styleLoadedRef.current = false;
+    const next3D = is3DVectorTheme(mapTheme);
+    setIs3D(next3D);
+
+    map.setStyle(getMapLibreStyle(mapTheme));
+    map.easeTo({ pitch: next3D ? 48 : 0, duration: 450 });
   }, [mapTheme]);
 
-  // Handle currentPathData updates (Drawing the route polyline)
+  // Cursor feedback during polygon draw or gap-fill placement
   useEffect(() => {
-    cumulativeKmRef.current = buildCumulativeDistances(currentPolylineData);
+    const map = mapInstance.current;
+    if (!map) return;
+    map.getCanvas().style.cursor = isDrawingPolygon || gapFillCenter ? 'crosshair' : '';
+    if (styleLoadedRef.current) syncDrawSource(map);
+  }, [isDrawingPolygon, gapFillCenter, syncDrawSource]);
 
-    if (!mapInstance.current) return;
+  // Handle toolbar polygon actions (undo, finish, cancel, clear)
+  useEffect(() => {
+    if (!polygonAction) return;
     const map = mapInstance.current;
 
-    if (pathLayerRef.current) {
-      map.removeLayer(pathLayerRef.current);
-      pathLayerRef.current = null;
+    if (polygonAction.type === 'undo') {
+      if (draftVerticesRef.current.length > 0) {
+        const next = draftVerticesRef.current.slice(0, -1);
+        draftVerticesRef.current = next;
+        onDraftVertexCountChangeRef.current?.(next.length);
+        if (map && styleLoadedRef.current) syncDrawSource(map);
+      }
+    } else if (polygonAction.type === 'finish') {
+      commitDraftPolygon();
+    } else if (polygonAction.type === 'cancel') {
+      draftVerticesRef.current = [];
+      onDraftVertexCountChangeRef.current?.(0);
+      onDrawingStateChangeRef.current?.(false);
+      if (map && styleLoadedRef.current) syncDrawSource(map);
+    } else if (polygonAction.type === 'clear') {
+      draftVerticesRef.current = [];
+      closedPolygonRef.current = null;
+      onDraftVertexCountChangeRef.current?.(0);
+      if (map && styleLoadedRef.current) syncDrawSource(map);
+      onPolygonDeletedRef.current();
+    }
+  }, [polygonAction, commitDraftPolygon, syncDrawSource]);
+
+  // Clear drawn polygon & route when exiting Done mode
+  useEffect(() => {
+    if (!isDoneMode && !isSharedView) {
+      closedPolygonRef.current = null;
+      draftVerticesRef.current = [];
+      const map = mapInstance.current;
+      if (map && styleLoadedRef.current) {
+        syncDrawSource(map);
+        syncRouteAndTimeline(map);
+      }
+    }
+  }, [isDoneMode, isSharedView, syncDrawSource, syncRouteAndTimeline]);
+
+  // Fit bounds & update route polyline when currentPolylineData changes
+  useEffect(() => {
+    cumulativeKmRef.current = buildCumulativeDistances(currentPolylineData);
+    const map = mapInstance.current;
+    if (!map) return;
+
+    if (styleLoadedRef.current) {
+      syncRouteAndTimeline(map);
     }
 
     if (currentPolylineData.length > 0) {
-      const latlngs = currentPolylineData.map(p => [p.lat, p.lng] as [number, number]);
-      pathLayerRef.current = L.polyline(latlngs, {
-        color: '#ef4444',
-        weight: 4,
-        opacity: 0.8,
-        lineJoin: 'round'
-      }).addTo(map);
+      const bounds = new maplibregl.LngLatBounds();
+      for (const p of currentPolylineData) bounds.extend([p.lng, p.lat]);
 
-      if (isSharedView) {
-        pathLayerRef.current.setStyle({ color: '#10b981', weight: 6 }); // Green for shared
-      }
+      const isMobile = window.innerWidth < 768;
+      const padding =
+        isDoneMode || isSharedView
+          ? isMobile
+            ? { top: 50, left: 50, right: 50, bottom: 350 }
+            : { top: 50, left: 370, right: 50, bottom: 50 }
+          : { top: 50, left: 50, right: 50, bottom: 50 };
 
-      let paddingTopLeft: [number, number] = [50, 50];
-      let paddingBottomRight: [number, number] = [50, 50];
-
-      if (isDoneMode || isSharedView) {
-        if (window.innerWidth < 768) {
-          paddingBottomRight = [50, 350];
-        } else {
-          paddingTopLeft = [370, 50];
-        }
-      }
-
-      map.fitBounds(pathLayerRef.current.getBounds(), { 
-        paddingTopLeft, 
-        paddingBottomRight 
-      });
+      map.fitBounds(bounds, { padding, duration: 500 });
     }
-  }, [currentPolylineData, isSharedView, isDoneMode]);
+  }, [currentPolylineData, isSharedView, isDoneMode, syncRouteAndTimeline]);
 
-  // Handle Done mode logic (clearing map)
+  // Update timeline layers & explorer marker
   useEffect(() => {
-    if (!isDoneMode && !isSharedView) {
-      if (drawnItemsRef.current) drawnItemsRef.current.clearLayers();
-      if (pathLayerRef.current) {
-        mapInstance.current?.removeLayer(pathLayerRef.current);
-        pathLayerRef.current = null;
-      }
-      if (traveledPolylineRef.current) {
-        mapInstance.current?.removeLayer(traveledPolylineRef.current);
-        traveledPolylineRef.current = null;
-      }
-      if (remainingPolylineRef.current) {
-        mapInstance.current?.removeLayer(remainingPolylineRef.current);
-        remainingPolylineRef.current = null;
-      }
-      if (timelineMarkerRef.current) {
-        mapInstance.current?.removeLayer(timelineMarkerRef.current);
-        timelineMarkerRef.current = null;
-      }
+    const map = mapInstance.current;
+    if (map && styleLoadedRef.current) {
+      syncRouteAndTimeline(map);
     }
-  }, [isDoneMode, isSharedView]);
+  }, [timelineDistanceKm, currentPolylineData, mapTheme, sportMode, syncRouteAndTimeline]);
 
-  // Handle Timeline Preview (Dark red = already traveled, Pinkish-red = remaining/upcoming)
+  // Update Strava overlay & WebGL2 GPU Fog
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (map && styleLoadedRef.current) {
+      syncStravaLayer(map);
+      syncFogLayer(map);
+    }
+  }, [stravaPaths, showStravaPaths, fogMode, stravaColor, stravaOpacity, mapTheme, syncStravaLayer, syncFogLayer]);
+
+  // Sync live GPS trail into fog & marker
   useEffect(() => {
     const map = mapInstance.current;
     if (!map) return;
 
-    if (timelineDistanceKm === null || currentPolylineData.length === 0) {
-      if (traveledPolylineRef.current) {
-        map.removeLayer(traveledPolylineRef.current);
-        traveledPolylineRef.current = null;
-      }
-      if (remainingPolylineRef.current) {
-        map.removeLayer(remainingPolylineRef.current);
-        remainingPolylineRef.current = null;
-      }
-      if (timelineMarkerRef.current) {
-        map.removeLayer(timelineMarkerRef.current);
-        timelineMarkerRef.current = null;
-      }
-      if (pathLayerRef.current) {
-        pathLayerRef.current.setStyle({ opacity: 0.8 });
-      }
-      return;
+    if (styleLoadedRef.current) {
+      syncFogLayer(map);
     }
 
-    // Hide the base polyline while timeline layers are displayed
-    if (pathLayerRef.current) {
-      pathLayerRef.current.setStyle({ opacity: 0 });
-    }
-
-    const slice = slicePathAtDistance(
-      currentPolylineData,
-      cumulativeKmRef.current,
-      timelineDistanceKm
-    );
-
-    const remainingLatLngs = slice.remainingPath.map(p => [p.lat, p.lng] as [number, number]);
-    const traveledLatLngs = slice.traveledPath.map(p => [p.lat, p.lng] as [number, number]);
-
-    // Remaining route: pinkish-red underneath
-    if (!remainingPolylineRef.current) {
-      remainingPolylineRef.current = L.polyline(remainingLatLngs, {
-        color: '#fb7185',
-        weight: 4,
-        opacity: 0.75,
-        lineJoin: 'round',
-      }).addTo(map);
-    } else {
-      remainingPolylineRef.current.setLatLngs(remainingLatLngs);
-    }
-
-    // Traveled route: darker red on top
-    if (!traveledPolylineRef.current) {
-      traveledPolylineRef.current = L.polyline(traveledLatLngs, {
-        color: '#991b1b',
-        weight: 5,
-        opacity: 1,
-        lineJoin: 'round',
-      }).addTo(map);
-    } else {
-      traveledPolylineRef.current.setLatLngs(traveledLatLngs);
-      traveledPolylineRef.current.bringToFront();
-    }
-
-    // Active position pin (pixel-art explorer sprite in Pixel RPG mode)
-    if (slice.currentPosition) {
-      const pinPos: [number, number] = [slice.currentPosition.lat, slice.currentPosition.lng];
-      if (timelineMarkerRef.current) {
-        map.removeLayer(timelineMarkerRef.current);
-        timelineMarkerRef.current = null;
-      }
-      if (mapTheme === 'pixel') {
-        timelineMarkerRef.current = L.marker(pinPos, {
-          icon: createPixelExplorerIcon(sportMode),
-          interactive: false,
-          zIndexOffset: 1000,
-        }).addTo(map);
-      } else {
-        timelineMarkerRef.current = L.circleMarker(pinPos, {
-          color: '#ffffff',
-          fillColor: '#991b1b',
-          fillOpacity: 1,
-          radius: 7,
-          weight: 2.5,
-        }).addTo(map);
-      }
-    }
-  }, [timelineDistanceKm, currentPolylineData, mapTheme, sportMode]);
-
-  // Handle Classic Strava Paths rendering (hidden when Fog of War is active)
-  useEffect(() => {
-    if (!mapInstance.current) return;
-    const map = mapInstance.current;
-
-    // Remove old layer
-    if (stravaLayerRef.current) {
-      map.removeLayer(stravaLayerRef.current);
-      stravaLayerRef.current = null;
-    }
-
-    // Render new layer if we should show classic tracks (not in fogMode) and data exists
-    if (showStravaPaths && !fogMode && stravaPaths && stravaPaths.features) {
-      if (!stravaRendererRef.current) {
-        stravaRendererRef.current = L.canvas({ pane: 'overlayPane' });
-      }
-
-      stravaLayerRef.current = L.geoJSON(stravaPaths, {
-        renderer: stravaRendererRef.current,
-        style: {
-          color: stravaColor,
-          weight: 3,
-          opacity: 1, // We draw at full opacity to avoid overlapping line darkness
-          lineJoin: 'round'
-        }
-      } as any).addTo(map);
-
-      // Apply the user's selected opacity to the entire canvas container
-      const container = (stravaRendererRef.current as any)._container as HTMLElement;
-      if (container) {
-        container.style.opacity = stravaOpacity.toString();
-      }
-    }
-  }, [stravaPaths, showStravaPaths, fogMode]);
-
-  // Handle Game-Style Fog of War overlay (clouds or retro Bayer-dithered purple pixel fog)
-  useEffect(() => {
-    const map = mapInstance.current;
-    if (!map) return;
-
-    const shouldShowFog = fogMode && (showStravaPaths || liveExplore);
-    if (!shouldShowFog) {
-      if (fogLayerRef.current) {
-        map.removeLayer(fogLayerRef.current);
-        fogLayerRef.current = null;
-      }
-      return;
-    }
-
-    const fogStyle = mapTheme === 'pixel' ? 'pixel' : 'clouds';
-
-    if (!fogLayerRef.current) {
-      fogLayerRef.current = new (FogOverlayLayer as any)(
-        stravaPaths || { type: 'FeatureCollection', features: [] },
-        { ...DEFAULT_CLOUD_CONFIG, fogStyle }
-      ).addTo(map);
-    } else {
-      fogLayerRef.current.setOptions({ fogStyle });
-      fogLayerRef.current.setGeoJSON(stravaPaths || { type: 'FeatureCollection', features: [] });
-    }
-  }, [fogMode, showStravaPaths, liveExplore, stravaPaths, mapTheme]);
-
-  // Sync ephemeral live GPS trail into FogOverlayLayer & render live blue dot or pixel-art explorer
-  useEffect(() => {
-    const map = mapInstance.current;
-    if (!map) return;
-
-    if (fogLayerRef.current) {
-      fogLayerRef.current.setLiveTrail(liveExplore ? liveTrail : []);
+    if (liveMarkerRef.current) {
+      liveMarkerRef.current.remove();
+      liveMarkerRef.current = null;
     }
 
     if (!liveExplore || !livePosition) {
       hasCenteredLiveRef.current = false;
-      if (liveMarkerRef.current) {
-        map.removeLayer(liveMarkerRef.current);
-        liveMarkerRef.current = null;
-      }
       return;
     }
 
-    const pos: [number, number] = [livePosition.lat, livePosition.lng];
-    if (liveMarkerRef.current) {
-      map.removeLayer(liveMarkerRef.current);
-      liveMarkerRef.current = null;
-    }
-
+    const el = document.createElement('div');
     if (mapTheme === 'pixel') {
-      liveMarkerRef.current = L.marker(pos, {
-        icon: createPixelExplorerIcon(sportMode),
-        interactive: false,
-        zIndexOffset: 1000,
-      }).addTo(map);
+      el.innerHTML = getPixelExplorerSvg(sportMode);
+      liveMarkerRef.current = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([livePosition.lng, livePosition.lat])
+        .addTo(map);
     } else {
-      liveMarkerRef.current = L.circleMarker(pos, {
-        radius: 8,
-        color: '#ffffff',
-        weight: 3,
-        fillColor: '#2563eb',
-        fillOpacity: 1,
-      }).addTo(map);
+      el.style.cssText =
+        'width:16px;height:16px;border-radius:999px;background:#2563eb;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(37,99,235,0.5);';
+      liveMarkerRef.current = new maplibregl.Marker({ element: el, anchor: 'center' })
+        .setLngLat([livePosition.lng, livePosition.lat])
+        .addTo(map);
     }
 
     if (!hasCenteredLiveRef.current) {
       hasCenteredLiveRef.current = true;
-      map.setView(pos, Math.max(map.getZoom(), 16));
-    }
-  }, [liveExplore, livePosition, liveTrail, mapTheme, sportMode]);
-
-  // Update Strava styles dynamically
-  useEffect(() => {
-    if (stravaLayerRef.current) {
-      stravaLayerRef.current.setStyle({
-        color: stravaColor,
-        opacity: 1 // Keep paths fully opaque
+      map.flyTo({
+        center: [livePosition.lng, livePosition.lat],
+        zoom: Math.max(map.getZoom(), 16),
       });
     }
-    if (stravaRendererRef.current) {
-      const container = (stravaRendererRef.current as any)._container as HTMLElement;
-      if (container) {
-        container.style.opacity = stravaOpacity.toString();
-      }
-    }
-  }, [stravaColor, stravaOpacity]);
+  }, [liveExplore, livePosition, liveTrail, mapTheme, sportMode, syncFogLayer]);
 
-  // Handle interactive Gap-Fill concentric radius rings (2 km, 5 km, 10 km)
+  // Sync Gap-Fill concentric rings
   useEffect(() => {
     const map = mapInstance.current;
-    gapFillActiveRef.current = Boolean(gapFillCenter);
+    if (map && styleLoadedRef.current) {
+      syncGapFillRings(map, true);
+    }
+  }, [gapFillCenter, gapFillRadiusKm, syncGapFillRings]);
+
+  const handleToggle3D = () => {
+    const map = mapInstance.current;
     if (!map) return;
+    const next = !is3D;
+    setIs3D(next);
+    map.easeTo({ pitch: next ? 48 : 0, duration: 400 });
+  };
 
-    if (gapFillGroupRef.current) {
-      map.removeLayer(gapFillGroupRef.current);
-      gapFillGroupRef.current = null;
-    }
-
-    const container = map.getContainer();
-    if (!gapFillCenter) {
-      container.style.cursor = '';
-      return;
-    }
-
-    container.style.cursor = 'crosshair';
-
-    const group = L.layerGroup().addTo(map);
-    gapFillGroupRef.current = group;
-
-    // Realistic street-grid footprint radius for a closed loop of length L km is ~L / 3.5
-    const loopToRadiusKm = (loopKm: number) => Math.max(0.4, Math.min(4.2, loopKm / 3.5));
-    const presetsKm = [10, 5, 2];
-    const activeRadiusKm = loopToRadiusKm(gapFillRadiusKm);
-    let activeCircle: L.Circle | null = null;
-
-    for (const loopKm of presetsKm) {
-      const rKm = loopToRadiusKm(loopKm);
-      const isSelected = loopKm === gapFillRadiusKm;
-      const circle = L.circle([gapFillCenter.lat, gapFillCenter.lng], {
-        radius: rKm * 1000,
-        color: isSelected ? '#4a6b46' : '#6b7280',
-        weight: isSelected ? 2.5 : 1.5,
-        dashArray: isSelected ? undefined : '6, 6',
-        fillColor: isSelected ? '#4a6b46' : 'transparent',
-        fillOpacity: isSelected ? 0.12 : 0,
-        interactive: false,
-      }).addTo(group);
-
-      if (isSelected) {
-        activeCircle = circle;
-      }
-
-      // Label at the north edge of each loop ring
-      const northLat = gapFillCenter.lat + rKm / 111.32;
-      L.marker([northLat, gapFillCenter.lng], {
-        interactive: false,
-        icon: L.divIcon({
-          className: '',
-          iconSize: [58, 20],
-          iconAnchor: [29, 10],
-          html: `<div style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;border-radius:999px;padding:1px 7px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.18);${
-            isSelected
-              ? 'background:#4a6b46;color:#ffffff;'
-              : 'background:rgba(255,255,255,0.92);color:#4b5563;border:1px solid #d1d5db;'
-          }">~${loopKm} km</div>`,
-        }),
-      }).addTo(group);
-    }
-
-    // If user typed a custom distance not in [2, 5, 10], draw its active ring too
-    if (!presetsKm.includes(gapFillRadiusKm)) {
-      activeCircle = L.circle([gapFillCenter.lat, gapFillCenter.lng], {
-        radius: activeRadiusKm * 1000,
-        color: '#4a6b46',
-        weight: 2.5,
-        fillColor: '#4a6b46',
-        fillOpacity: 0.12,
-        interactive: false,
-      }).addTo(group);
-    }
-
-    // Center start pin
-    L.circleMarker([gapFillCenter.lat, gapFillCenter.lng], {
-      radius: 8,
-      color: '#ffffff',
-      weight: 3,
-      fillColor: '#4a6b46',
-      fillOpacity: 1,
-      interactive: false,
-    }).addTo(group);
-
-    if (activeCircle) {
-      map.fitBounds(activeCircle.getBounds(), {
-        paddingTopLeft: [40, 40],
-        paddingBottomRight: [40, 180],
-        maxZoom: 15,
-      });
-    }
-  }, [gapFillCenter, gapFillRadiusKm]);
+  const handleLocateMe = () => {
+    const map = mapInstance.current;
+    if (!map || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition((pos) => {
+      const lngLat: [number, number] = [pos.coords.longitude, pos.coords.latitude];
+      if (locateMarkerRef.current) locateMarkerRef.current.remove();
+      const el = document.createElement('div');
+      el.style.cssText =
+        'width:14px;height:14px;border-radius:999px;background:#3b82f6;border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.3);';
+      locateMarkerRef.current = new maplibregl.Marker({ element: el, anchor: 'center' })
+        .setLngLat(lngLat)
+        .addTo(map);
+      map.flyTo({ center: lngLat, zoom: 16 });
+    });
+  };
 
   return (
     <>
-      <div className={`absolute inset-0 z-0 pointer-events-auto map-theme-${mapTheme}`}>
+      <div className="absolute inset-0 z-0 pointer-events-auto">
         <div className="w-full h-full" ref={mapRef} id="map-container" />
       </div>
+
+      {/* Floating 2D/3D Pitch Toggle & GPS Locate Control */}
+      <div className="absolute top-20 right-3 md:top-auto md:bottom-8 md:right-3 z-[1001] flex flex-col gap-2 pointer-events-auto">
+        <button
+          type="button"
+          id="toggle-3d-btn"
+          onClick={handleToggle3D}
+          title={t('map.toggle3d')}
+          className={`w-9 h-9 rounded-xl shadow-md border text-xs font-extrabold flex items-center justify-center transition-colors cursor-pointer ${
+            is3D
+              ? 'bg-[#4a6b46] text-white border-[#4a6b46]'
+              : 'bg-white text-gray-800 border-gray-200 hover:bg-gray-50'
+          }`}
+        >
+          {is3D ? '3D' : '2D'}
+        </button>
+        <button
+          type="button"
+          id="locate-me-btn"
+          onClick={handleLocateMe}
+          title={t('map.locateMe')}
+          className="w-9 h-9 rounded-xl bg-white hover:bg-gray-50 shadow-md border border-gray-200 flex items-center justify-center cursor-pointer"
+        >
+          <img src="/icons/gps-locate.svg" width="16" height="16" alt="" />
+        </button>
+      </div>
+
       {liveExplore && (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[1001] pointer-events-auto">
           <div className="flex items-center gap-2 bg-gray-900/90 text-white text-xs font-bold px-3.5 py-2 rounded-full shadow-xl border border-white/15 backdrop-blur-md whitespace-nowrap">
@@ -808,6 +869,7 @@ export const MapContainer: React.FC<Props> = ({
           </div>
         </div>
       )}
+
       <AlertModal
         isOpen={isAlertOpen}
         title={t('map.areaLimitTitle')}

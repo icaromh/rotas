@@ -1,6 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { buildActivitySegmentGrid } from '../src/utils/coverageMatcher';
-import { computeDivisionCoverage, extractOuterRing } from '../src/utils/divisionCoverage';
+import {
+  computeDivisionCoverage,
+  createDivisionCoverageAccumulator,
+  extractOuterRing,
+  pointInGeometry,
+  sampleActivityPoints,
+  splitBboxIntoRoadChunks,
+  type PolygonGeometry,
+} from '../src/utils/divisionCoverage';
 
 describe('divisionCoverage', () => {
   const polygon = [
@@ -50,5 +58,89 @@ describe('divisionCoverage', () => {
     });
     expect(ring).toHaveLength(4);
     expect(ring[0]).toEqual({ lat: 41.38, lng: 2.16 });
+  });
+
+  it('deduplicates overlapping segments across multiple road chunks with different node IDs', () => {
+    const grid = buildActivitySegmentGrid([
+      [
+        [41.387, 2.168],
+        [41.388, 2.168],
+      ],
+    ]);
+
+    const chunk1 = {
+      elements: [
+        { type: 'node', id: 1, lat: 41.387, lon: 2.168 },
+        { type: 'node', id: 2, lat: 41.388, lon: 2.168 },
+        { type: 'way', id: 1, nodes: [1, 2], tags: {} },
+      ],
+    };
+    // Same street in chunk 2 with completely different sequential node IDs + a second street
+    const chunk2 = {
+      elements: [
+        { type: 'node', id: 100, lat: 41.388, lon: 2.168 },
+        { type: 'node', id: 101, lat: 41.387, lon: 2.168 },
+        { type: 'node', id: 102, lat: 41.387, lon: 2.170 },
+        { type: 'node', id: 103, lat: 41.388, lon: 2.170 },
+        { type: 'way', id: 1, nodes: [100, 101], tags: {} },
+        { type: 'way', id: 2, nodes: [102, 103], tags: {} },
+      ],
+    };
+
+    const acc = createDivisionCoverageAccumulator(polygon, grid, 20);
+    acc.addRoadData(chunk1);
+    acc.addRoadData(chunk2);
+    const res = acc.getResult();
+
+    expect(res.segmentCount).toBe(2);
+    expect(res.coveredSegmentCount).toBe(1);
+    expect(res.percentage).toBeCloseTo(50, 0);
+  });
+
+  it('pointInGeometry supports MultiPolygon and Polygon holes', () => {
+    const multiPoly: PolygonGeometry = {
+      type: 'MultiPolygon',
+      coordinates: [
+        [
+          // Outer square
+          [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]],
+          // Inner hole
+          [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]],
+        ],
+        [
+          // Second island
+          [[20, 20], [22, 20], [22, 22], [20, 22], [20, 20]],
+        ],
+      ],
+    };
+
+    expect(pointInGeometry(2, 2, multiPoly)).toBe(true);
+    expect(pointInGeometry(5, 5, multiPoly)).toBe(false); // inside hole
+    expect(pointInGeometry(21, 21, multiPoly)).toBe(true); // second polygon
+    expect(pointInGeometry(15, 15, multiPoly)).toBe(false); // outside both
+  });
+
+  it('sampleActivityPoints deduplicates dense tracks while preserving distinct cities', () => {
+    const barcelonaTrack: [number, number][] = Array.from({ length: 100 }, (_, i) => [
+      41.385 + i * 0.00005,
+      2.168 + i * 0.00005,
+    ]);
+    const madridTrack: [number, number][] = [
+      [40.4168, -3.7038],
+      [40.4175, -3.7042],
+    ];
+
+    const samples = sampleActivityPoints([barcelonaTrack, madridTrack], 0.015, 40);
+    expect(samples.length).toBeGreaterThanOrEqual(2);
+    expect(samples.length).toBeLessThan(10);
+    expect(samples.some(([lat]) => Math.abs(lat - 40.4168) < 0.05)).toBe(true);
+    expect(samples.some(([lat]) => Math.abs(lat - 41.385) < 0.05)).toBe(true);
+  });
+
+  it('splitBboxIntoRoadChunks splits large city bboxes into sub-chunks', () => {
+    // Roughly Barcelona's bbox (~12km x 13km)
+    const chunks = splitBboxIntoRoadChunks([41.32, 2.05, 41.47, 2.23], undefined, 4);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.length).toBeLessThanOrEqual(16);
   });
 });

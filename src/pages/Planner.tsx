@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useAppStore } from '../store/useAppStore';
 import { TopNav } from '../components/TopNav';
-import { MapContainer } from '../components/MapContainer';
+import { MapContainer, type PolygonAction } from '../components/MapContainer';
 import { Sidebar } from '../components/Sidebar';
 import { Toolbar } from '../components/Toolbar';
 import { PreferencesModal } from '../components/PreferencesModal';
@@ -41,6 +41,10 @@ export const Planner: React.FC = () => {
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [gapFillCenter, setGapFillCenter] = useState<{ lat: number; lng: number } | null>(null);
   const [gapFillTargetKm, setGapFillTargetKm] = useState<number>(5);
+  const [isDrawingPolygon, setIsDrawingPolygon] = useState(false);
+  const [draftVertexCount, setDraftVertexCount] = useState(0);
+  const [hasDrawnPolygon, setHasDrawnPolygon] = useState(false);
+  const [polygonAction, setPolygonAction] = useState<PolygonAction | null>(null);
   const [loader, setLoader] = useState({ isLoading: false, title: '', subtitle: '' });
   const [stravaPaths, setStravaPaths] = useState<any>(null);
   const [showStravaPaths, setShowStravaPaths] = useState(false);
@@ -106,6 +110,9 @@ export const Planner: React.FC = () => {
   const handlePolygonDrawn = (bounds: { lat: number, lng: number }[], neighborhoodName: string | null) => {
     currentPolygonBounds.current = bounds;
     currentNeighborhoodNameRef.current = neighborhoodName;
+    setHasDrawnPolygon(true);
+    setIsDrawingPolygon(false);
+    setDraftVertexCount(0);
   };
 
   const handlePolygonDeleted = () => {
@@ -114,8 +121,14 @@ export const Planner: React.FC = () => {
     lastOverpassDataRef.current = null;
     lastFetchKeyRef.current = '';
     lastGapFillRef.current = null;
+    setHasDrawnPolygon(false);
+    setDraftVertexCount(0);
     setRouteData({ path: [], distanceKm: 0, neighborhoodName: null });
     setIsDoneMode(false);
+  };
+
+  const dispatchPolygonAction = (type: PolygonAction['type']) => {
+    setPolygonAction((prev) => ({ type, nonce: (prev?.nonce ?? 0) + 1 }));
   };
 
   const extractActivityPaths = () => {
@@ -217,6 +230,7 @@ export const Planner: React.FC = () => {
       lastOverpassDataRef.current = null;
       lastFetchKeyRef.current = '';
       lastGapFillRef.current = null;
+      setHasDrawnPolygon(false);
       return;
     }
 
@@ -253,6 +267,7 @@ export const Planner: React.FC = () => {
   };
 
   const handleOpenGapFill = () => {
+    setIsDrawingPolygon(false);
     const map = (window as any).map;
     const center = map ? map.getCenter() : { lat: 41.3874, lng: 2.1686 };
     setGapFillCenter({ lat: center.lat, lng: center.lng });
@@ -317,6 +332,10 @@ export const Planner: React.FC = () => {
           gapFillCenter={gapFillCenter}
           gapFillRadiusKm={gapFillTargetKm}
           onGapFillCenterChange={setGapFillCenter}
+          isDrawingPolygon={isDrawingPolygon}
+          onDrawingStateChange={setIsDrawingPolygon}
+          polygonAction={polygonAction}
+          onDraftVertexCountChange={setDraftVertexCount}
         />
 
         <div className="absolute inset-0 pointer-events-none p-4 md:p-6 z-[1000] flex items-start gap-4">
@@ -340,6 +359,14 @@ export const Planner: React.FC = () => {
             onGenerate={handleGenerate}
             isDoneMode={isDoneMode}
             isGapFillOpen={Boolean(gapFillCenter)}
+            isDrawingPolygon={isDrawingPolygon}
+            draftVertexCount={draftVertexCount}
+            hasDrawnPolygon={hasDrawnPolygon}
+            onStartDrawing={() => {
+              setGapFillCenter(null);
+              setIsDrawingPolygon(true);
+            }}
+            onPolygonAction={dispatchPolygonAction}
           />
         </div>
 

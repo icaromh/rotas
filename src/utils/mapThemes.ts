@@ -49,9 +49,9 @@ export function getMapTileUrl(theme: MapTheme): string {
 }
 
 /**
- * Creates a crisp 16x16 retro pixel-art SVG sprite icon for the Pixel RPG map theme.
+ * Returns crisp 16x16 retro pixel-art SVG markup for the Pixel RPG map theme.
  */
-export function createPixelExplorerIcon(sport: 'bike' | 'walk'): L.DivIcon {
+export function getPixelExplorerSvg(sport: 'bike' | 'walk'): string {
   const bikeSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="38" height="38" shape-rendering="crispEdges" style="filter:drop-shadow(0 3px 2px rgba(24,18,43,0.45))">
     <ellipse cx="8" cy="15" rx="4.5" ry="1.2" fill="rgba(24,18,43,0.35)"/>
     <!-- Yellow helmet -->
@@ -110,10 +110,17 @@ export function createPixelExplorerIcon(sport: 'bike' | 'walk'): L.DivIcon {
     <rect x="9" y="12" width="2" height="2" fill="#1e1b2e"/>
   </svg>`;
 
+  return sport === 'bike' ? bikeSvg : walkSvg;
+}
+
+/**
+ * Creates a crisp 16x16 retro pixel-art SVG sprite icon for Leaflet markers.
+ */
+export function createPixelExplorerIcon(sport: 'bike' | 'walk'): L.DivIcon {
   return L.divIcon({
     className: '',
     iconSize: [38, 38],
     iconAnchor: [19, 32],
-    html: sport === 'bike' ? bikeSvg : walkSvg,
+    html: getPixelExplorerSvg(sport),
   });
 }

@@ -11,39 +11,141 @@ interface Props {
   onGenerate: () => void;
   isDoneMode: boolean;
   isGapFillOpen?: boolean;
+  isDrawingPolygon: boolean;
+  draftVertexCount: number;
+  hasDrawnPolygon: boolean;
+  onStartDrawing: () => void;
+  onPolygonAction: (action: 'undo' | 'finish' | 'cancel' | 'clear') => void;
 }
 
-export const Toolbar: React.FC<Props> = ({ 
+export const Toolbar: React.FC<Props> = ({
   onOpenSettings,
   onOpenGapFill,
   onGenerate,
   isDoneMode,
   isGapFillOpen = false,
+  isDrawingPolygon,
+  draftVertexCount,
+  hasDrawnPolygon,
+  onStartDrawing,
+  onPolygonAction,
 }) => {
-  const sportMode = useAppStore(state => state.sportMode);
-  const setSportMode = useAppStore(state => state.setSportMode);
+  const sportMode = useAppStore((state) => state.sportMode);
+  const setSportMode = useAppStore((state) => state.setSportMode);
   const { t } = useTranslation();
   const posthog = usePostHog();
 
   return (
     <div className="flex-1 flex justify-between items-start pointer-events-none">
       {/* Left Side: Tools + Dropdown */}
-      <div 
-        id="desktop-tools" 
-        className={`flex flex-col md:flex-row items-start gap-3 pointer-events-auto transition-all ${isDoneMode ? 'hidden' : ''}`}
+      <div
+        id="desktop-tools"
+        className={`flex flex-col md:flex-row items-start gap-3 pointer-events-auto transition-all ${
+          isDoneMode ? 'hidden' : ''
+        }`}
       >
-        {/* Draw Controls Container (Leaflet injects here) */}
-        <div id="draw-tools-container" className="flex flex-col md:flex-row items-start gap-3"></div>
+        {/* Native Polygon Draw Controls + Smart Magic Wand */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            id="draw-polygon-btn"
+            onClick={() => (isDrawingPolygon ? onPolygonAction('cancel') : onStartDrawing())}
+            title={t('draw.drawPolygon')}
+            aria-label={t('draw.drawPolygon')}
+            aria-pressed={isDrawingPolygon}
+            className={`flex items-center justify-center rounded-full shadow-lg border h-11 w-11 transition-colors cursor-pointer ${
+              isDrawingPolygon
+                ? 'bg-[#4a6b46] border-[#4a6b46] text-white'
+                : 'bg-white hover:bg-gray-50 border-gray-200 text-gray-800'
+            }`}
+          >
+            <img
+              src="/icons/draw-polygon.svg"
+              width="18"
+              height="18"
+              alt=""
+              className={isDrawingPolygon ? 'invert brightness-0' : ''}
+            />
+          </button>
+
+          {isDrawingPolygon && (
+            <div className="flex items-center gap-1.5 bg-gray-900/95 text-white px-2 py-1.5 rounded-full shadow-xl border border-white/10">
+              {draftVertexCount >= 3 && (
+                <button
+                  type="button"
+                  id="draw-finish-btn"
+                  onClick={() => onPolygonAction('finish')}
+                  className="px-2.5 py-1 rounded-full bg-[#4a6b46] hover:bg-[#5c8457] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  {t('draw.finish')}
+                </button>
+              )}
+              {draftVertexCount >= 1 && (
+                <button
+                  type="button"
+                  id="draw-undo-btn"
+                  onClick={() => onPolygonAction('undo')}
+                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  {t('draw.deleteLastPoint')}
+                </button>
+              )}
+              <button
+                type="button"
+                id="draw-cancel-btn"
+                onClick={() => onPolygonAction('cancel')}
+                className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                {t('draw.cancel')}
+              </button>
+            </div>
+          )}
+
+          {!isDrawingPolygon && hasDrawnPolygon && (
+            <button
+              type="button"
+              id="delete-polygon-btn"
+              onClick={() => onPolygonAction('clear')}
+              title={t('draw.deletePolygon')}
+              aria-label={t('draw.deletePolygon')}
+              className="flex items-center justify-center bg-white hover:bg-red-50 text-red-600 rounded-full shadow-lg border border-gray-200 h-11 w-11 transition-colors cursor-pointer"
+            >
+              <img src="/icons/delete-polygon.svg" width="18" height="18" alt="" />
+            </button>
+          )}
+
+          {/* Smart Magic Wand: Auto Gap-Fill Uncovered Route */}
+          <button
+            type="button"
+            id="gap-fill-btn"
+            onClick={onOpenGapFill}
+            title={t('gapFill.title')}
+            aria-pressed={isGapFillOpen}
+            className={`flex items-center justify-center gap-1.5 rounded-full shadow-lg border h-11 px-3 md:px-3.5 text-xs font-extrabold transition-colors cursor-pointer ${
+              isGapFillOpen
+                ? 'bg-[#4a6b46] text-white border-[#4a6b46]'
+                : 'bg-white hover:bg-gray-50 text-gray-800 border-gray-200'
+            }`}
+          >
+            <img
+              src="/icons/magic-wand.svg"
+              width="16"
+              height="16"
+              alt=""
+              className={isGapFillOpen ? 'invert brightness-0' : ''}
+            />
+            <span className="hidden md:inline">{t('gapFill.toolbarButton')}</span>
+          </button>
+        </div>
 
         <div className="flex flex-col md:flex-row items-center gap-3">
-          
           {/* Sport Dropdown */}
           <div className="flex relative bg-white rounded-full shadow-lg border border-gray-200 items-center justify-center h-11 w-11 md:w-auto md:pl-4 md:pr-3 hover:bg-gray-50 transition-colors cursor-pointer group">
-            
-            {/* Visual Label: Icon (Mobile) / Text (Desktop) */}
             <div className="pointer-events-none flex items-center md:pr-6">
               <span className="hidden md:inline text-sm font-extrabold text-gray-800">
-                {sportMode === 'bike' ? t('preferences.sport.cycling') : t('preferences.sport.walking')}
+                {sportMode === 'bike'
+                  ? t('preferences.sport.cycling')
+                  : t('preferences.sport.walking')}
               </span>
               <span className="md:hidden text-gray-800 flex items-center justify-center">
                 {sportMode === 'bike' ? <BikeIcon size={20} /> : <WalkIcon size={20} />}
@@ -52,7 +154,6 @@ export const Toolbar: React.FC<Props> = ({
 
             <ChevronDownIcon className="hidden md:block w-4 h-4 text-gray-500 absolute right-3 pointer-events-none" />
 
-            {/* Invisible Native Select Overlay */}
             <select
               id="sport-select"
               value={sportMode}
@@ -72,8 +173,8 @@ export const Toolbar: React.FC<Props> = ({
           </div>
 
           {/* Settings Button */}
-          <Button 
-            id="settings-btn" 
+          <Button
+            id="settings-btn"
             onClick={onOpenSettings}
             variant="icon"
             size="icon"
@@ -81,37 +182,12 @@ export const Toolbar: React.FC<Props> = ({
           >
             <SettingsIcon size={18} />
           </Button>
-
-          {/* Gap-Fill Loop Button */}
-          <button
-            type="button"
-            id="gap-fill-btn"
-            onClick={onOpenGapFill}
-            title={t('gapFill.title')}
-            className="flex items-center justify-center gap-1.5 bg-white hover:bg-gray-50 text-gray-800 rounded-full shadow-lg border border-gray-200 h-11 px-3 md:px-3.5 text-xs font-extrabold transition-colors cursor-pointer"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4a6b46" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10" />
-              <circle cx="12" cy="12" r="3" />
-              <line x1="12" y1="2" x2="12" y2="5" />
-              <line x1="12" y1="19" x2="12" y2="22" />
-              <line x1="2" y1="12" x2="5" y2="12" />
-              <line x1="19" y1="12" x2="22" y2="12" />
-            </svg>
-            <span className="hidden md:inline">{t('gapFill.toolbarButton')}</span>
-          </button>
         </div>
       </div>
 
       {/* Right Side: Generate Button (Desktop) */}
       <div id="desktop-generate-wrapper" className="pointer-events-auto ml-auto hidden md:block">
-        <Button 
-          id="generate-btn" 
-          onClick={onGenerate}
-          variant="primary"
-          size="md"
-          className="h-11"
-        >
+        <Button id="generate-btn" onClick={onGenerate} variant="primary" size="md" className="h-11">
           {isDoneMode ? (
             <>
               <RefreshIcon size={18} />
@@ -129,8 +205,8 @@ export const Toolbar: React.FC<Props> = ({
       {/* Bottom Center: Generate FAB (Mobile) */}
       {!isDoneMode && !isGapFillOpen && (
         <div className="md:hidden fixed bottom-6 left-1/2 -translate-x-1/2 pointer-events-auto z-[1000] pb-env-safe">
-          <Button 
-            id="mobile-generate-fab" 
+          <Button
+            id="mobile-generate-fab"
             onClick={onGenerate}
             variant="primary"
             size="lg"

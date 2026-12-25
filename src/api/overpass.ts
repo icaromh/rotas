@@ -1,3 +1,11 @@
+import osmtogeojson from 'osmtogeojson';
+import {
+  computeGeometryBbox,
+  pointInGeometry,
+  type BboxTuple,
+  type PolygonGeometry,
+} from '../utils/divisionCoverage';
+
 /**
  * Overpass API client.
  *
@@ -113,6 +121,198 @@ export async function fetchNeighborhoods(
   `;
 
   return queryOverpass(query);
+}
+
+export interface DiscoveredCity {
+  id: string;
+  name: string;
+  adminLevel: string;
+  geometry: PolygonGeometry;
+  bbox: BboxTuple;
+}
+
+const IS_IN_BATCH_SIZE = 20;
+
+function extractCityFeatures(data: OverpassResponse): DiscoveredCity[] {
+  const geojson: any = osmtogeojson(data as any);
+  if (!Array.isArray(geojson?.features)) return [];
+
+  const cities: DiscoveredCity[] = [];
+  for (const f of geojson.features) {
+    const geomType = f?.geometry?.type;
+    if (geomType !== 'Polygon' && geomType !== 'MultiPolygon') continue;
+    const name = String(
+      f?.properties?.name || f?.properties?.tags?.name || f?.properties?.['name:en'] || ''
+    ).trim();
+    if (!name) continue;
+    const geometry: PolygonGeometry = f.geometry;
+    const bbox = computeGeometryBbox(geometry);
+    if (!bbox) continue;
+    const adminLevel = String(
+      f?.properties?.admin_level || f?.properties?.tags?.admin_level || '8'
+    );
+    const id = String(f?.id || f?.properties?.id || `city:${name.toLowerCase()}`);
+    cities.push({ id, name, adminLevel, geometry, bbox });
+  }
+  return cities;
+}
+
+function bboxAreaDeg2(bbox: BboxTuple): number {
+  return Math.max(0, (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]));
+}
+
+/**
+ * Discovers all cities/municipalities containing the given `[lat, lng]` activity sample points.
+ * Queries `admin_level=8` (standard municipality level across Europe, Americas, etc.) first,
+ * then falls back to `admin_level=7|6` only for points not covered by any level-8 boundary.
+ */
+export async function fetchCitiesForPoints(
+  points: [number, number][]
+): Promise<DiscoveredCity[]> {
+  if (points.length === 0) return [];
+
+  const byId = new Map<string, DiscoveredCity>();
+
+  const queryBatch = async (
+    batch: [number, number][],
+    adminFilter: string
+  ): Promise<DiscoveredCity[]> => {
+    const isInLines = batch
+      .map(([lat, lng]) => `  is_in(${lat.toFixed(5)},${lng.toFixed(5)});`)
+      .join('\n');
+    const query = `
+      [out:json][timeout:25];
+      (
+      ${isInLines}
+      )->.a;
+      rel(pivot.a)["boundary"="administrative"]${adminFilter};
+      out geom;
+    `;
+    const data = await queryOverpass(query);
+    return extractCityFeatures(data);
+  };
+
+  // Pass 1: Standard municipal/city boundaries (admin_level=8)
+  for (let i = 0; i < points.length; i += IS_IN_BATCH_SIZE) {
+    const batch = points.slice(i, i + IS_IN_BATCH_SIZE);
+    try {
+      const found = await queryBatch(batch, '["admin_level"="8"]');
+      for (const city of found) {
+        if (!byId.has(city.id)) byId.set(city.id, city);
+      }
+    } catch (err: any) {
+      console.warn(`[API] City discovery batch ${i} (admin_level=8) failed:`, err?.message || err);
+    }
+  }
+
+  // Pass 2: Fallback for points in regions where cities are admin_level 6 or 7
+  const discoveredSoFar = Array.from(byId.values());
+  const uncoveredPoints = points.filter(
+    ([lat, lng]) => !discoveredSoFar.some((c) => pointInGeometry(lat, lng, c.geometry))
+  );
+
+  if (uncoveredPoints.length > 0) {
+    const fallbackCandidates: DiscoveredCity[] = [];
+    for (let i = 0; i < uncoveredPoints.length; i += IS_IN_BATCH_SIZE) {
+      const batch = uncoveredPoints.slice(i, i + IS_IN_BATCH_SIZE);
+      try {
+        const found = await queryBatch(batch, '["admin_level"~"^(6|7)$"]');
+        fallbackCandidates.push(...found);
+      } catch (err: any) {
+        console.warn(`[API] City discovery fallback batch ${i} failed:`, err?.message || err);
+      }
+    }
+
+    // For each uncovered point, pick the most specific (highest admin_level, then smallest bbox) city
+    for (const [lat, lng] of uncoveredPoints) {
+      const matching = fallbackCandidates.filter((c) => pointInGeometry(lat, lng, c.geometry));
+      if (matching.length === 0) continue;
+      matching.sort((a, b) => {
+        const lvlDiff = Number(b.adminLevel) - Number(a.adminLevel);
+        if (lvlDiff !== 0) return lvlDiff;
+        return bboxAreaDeg2(a.bbox) - bboxAreaDeg2(b.bbox);
+      });
+      const best = matching[0];
+      if (!byId.has(best.id)) byId.set(best.id, best);
+    }
+  }
+
+  // Deduplicate cities that share the same normalized name (keep the one with larger bbox)
+  const byName = new Map<string, DiscoveredCity>();
+  for (const city of byId.values()) {
+    const key = city.name.toLowerCase();
+    const existing = byName.get(key);
+    if (!existing || bboxAreaDeg2(city.bbox) > bboxAreaDeg2(existing.bbox)) {
+      byName.set(key, city);
+    }
+  }
+
+  return Array.from(byName.values());
+}
+
+/**
+ * Fetches the road network for a `[minLat, minLng, maxLat, maxLng]` bounding box,
+ * preferring Overture Maps (`/api/roads`, fast & edge-cached) with Overpass fallback.
+ */
+export async function fetchRoadNetworkBbox(
+  bboxTuple: BboxTuple,
+  mode: 'bike' | 'walk',
+  safety = 'any',
+  preferSource: 'overture' | 'osm' = 'overture'
+): Promise<OverpassResponse> {
+  const [minLat, minLng, maxLat, maxLng] = bboxTuple;
+  const bbox = `${minLat},${minLng},${maxLat},${maxLng}`;
+
+  const tryOverture = async (): Promise<OverpassResponse | null> => {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30_000);
+      const res = await fetch(ROADS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bbox: bboxTuple, mode, safety }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (res.ok) {
+        const data = (await res.json()) as OverpassResponse;
+        if (Array.isArray(data.elements)) {
+          return data;
+        }
+      }
+    } catch (err: any) {
+      console.warn(`[API] /api/roads bbox failed (${err.message}).`);
+    }
+    return null;
+  };
+
+  const tryOsm = async (): Promise<OverpassResponse | null> => {
+    try {
+      const query = buildRoadQuery(bbox, mode, safety);
+      const data = await queryOverpass(query);
+      if (Array.isArray(data?.elements)) {
+        return data;
+      }
+    } catch (err: any) {
+      console.warn(`[API] OSM road bbox query failed (${err.message}).`);
+    }
+    return null;
+  };
+
+  if (preferSource === 'osm') {
+    const osm = await tryOsm();
+    if (osm) return osm;
+    const overture = await tryOverture();
+    if (overture) return overture;
+    return { elements: [] };
+  }
+
+  const overture = await tryOverture();
+  if (overture) return overture;
+  const osm = await tryOsm();
+  if (osm) return osm;
+  return { elements: [] };
 }
 
 export async function fetchOfficialBoundaries(

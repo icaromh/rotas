@@ -421,3 +421,30 @@ input[type="range"].route-timeline-slider:focus-visible {
 .map-theme-dark .leaflet-tile {
   filter: contrast(1.06) brightness(1.04);
 }
+
+/* --- Native <progress> Bar Styling (Modern Web Guidance) --- */
+progress.city-progress-bar {
+  appearance: none;
+  border: 0 solid;
+  inline-size: 100%;
+  block-size: 0.45rem;
+  border-radius: 999px;
+  overflow: clip;
+  background: var(--progress-bar-track, #e5e7eb);
+}
+
+progress.city-progress-bar::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.city-progress-bar::-webkit-progress-value {
+  background: var(--progress-bar-fill, #4a6b46);
+  border-radius: 999px;
+  transition: inline-size 0.3s ease;
+}
+
+progress.city-progress-bar::-moz-progress-bar {
+  background: var(--progress-bar-fill, #4a6b46);
+  border-radius: 999px;
+  transition: inline-size 0.3s ease;
+}
