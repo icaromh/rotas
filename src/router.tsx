@@ -3,6 +3,9 @@ import { PwaToast } from './components/PwaToast';
 import { Planner } from './pages/Planner';
 import { Preview } from './pages/Preview';
 import { Analytics } from './pages/Analytics';
+import { LiveExplore } from './pages/LiveExplore';
+import { Settings } from './pages/Settings';
+import { About } from './pages/About';
 import { z } from 'zod';
 import { PostHogProvider } from './lib/posthog';
 
@@ -39,13 +42,38 @@ export const previewRoute = createRoute({
   component: Preview,
 });
 
+export const liveRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/live',
+  component: LiveExplore,
+});
+
 export const analyticsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/analytics',
   component: Analytics,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, previewRoute, analyticsRoute]);
+export const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings',
+  component: Settings,
+});
+
+export const aboutRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/about',
+  component: About,
+});
+
+const routeTree = rootRoute.addChildren([
+  indexRoute,
+  previewRoute,
+  liveRoute,
+  analyticsRoute,
+  settingsRoute,
+  aboutRoute,
+]);
 
 export const router = createRouter({ routeTree });
 

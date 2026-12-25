@@ -3,7 +3,6 @@ import { useAppStore } from '../store/useAppStore';
 import { TopNav } from '../components/TopNav';
 import { MapContainer } from '../components/MapContainer';
 import { Sidebar } from '../components/Sidebar';
-import { AboutModal } from '../components/AboutModal';
 import { RouteTimeline } from '../components/RouteTimeline';
 import { useRouteTimeline } from '../hooks/useRouteTimeline';
 import { decodeRoute } from '../utils/routeSharing';
@@ -26,7 +25,6 @@ export const Preview: React.FC = () => {
     neighborhoodName: null,
   });
 
-  const [isAboutOpen, setIsAboutOpen] = useState(false);
   const timeline = useRouteTimeline(routeData.path);
 
   useEffect(() => {
@@ -62,9 +60,7 @@ export const Preview: React.FC = () => {
 
   return (
     <>
-      <TopNav 
-        onOpenAbout={() => setIsAboutOpen(true)}
-      />
+      <TopNav />
       
       <div className="flex-1 relative w-full h-full bg-gray-200 overflow-hidden">
         <MapContainer 
@@ -101,8 +97,6 @@ export const Preview: React.FC = () => {
           onClose={timeline.close}
         />
       </div>
-
-      <AboutModal isOpen={isAboutOpen} onClose={() => setIsAboutOpen(false)} />
     </>
   );
 };

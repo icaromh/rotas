@@ -1,7 +1,9 @@
 {
   "nav": {
     "planner": "Rutas",
+    "live": "En Vivo",
     "analytics": "Analíticas",
+    "settings": "Ajustes",
     "about": "Acerca de"
   },
   "sidebar": {
@@ -39,6 +41,7 @@
     }
   },
   "toolbar": {
+    "drawArea": "Dibujar",
     "newPlan": "Nueva Ruta",
     "plan": "Planear",
     "settings": "Ajustes"
@@ -122,6 +125,8 @@
     "noTracksFound": "No se encontraron recorridos GPS en los archivos seleccionados.",
     "storedCount": "{{count}} guardadas",
     "mapOverlay": "Superposición en el Mapa",
+    "layersButton": "Capas",
+    "manageInSettings": "Gestionar Actividades y Ajustes",
     "showMyPaths": "Mostrar Mis Rutas",
     "color": "Color",
     "opacity": "Opacidad",
@@ -196,7 +201,7 @@
     "toolbarButton": "Completar Mapa",
     "title": "Ruta Automática para Completar Mapa",
     "subtitle": "Genera un circuito de la distancia elegida enfocado en las calles que aún no has recorrido.",
-    "clickMapHint": "Haz clic en cualquier punto del mapa para mover el inicio y ver los radios de 2 / 5 / 10 km.",
+    "clickMapHint": "Haz clic en cualquier punto del mapa para mover el inicio y ver los radios de 2 / 5 / 8 km.",
     "radiusLabel": "Radio",
     "routeLabel": "Ruta",
     "targetDistance": "Distancia Objetivo",
@@ -233,6 +238,17 @@
     "pokemon": "Aventura",
     "parchment": "Atlas RPG",
     "dark": "Nocturno"
+  },
+  "settings": {
+    "title": "Ajustes",
+    "subtitle": "Gestiona tus preferencias de ruta, actividades sincronizadas, capas del mapa e idioma.",
+    "routingSection": "Preferencias de Ruta",
+    "activitiesSection": "Actividades y Capas del Mapa",
+    "appSection": "Aplicación",
+    "language": "Idioma"
+  },
+  "live": {
+    "start": "Iniciar En Vivo"
   },
   "common": {
     "close": "Cerrar"

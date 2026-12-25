@@ -2,6 +2,16 @@ import L from 'leaflet';
 
 export type MapTheme = 'classic' | 'pokemon' | 'pixel' | 'parchment' | 'dark';
 
+/**
+ * Feature flag for experimental fantasy / vector map themes.
+ * Kept in codebase for future rework; when false, UI uses Classic only.
+ */
+export const ENABLE_EXPERIMENTAL_MAP_THEMES = false;
+
+export function getEffectiveMapTheme(theme: MapTheme): MapTheme {
+  return ENABLE_EXPERIMENTAL_MAP_THEMES ? theme : 'classic';
+}
+
 export interface MapThemeOption {
   id: MapTheme;
   labelKey: string;

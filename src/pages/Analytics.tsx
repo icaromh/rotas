@@ -1,13 +1,37 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import * as maplibregl from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import { useTranslation } from 'react-i18next';
 import { TopNav } from '../components/TopNav';
-import { AboutModal } from '../components/AboutModal';
 import { Button } from '../components/ui/Button';
 import { BikeIcon, WalkIcon } from '../components/icons';
 import { useAppStore } from '../store/useAppStore';
-import { getMapTileUrl } from '../utils/mapThemes';
+import { getEffectiveMapTheme } from '../utils/mapThemes';
+import { getMapLibreStyle } from '../map/styles';
+import { MapLibreFogLayer } from '../map/MapLibreFogLayer';
+
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
+
+const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+
+function extendBoundsFromCoords(bounds: maplibregl.LngLatBounds, coords: any): void {
+  if (!Array.isArray(coords) || coords.length === 0) return;
+  if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+    bounds.extend([coords[0], coords[1]]);
+    return;
+  }
+  for (const child of coords) {
+    extendBoundsFromCoords(bounds, child);
+  }
+}
+
+function getGeometryBounds(geometry: any): maplibregl.LngLatBounds | null {
+  if (!geometry?.coordinates) return null;
+  const bounds = new maplibregl.LngLatBounds();
+  extendBoundsFromCoords(bounds, geometry.coordinates);
+  return bounds.isEmpty() ? null : bounds;
+}
 import {
   fetchCitiesForPoints,
   fetchRoadNetworkBbox,
@@ -59,9 +83,10 @@ export const Analytics: React.FC = () => {
   const setSportMode = useAppStore((state) => state.setSportMode);
   const stravaColor = useAppStore((state) => state.stravaColor);
   const stravaOpacity = useAppStore((state) => state.stravaOpacity);
-  const mapTheme = useAppStore((state) => state.mapTheme);
+  const fogMode = useAppStore((state) => state.fogMode);
+  const rawMapTheme = useAppStore((state) => state.mapTheme);
+  const mapTheme = getEffectiveMapTheme(rawMapTheme);
 
-  const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [stravaPaths, setStravaPaths] = useState<ActivityFeatureCollection | null>(null);
   const [showStravaPaths, setShowStravaPaths] = useState(true);
 
@@ -75,48 +100,113 @@ export const Analytics: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const mapRef = useRef<HTMLDivElement>(null);
-  const mapInstance = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const currentTileUrlRef = useRef<string>('');
-  const stravaLayerRef = useRef<L.GeoJSON | null>(null);
-  const cityLayerRef = useRef<L.LayerGroup | null>(null);
-  const streetLayerRef = useRef<L.LayerGroup | null>(null);
+  const mapInstance = useRef<maplibregl.Map | null>(null);
+  const mapLoadedRef = useRef(false);
+  const fogLayerRef = useRef<MapLibreFogLayer | null>(null);
+  const cityMarkersRef = useRef<maplibregl.Marker[]>([]);
   const hasFittedActivitiesRef = useRef(false);
   const autoScanTriggeredRef = useRef<Record<string, boolean>>({});
   const scanAbortRef = useRef<number>(0);
 
-  // Initialize Leaflet map
+  // Initialize MapLibre GL map (unified with Planner)
   useEffect(() => {
     if (!mapRef.current || mapInstance.current) return;
 
-    const map = L.map(mapRef.current, { zoomControl: true }).setView([41.3874, 2.1686], 12);
+    const map = new maplibregl.Map({
+      container: mapRef.current,
+      style: getMapLibreStyle(getEffectiveMapTheme(useAppStore.getState().mapTheme)),
+      center: [2.1686, 41.3874],
+      zoom: 12,
+      attributionControl: { compact: true },
+    });
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     mapInstance.current = map;
 
-    const tileUrl = getMapTileUrl(useAppStore.getState().mapTheme);
-    currentTileUrlRef.current = tileUrl;
+    const setupLayers = () => {
+      mapLoadedRef.current = true;
+      const ensureSource = (id: string) => {
+        if (!map.getSource(id)) {
+          map.addSource(id, { type: 'geojson', data: EMPTY_FC });
+        }
+      };
 
-    tileLayerRef.current = L.tileLayer(tileUrl, {
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 20,
-    }).addTo(map);
+      ensureSource('analytics-strava');
+      if (!map.getLayer('analytics-strava-line')) {
+        map.addLayer({
+          id: 'analytics-strava-line',
+          type: 'line',
+          source: 'analytics-strava',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': stravaColor, 'line-width': 2.2, 'line-opacity': Math.min(0.55, stravaOpacity) },
+        });
+      }
+
+      ensureSource('analytics-cities');
+      if (!map.getLayer('analytics-cities-fill')) {
+        map.addLayer({
+          id: 'analytics-cities-fill',
+          type: 'fill',
+          source: 'analytics-cities',
+          paint: {
+            'fill-color': ['get', 'color'],
+            'fill-opacity': ['case', ['boolean', ['get', 'selected'], false], 0.08, 0.2],
+          },
+        });
+      }
+      if (!map.getLayer('analytics-cities-line')) {
+        map.addLayer({
+          id: 'analytics-cities-line',
+          type: 'line',
+          source: 'analytics-cities',
+          paint: {
+            'line-color': ['case', ['boolean', ['get', 'selected'], false], '#111827', ['get', 'color']],
+            'line-width': ['case', ['boolean', ['get', 'selected'], false], 3, 2],
+          },
+        });
+      }
+
+      ensureSource('analytics-streets-uncovered');
+      if (!map.getLayer('analytics-streets-uncovered-line')) {
+        map.addLayer({
+          id: 'analytics-streets-uncovered-line',
+          type: 'line',
+          source: 'analytics-streets-uncovered',
+          paint: { 'line-color': '#ef4444', 'line-width': 2, 'line-opacity': 0.45 },
+        });
+      }
+
+      ensureSource('analytics-streets-covered');
+      if (!map.getLayer('analytics-streets-covered-line')) {
+        map.addLayer({
+          id: 'analytics-streets-covered-line',
+          type: 'line',
+          source: 'analytics-streets-covered',
+          paint: { 'line-color': '#16a34a', 'line-width': 3.5, 'line-opacity': 0.95 },
+        });
+      }
+
+      map.on('click', 'analytics-cities-fill', (e) => {
+        const key = e.features?.[0]?.properties?.key;
+        if (typeof key === 'string') setSelectedId(key);
+      });
+      map.on('mouseenter', 'analytics-cities-fill', () => {
+        map.getCanvas().style.cursor = 'pointer';
+      });
+      map.on('mouseleave', 'analytics-cities-fill', () => {
+        map.getCanvas().style.cursor = '';
+      });
+    };
+
+    map.on('load', setupLayers);
 
     return () => {
+      mapLoadedRef.current = false;
+      for (const m of cityMarkersRef.current) m.remove();
+      cityMarkersRef.current = [];
       map.remove();
       mapInstance.current = null;
-      tileLayerRef.current = null;
-      currentTileUrlRef.current = '';
     };
   }, []);
-
-  // Switch basemap tiles ONLY when the tile URL actually changes
-  useEffect(() => {
-    const nextUrl = getMapTileUrl(mapTheme);
-    if (tileLayerRef.current && nextUrl !== currentTileUrlRef.current) {
-      currentTileUrlRef.current = nextUrl;
-      tileLayerRef.current.setUrl(nextUrl);
-    }
-  }, [mapTheme]);
 
   // Load saved city-only coverage from cloud or localStorage
   useEffect(() => {
@@ -205,90 +295,103 @@ export const Analytics: React.FC = () => {
     };
   }, [sportCities, completedCities]);
 
-  // Render user's synced tracks cleanly on the map (without Fog of War blocking the view)
+  // Sync Strava tracks + WebGL2 Fog of War onto MapLibre
   useEffect(() => {
     const map = mapInstance.current;
     if (!map) return;
 
-    if (stravaLayerRef.current) {
-      map.removeLayer(stravaLayerRef.current);
-      stravaLayerRef.current = null;
-    }
-
-    if (showStravaPaths && stravaPaths && stravaPaths.features?.length > 0) {
-      stravaLayerRef.current = L.geoJSON(stravaPaths as any, {
-        style: {
-          color: stravaColor,
-          weight: 2,
-          opacity: Math.min(0.5, stravaOpacity),
-        },
-        interactive: false,
-      }).addTo(map);
-
-      if (!hasFittedActivitiesRef.current && stravaLayerRef.current.getBounds().isValid()) {
-        hasFittedActivitiesRef.current = true;
-        map.fitBounds(stravaLayerRef.current.getBounds(), { padding: [40, 40], maxZoom: 13 });
+    const apply = () => {
+      const src = map.getSource('analytics-strava') as maplibregl.GeoJSONSource | undefined;
+      const visible = showStravaPaths && !fogMode && stravaPaths && stravaPaths.features?.length > 0;
+      if (src) src.setData(visible ? (stravaPaths as any) : EMPTY_FC);
+      if (map.getLayer('analytics-strava-line')) {
+        map.setPaintProperty('analytics-strava-line', 'line-color', stravaColor);
+        map.setPaintProperty('analytics-strava-line', 'line-opacity', Math.min(0.55, stravaOpacity));
       }
-    }
-  }, [stravaPaths, showStravaPaths, stravaColor, stravaOpacity]);
 
-  // Render city completion polygons + % badges on map
+      if (fogMode && stravaPaths?.features?.length) {
+        if (!fogLayerRef.current) {
+          fogLayerRef.current = new MapLibreFogLayer(mapTheme === 'pixel' ? 'pixel' : 'clouds');
+        } else {
+          fogLayerRef.current.setMode(mapTheme === 'pixel' ? 'pixel' : 'clouds');
+        }
+        fogLayerRef.current.setData(stravaPaths, []);
+        if (!map.getLayer('rotas-gpu-fog')) {
+          const beforeId = map.getLayer('analytics-cities-fill') ? 'analytics-cities-fill' : undefined;
+          map.addLayer(fogLayerRef.current, beforeId);
+        }
+      } else if (map.getLayer('rotas-gpu-fog')) {
+        map.removeLayer('rotas-gpu-fog');
+      }
+
+      if (!hasFittedActivitiesRef.current && stravaPaths?.features?.length) {
+        const bounds = new maplibregl.LngLatBounds();
+        for (const f of stravaPaths.features) {
+          extendBoundsFromCoords(bounds, f?.geometry?.coordinates);
+        }
+        if (!bounds.isEmpty()) {
+          hasFittedActivitiesRef.current = true;
+          map.fitBounds(bounds, { padding: 40, maxZoom: 13, duration: 450 });
+        }
+      }
+    };
+
+    if (mapLoadedRef.current) {
+      apply();
+    } else {
+      map.once('load', apply);
+    }
+  }, [stravaPaths, showStravaPaths, fogMode, stravaColor, stravaOpacity, mapTheme]);
+
+  // Render city completion polygons + % badges on MapLibre
   useEffect(() => {
     const map = mapInstance.current;
     if (!map) return;
 
-    if (cityLayerRef.current) {
-      map.removeLayer(cityLayerRef.current);
-      cityLayerRef.current = null;
-    }
+    const apply = () => {
+      for (const m of cityMarkersRef.current) m.remove();
+      cityMarkersRef.current = [];
 
-    const withGeom = sportCities.filter((it) => it.geometry);
-    if (withGeom.length === 0) return;
+      const withGeom = sportCities.filter((it) => it.geometry);
+      const features: GeoJSON.Feature[] = [];
 
-    const group = L.layerGroup().addTo(map);
-    cityLayerRef.current = group;
+      for (const item of withGeom) {
+        const pct = getCityPct(item);
+        const color = completionColor(pct);
+        const key = `${item.divisionId}:${item.sport}`;
+        const isSelected = key === selectedId;
 
-    for (const item of withGeom) {
-      const pct = getCityPct(item);
-      const color = completionColor(pct);
-      const key = `${item.divisionId}:${item.sport}`;
-      const isSelected = key === selectedId;
+        features.push({
+          type: 'Feature',
+          properties: { key, color, selected: isSelected },
+          geometry: item.geometry as any,
+        });
 
-      const geoLayer = L.geoJSON(item.geometry as any, {
-        style: {
-          color: isSelected ? '#111827' : color,
-          weight: isSelected ? 3 : 2,
-          fillColor: color,
-          fillOpacity: isSelected ? 0.08 : 0.2,
-        },
-      }).addTo(group);
+        const bounds = getGeometryBounds(item.geometry);
+        if (bounds) {
+          const center = bounds.getCenter();
+          const badge = document.createElement('button');
+          badge.type = 'button';
+          badge.style.cssText = `display:inline-flex;align-items:center;justify-content:center;gap:4px;background:${color};color:#ffffff;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;box-shadow:0 2px 6px rgba(0,0,0,0.28);border:1.5px solid #ffffff;white-space:nowrap;cursor:pointer;`;
+          badge.textContent = `${item.divisionName} · ${pct.toFixed(1)}%`;
+          badge.onclick = () => setSelectedId(key);
 
-      geoLayer.bindTooltip(
-        `<div style="font-weight:700">${item.divisionName}</div><div>${pct.toFixed(1)}% (${(
-          item.coveredMeters / 1000
-        ).toFixed(1)} / ${(item.totalMeters / 1000).toFixed(1)} km)</div>`,
-        { sticky: true, className: 'custom-black-tooltip' }
-      );
-
-      geoLayer.on('click', () => {
-        setSelectedId(key);
-      });
-
-      const bounds = geoLayer.getBounds();
-      if (bounds.isValid()) {
-        const center = bounds.getCenter();
-        L.marker(center, {
-          interactive: false,
-          icon: L.divIcon({
-            className: '',
-            iconSize: [120, 24],
-            iconAnchor: [60, 12],
-            html: `<div style="display:inline-flex;align-items:center;justify-content:center;gap:4px;background:${color};color:#ffffff;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;box-shadow:0 2px 6px rgba(0,0,0,0.28);border:1.5px solid #ffffff;white-space:nowrap;">${item.divisionName} · ${pct.toFixed(
-              1
-            )}%</div>`,
-          }),
-        }).addTo(group);
+          cityMarkersRef.current.push(
+            new maplibregl.Marker({ element: badge, anchor: 'center' })
+              .setLngLat(center)
+              .addTo(map)
+          );
+        }
       }
+
+      const src = map.getSource('analytics-cities') as maplibregl.GeoJSONSource | undefined;
+      if (src) src.setData({ type: 'FeatureCollection', features });
+    };
+
+    if (mapLoadedRef.current) {
+      apply();
+    } else {
+      map.once('load', apply);
     }
   }, [sportCities, selectedId]);
 
@@ -297,39 +400,44 @@ export const Analytics: React.FC = () => {
     const map = mapInstance.current;
     if (!map) return;
 
-    if (streetLayerRef.current) {
-      map.removeLayer(streetLayerRef.current);
-      streetLayerRef.current = null;
-    }
+    const apply = () => {
+      const uncovSrc = map.getSource('analytics-streets-uncovered') as
+        | maplibregl.GeoJSONSource
+        | undefined;
+      const covSrc = map.getSource('analytics-streets-covered') as
+        | maplibregl.GeoJSONSource
+        | undefined;
 
-    const selected = sportCities.find((it) => `${it.divisionId}:${it.sport}` === selectedId);
-    if (!selected || (!selected.coveredSegments?.length && !selected.uncoveredSegments?.length)) {
-      return;
-    }
+      const selected = sportCities.find((it) => `${it.divisionId}:${it.sport}` === selectedId);
+      if (!selected || (!selected.coveredSegments?.length && !selected.uncoveredSegments?.length)) {
+        uncovSrc?.setData(EMPTY_FC);
+        covSrc?.setData(EMPTY_FC);
+        return;
+      }
 
-    const group = L.layerGroup().addTo(map);
-    streetLayerRef.current = group;
+      const toFC = (segs?: [[number, number], [number, number]][]): GeoJSON.FeatureCollection => ({
+        type: 'FeatureCollection',
+        features: (segs || []).map(([a, b]) => ({
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [a[1], a[0]],
+              [b[1], b[0]],
+            ],
+          },
+        })),
+      });
 
-    const renderer = L.canvas({ padding: 0.5 });
+      uncovSrc?.setData(toFC(selected.uncoveredSegments));
+      covSrc?.setData(toFC(selected.coveredSegments));
+    };
 
-    if (selected.uncoveredSegments?.length) {
-      L.polyline(selected.uncoveredSegments as any, {
-        renderer,
-        color: '#ef4444',
-        weight: 2,
-        opacity: 0.45,
-        interactive: false,
-      }).addTo(group);
-    }
-
-    if (selected.coveredSegments?.length) {
-      L.polyline(selected.coveredSegments as any, {
-        renderer,
-        color: '#16a34a',
-        weight: 3.5,
-        opacity: 0.95,
-        interactive: false,
-      }).addTo(group);
+    if (mapLoadedRef.current) {
+      apply();
+    } else {
+      map.once('load', apply);
     }
   }, [sportCities, selectedId]);
 
@@ -510,9 +618,9 @@ export const Analytics: React.FC = () => {
     if (!map) return;
 
     if (item.geometry) {
-      const layer = L.geoJSON(item.geometry as any);
-      if (layer.getBounds().isValid()) {
-        map.fitBounds(layer.getBounds(), { padding: [40, 40], maxZoom: 14 });
+      const bounds = getGeometryBounds(item.geometry);
+      if (bounds) {
+        map.fitBounds(bounds, { padding: 40, maxZoom: 14, duration: 450 });
         return;
       }
     }
@@ -521,10 +629,10 @@ export const Analytics: React.FC = () => {
       const [minLat, minLng, maxLat, maxLng] = item.bbox;
       map.fitBounds(
         [
-          [minLat, minLng],
-          [maxLat, maxLng],
+          [minLng, minLat],
+          [maxLng, maxLat],
         ],
-        { padding: [40, 40], maxZoom: 14 }
+        { padding: 40, maxZoom: 14, duration: 450 }
       );
     }
   };
@@ -534,7 +642,6 @@ export const Analytics: React.FC = () => {
   return (
     <>
       <TopNav
-        onOpenAbout={() => setIsAboutOpen(true)}
         onStravaPathsFetched={setStravaPaths}
         stravaPaths={stravaPaths}
         showStravaPaths={showStravaPaths}
@@ -764,12 +871,10 @@ export const Analytics: React.FC = () => {
         </aside>
 
         {/* Right / Top Interactive City Map */}
-        <div className={`flex-1 relative min-h-[40vh] map-theme-${mapTheme}`}>
-          <div ref={mapRef} className="absolute inset-0 z-0" />
+        <div className="flex-1 relative min-h-[40vh] h-full">
+          <div ref={mapRef} className="w-full h-full" />
         </div>
       </div>
-
-      <AboutModal isOpen={isAboutOpen} onClose={() => setIsAboutOpen(false)} />
     </>
   );
 };

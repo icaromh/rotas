@@ -4,8 +4,6 @@ import { TopNav } from '../components/TopNav';
 import { MapContainer, type PolygonAction } from '../components/MapContainer';
 import { Sidebar } from '../components/Sidebar';
 import { Toolbar } from '../components/Toolbar';
-import { PreferencesModal } from '../components/PreferencesModal';
-import { AboutModal } from '../components/AboutModal';
 import { GapFillBar } from '../components/GapFillBar';
 import { Loader } from '../components/Loader';
 import { RouteTimeline } from '../components/RouteTimeline';
@@ -37,8 +35,6 @@ export const Planner: React.FC = () => {
     neighborhoodName: null,
   });
 
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [gapFillCenter, setGapFillCenter] = useState<{ lat: number; lng: number } | null>(null);
   const [gapFillTargetKm, setGapFillTargetKm] = useState<number>(5);
   const [isDrawingPolygon, setIsDrawingPolygon] = useState(false);
@@ -296,8 +292,8 @@ export const Planner: React.FC = () => {
   }) => {
     setGapFillCenter(null);
     const activeMode = useAppStore.getState().sportMode;
-    // Realistic loop footprint radius (~L / 3.5, with small margin so the solver can explore cleanly)
-    const fetchRadiusKm = Math.max(0.5, Math.min(4.2, targetDistanceKm / 3.0));
+    // Tight urban exploration footprint matching the visual ring (~sqrt(km) * 0.28)
+    const fetchRadiusKm = Math.max(0.28, Math.min(1.5, Math.sqrt(targetDistanceKm) * 0.28));
     // Build a 16-vertex circular polygon of fetchRadiusKm around startPoint
     const latDeg = fetchRadiusKm / 111.32;
     const lngDeg = fetchRadiusKm / (111.32 * Math.cos((startPoint.lat * Math.PI) / 180));
@@ -324,8 +320,7 @@ export const Planner: React.FC = () => {
 
   return (
     <>
-      <TopNav 
-        onOpenAbout={() => setIsAboutOpen(true)}
+      <TopNav
         onStravaPathsFetched={setStravaPaths}
         stravaPaths={stravaPaths}
         showStravaPaths={showStravaPaths}
@@ -370,8 +365,7 @@ export const Planner: React.FC = () => {
             onSportChange={handleSportSwitch}
             onTweakRegenerate={handlePreviewTweak}
           />
-          <Toolbar 
-            onOpenSettings={() => setIsSettingsOpen(true)}
+          <Toolbar
             onOpenGapFill={handleOpenGapFill}
             onGenerate={handleGenerate}
             isDoneMode={isDoneMode}
@@ -400,7 +394,6 @@ export const Planner: React.FC = () => {
         />
       </div>
 
-      <PreferencesModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
       <GapFillBar
         isOpen={Boolean(gapFillCenter)}
         center={gapFillCenter}
@@ -417,7 +410,6 @@ export const Planner: React.FC = () => {
           }
         }}
       />
-      <AboutModal isOpen={isAboutOpen} onClose={() => setIsAboutOpen(false)} />
       <Loader {...loader} nonBlocking={planningState.active} />
     </>
   );

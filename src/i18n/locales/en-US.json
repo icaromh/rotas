@@ -1,7 +1,9 @@
 {
   "nav": {
     "planner": "Planner",
+    "live": "Live",
     "analytics": "Analytics",
+    "settings": "Settings",
     "about": "About"
   },
   "sidebar": {
@@ -39,6 +41,7 @@
     }
   },
   "toolbar": {
+    "drawArea": "Draw",
     "newPlan": "New Plan",
     "plan": "Plan",
     "settings": "Settings"
@@ -122,6 +125,8 @@
     "noTracksFound": "No GPS tracks found in the selected file(s).",
     "storedCount": "{{count}} saved",
     "mapOverlay": "Map Overlay",
+    "layersButton": "Layers",
+    "manageInSettings": "Manage Activities & Settings",
     "showMyPaths": "Show My Paths",
     "color": "Color",
     "opacity": "Opacity",
@@ -196,7 +201,7 @@
     "toolbarButton": "Gap Fill",
     "title": "Auto Gap-Fill Loop",
     "subtitle": "Generate a loop of your chosen distance focusing on streets you haven't completed yet.",
-    "clickMapHint": "Click anywhere on the map to move the start point and see 2 / 5 / 10 km rings.",
+    "clickMapHint": "Click anywhere on the map to move the start point and see 2 / 5 / 8 km rings.",
     "radiusLabel": "Radius",
     "routeLabel": "Loop",
     "targetDistance": "Target Distance",
@@ -233,6 +238,17 @@
     "pokemon": "Adventure",
     "parchment": "RPG Atlas",
     "dark": "Night"
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Manage your routing defaults, synced activities, overlay style, and app preferences.",
+    "routingSection": "Routing Defaults",
+    "activitiesSection": "Activities & Map Overlay",
+    "appSection": "App",
+    "language": "Language"
+  },
+  "live": {
+    "start": "Start Live"
   },
   "common": {
     "close": "Close"

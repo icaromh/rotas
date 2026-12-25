@@ -1,12 +1,10 @@
 import React from 'react';
 import { useAppStore } from '../store/useAppStore';
-import { ChevronDownIcon, SettingsIcon, RefreshIcon, RouteIcon, BikeIcon, WalkIcon } from './icons';
-import { Button } from './ui/Button';
+import { RouteIcon, BikeIcon, WalkIcon } from './icons';
 import { useTranslation } from 'react-i18next';
 import { usePostHog } from 'posthog-js/react';
 
 interface Props {
-  onOpenSettings: () => void;
   onOpenGapFill: () => void;
   onGenerate: () => void;
   isDoneMode: boolean;
@@ -19,7 +17,6 @@ interface Props {
 }
 
 export const Toolbar: React.FC<Props> = ({
-  onOpenSettings,
   onOpenGapFill,
   onGenerate,
   isDoneMode,
@@ -35,186 +32,172 @@ export const Toolbar: React.FC<Props> = ({
   const { t } = useTranslation();
   const posthog = usePostHog();
 
+  if (isDoneMode) return null;
+
+  const handleSportChange = (newMode: 'bike' | 'walk') => {
+    if (newMode === sportMode) return;
+    posthog.capture('sport_mode_changed', {
+      from_mode: sportMode,
+      to_mode: newMode,
+    });
+    setSportMode(newMode);
+  };
+
   return (
-    <div className="flex-1 flex justify-between items-start pointer-events-none">
-      {/* Left Side: Tools + Dropdown */}
+    <div className="flex-1 flex flex-col items-center pointer-events-none gap-2">
+      {/* Unified Centered Planning Dock */}
       <div
         id="desktop-tools"
-        className={`flex flex-col md:flex-row items-start gap-3 pointer-events-auto transition-all ${
-          isDoneMode ? 'hidden' : ''
-        }`}
+        className="pointer-events-auto bg-white/95 backdrop-blur-md shadow-xl border border-gray-200/80 rounded-full p-1.5 flex items-center gap-1 md:gap-1.5 max-w-full"
       >
-        {/* Native Polygon Draw Controls + Smart Magic Wand */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Draw Area */}
+        <button
+          type="button"
+          id="draw-polygon-btn"
+          onClick={() => (isDrawingPolygon ? onPolygonAction('cancel') : onStartDrawing())}
+          title={t('draw.drawPolygon')}
+          aria-label={t('draw.drawPolygon')}
+          aria-pressed={isDrawingPolygon}
+          className={`flex items-center justify-center gap-1.5 rounded-full h-9 px-3 text-xs font-bold transition-colors cursor-pointer ${
+            isDrawingPolygon
+              ? 'bg-[#4a6b46] text-white shadow-xs'
+              : 'hover:bg-gray-100 text-gray-700'
+          }`}
+        >
+          <img
+            src="/icons/draw-polygon.svg"
+            width="16"
+            height="16"
+            alt=""
+            className={isDrawingPolygon ? 'invert brightness-0' : ''}
+          />
+          <span className="hidden sm:inline">{t('toolbar.drawArea')}</span>
+        </button>
+
+        {/* Delete drawn polygon */}
+        {!isDrawingPolygon && hasDrawnPolygon && (
           <button
             type="button"
-            id="draw-polygon-btn"
-            onClick={() => (isDrawingPolygon ? onPolygonAction('cancel') : onStartDrawing())}
-            title={t('draw.drawPolygon')}
-            aria-label={t('draw.drawPolygon')}
-            aria-pressed={isDrawingPolygon}
-            className={`flex items-center justify-center rounded-full shadow-lg border h-11 w-11 transition-colors cursor-pointer ${
-              isDrawingPolygon
-                ? 'bg-[#4a6b46] border-[#4a6b46] text-white'
-                : 'bg-white hover:bg-gray-50 border-gray-200 text-gray-800'
+            id="delete-polygon-btn"
+            onClick={() => onPolygonAction('clear')}
+            title={t('draw.deletePolygon')}
+            aria-label={t('draw.deletePolygon')}
+            className="flex items-center justify-center hover:bg-red-50 text-red-600 rounded-full h-9 w-9 transition-colors cursor-pointer"
+          >
+            <img src="/icons/delete-polygon.svg" width="16" height="16" alt="" />
+          </button>
+        )}
+
+        {/* Smart Magic Wand (Gap-Fill) */}
+        <button
+          type="button"
+          id="gap-fill-btn"
+          onClick={onOpenGapFill}
+          title={t('gapFill.title')}
+          aria-pressed={isGapFillOpen}
+          className={`flex items-center justify-center gap-1.5 rounded-full h-9 px-3 text-xs font-bold transition-colors cursor-pointer ${
+            isGapFillOpen
+              ? 'bg-[#4a6b46] text-white shadow-xs'
+              : 'hover:bg-gray-100 text-gray-700'
+          }`}
+        >
+          <img
+            src="/icons/magic-wand.svg"
+            width="15"
+            height="15"
+            alt=""
+            className={isGapFillOpen ? 'invert brightness-0' : ''}
+          />
+          <span className="hidden sm:inline">{t('gapFill.toolbarButton')}</span>
+        </button>
+
+        <div className="w-px h-5 bg-gray-200 mx-0.5" />
+
+        {/* Compact Sport Switcher */}
+        <div
+          role="group"
+          aria-label={t('preferences.sport.title')}
+          className="flex items-center bg-gray-100 rounded-full p-0.5"
+        >
+          <button
+            type="button"
+            onClick={() => handleSportChange('bike')}
+            title={t('preferences.sport.cycling')}
+            aria-label={t('preferences.sport.cycling')}
+            aria-pressed={sportMode === 'bike'}
+            className={`flex items-center justify-center h-8 w-8 rounded-full transition-all cursor-pointer ${
+              sportMode === 'bike'
+                ? 'bg-white text-gray-900 shadow-xs'
+                : 'text-gray-500 hover:text-gray-800'
             }`}
           >
-            <img
-              src="/icons/draw-polygon.svg"
-              width="18"
-              height="18"
-              alt=""
-              className={isDrawingPolygon ? 'invert brightness-0' : ''}
-            />
+            <BikeIcon size={16} />
           </button>
+          <button
+            type="button"
+            onClick={() => handleSportChange('walk')}
+            title={t('preferences.sport.walking')}
+            aria-label={t('preferences.sport.walking')}
+            aria-pressed={sportMode === 'walk'}
+            className={`flex items-center justify-center h-8 w-8 rounded-full transition-all cursor-pointer ${
+              sportMode === 'walk'
+                ? 'bg-white text-gray-900 shadow-xs'
+                : 'text-gray-500 hover:text-gray-800'
+            }`}
+          >
+            <WalkIcon size={16} />
+          </button>
+        </div>
 
-          {isDrawingPolygon && (
-            <div className="flex items-center gap-1.5 bg-gray-900/95 text-white px-2 py-1.5 rounded-full shadow-xl border border-white/10">
-              {draftVertexCount >= 3 && (
-                <button
-                  type="button"
-                  id="draw-finish-btn"
-                  onClick={() => onPolygonAction('finish')}
-                  className="px-2.5 py-1 rounded-full bg-[#4a6b46] hover:bg-[#5c8457] text-xs font-bold transition-colors cursor-pointer"
-                >
-                  {t('draw.finish')}
-                </button>
-              )}
-              {draftVertexCount >= 1 && (
-                <button
-                  type="button"
-                  id="draw-undo-btn"
-                  onClick={() => onPolygonAction('undo')}
-                  className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  {t('draw.deleteLastPoint')}
-                </button>
-              )}
-              <button
-                type="button"
-                id="draw-cancel-btn"
-                onClick={() => onPolygonAction('cancel')}
-                className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors cursor-pointer"
-              >
-                {t('draw.cancel')}
-              </button>
-            </div>
-          )}
+        <div className="w-px h-5 bg-gray-200 mx-0.5" />
 
-          {!isDrawingPolygon && hasDrawnPolygon && (
+        {/* Primary Plan CTA right in the unified bar */}
+        <button
+          type="button"
+          id="generate-btn"
+          onClick={onGenerate}
+          className={`flex items-center justify-center gap-1.5 rounded-full h-9 px-4 text-xs font-extrabold transition-all cursor-pointer ${
+            hasDrawnPolygon
+              ? 'bg-[#4a6b46] hover:bg-[#3d593a] text-white shadow-sm'
+              : 'bg-gray-900 hover:bg-gray-800 text-white'
+          }`}
+        >
+          <RouteIcon size={15} />
+          <span>{t('toolbar.plan')}</span>
+        </button>
+      </div>
+
+      {/* Inline Drawing Controls Pill (only while actively drawing) */}
+      {isDrawingPolygon && (
+        <div className="pointer-events-auto flex items-center gap-1.5 bg-gray-900/95 text-white px-2.5 py-1.5 rounded-full shadow-xl border border-white/10">
+          {draftVertexCount >= 3 && (
             <button
               type="button"
-              id="delete-polygon-btn"
-              onClick={() => onPolygonAction('clear')}
-              title={t('draw.deletePolygon')}
-              aria-label={t('draw.deletePolygon')}
-              className="flex items-center justify-center bg-white hover:bg-red-50 text-red-600 rounded-full shadow-lg border border-gray-200 h-11 w-11 transition-colors cursor-pointer"
+              id="draw-finish-btn"
+              onClick={() => onPolygonAction('finish')}
+              className="px-3 py-1 rounded-full bg-[#4a6b46] hover:bg-[#5c8457] text-xs font-bold transition-colors cursor-pointer"
             >
-              <img src="/icons/delete-polygon.svg" width="18" height="18" alt="" />
+              {t('draw.finish')}
             </button>
           )}
-
-          {/* Smart Magic Wand: Auto Gap-Fill Uncovered Route */}
+          {draftVertexCount >= 1 && (
+            <button
+              type="button"
+              id="draw-undo-btn"
+              onClick={() => onPolygonAction('undo')}
+              className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              {t('draw.deleteLastPoint')}
+            </button>
+          )}
           <button
             type="button"
-            id="gap-fill-btn"
-            onClick={onOpenGapFill}
-            title={t('gapFill.title')}
-            aria-pressed={isGapFillOpen}
-            className={`flex items-center justify-center gap-1.5 rounded-full shadow-lg border h-11 px-3 md:px-3.5 text-xs font-extrabold transition-colors cursor-pointer ${
-              isGapFillOpen
-                ? 'bg-[#4a6b46] text-white border-[#4a6b46]'
-                : 'bg-white hover:bg-gray-50 text-gray-800 border-gray-200'
-            }`}
+            id="draw-cancel-btn"
+            onClick={() => onPolygonAction('cancel')}
+            className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors cursor-pointer"
           >
-            <img
-              src="/icons/magic-wand.svg"
-              width="16"
-              height="16"
-              alt=""
-              className={isGapFillOpen ? 'invert brightness-0' : ''}
-            />
-            <span className="hidden md:inline">{t('gapFill.toolbarButton')}</span>
+            {t('draw.cancel')}
           </button>
-        </div>
-
-        <div className="flex flex-col md:flex-row items-center gap-3">
-          {/* Sport Dropdown */}
-          <div className="flex relative bg-white rounded-full shadow-lg border border-gray-200 items-center justify-center h-11 w-11 md:w-auto md:pl-4 md:pr-3 hover:bg-gray-50 transition-colors cursor-pointer group">
-            <div className="pointer-events-none flex items-center md:pr-6">
-              <span className="hidden md:inline text-sm font-extrabold text-gray-800">
-                {sportMode === 'bike'
-                  ? t('preferences.sport.cycling')
-                  : t('preferences.sport.walking')}
-              </span>
-              <span className="md:hidden text-gray-800 flex items-center justify-center">
-                {sportMode === 'bike' ? <BikeIcon size={20} /> : <WalkIcon size={20} />}
-              </span>
-            </div>
-
-            <ChevronDownIcon className="hidden md:block w-4 h-4 text-gray-500 absolute right-3 pointer-events-none" />
-
-            <select
-              id="sport-select"
-              value={sportMode}
-              onChange={(e) => {
-                const newMode = e.target.value as 'bike' | 'walk';
-                posthog.capture('sport_mode_changed', {
-                  from_mode: sportMode,
-                  to_mode: newMode,
-                });
-                setSportMode(newMode);
-              }}
-              className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-            >
-              <option value="bike">{t('preferences.sport.cycling')}</option>
-              <option value="walk">{t('preferences.sport.walking')}</option>
-            </select>
-          </div>
-
-          {/* Settings Button */}
-          <Button
-            id="settings-btn"
-            onClick={onOpenSettings}
-            variant="icon"
-            size="icon"
-            className="flex"
-          >
-            <SettingsIcon size={18} />
-          </Button>
-        </div>
-      </div>
-
-      {/* Right Side: Generate Button (Desktop) */}
-      <div id="desktop-generate-wrapper" className="pointer-events-auto ml-auto hidden md:block">
-        <Button id="generate-btn" onClick={onGenerate} variant="primary" size="md" className="h-11">
-          {isDoneMode ? (
-            <>
-              <RefreshIcon size={18} />
-              {t('toolbar.newPlan')}
-            </>
-          ) : (
-            <>
-              <RouteIcon size={18} />
-              {t('toolbar.plan')}
-            </>
-          )}
-        </Button>
-      </div>
-
-      {/* Bottom Center: Generate FAB (Mobile) */}
-      {!isDoneMode && !isGapFillOpen && (
-        <div className="md:hidden fixed bottom-6 left-1/2 -translate-x-1/2 pointer-events-auto z-[1000] pb-env-safe">
-          <Button
-            id="mobile-generate-fab"
-            onClick={onGenerate}
-            variant="primary"
-            size="lg"
-            className="shadow-2xl px-8 rounded-full h-14 text-base tracking-wide"
-          >
-            <RouteIcon size={20} />
-            {t('toolbar.plan')}
-          </Button>
         </div>
       )}
     </div>

@@ -14,7 +14,7 @@ interface Props {
   onGenerate: () => void;
 }
 
-const LOOP_PRESETS = [2, 5, 10];
+const LOOP_PRESETS = [2, 5, 8];
 
 export const GapFillBar: React.FC<Props> = ({
   isOpen,
@@ -107,11 +107,11 @@ export const GapFillBar: React.FC<Props> = ({
               id="gapfill-bar-km"
               type="number"
               min={1}
-              max={50}
+              max={25}
               step={0.5}
               value={targetDistanceKm}
               onChange={(e) =>
-                onTargetDistanceChange(Math.max(1, Math.min(50, parseFloat(e.target.value) || 5)))
+                onTargetDistanceChange(Math.max(1, Math.min(25, parseFloat(e.target.value) || 5)))
               }
               aria-label={t('gapFill.targetDistance')}
               className="w-16 px-2 py-1 rounded-lg border border-gray-200 text-xs font-extrabold text-gray-900 text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-[#4a6b46]"

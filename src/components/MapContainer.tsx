@@ -9,7 +9,11 @@ import { AlertModal } from './AlertModal';
 import { useAppStore } from '../store/useAppStore';
 import { buildCumulativeDistances, slicePathAtDistance } from '../utils/routeTimeline';
 import { useLiveExplore } from '../hooks/useLiveExplore';
-import { getPixelExplorerSvg } from '../utils/mapThemes';
+import {
+  ENABLE_EXPERIMENTAL_MAP_THEMES,
+  getEffectiveMapTheme,
+  getPixelExplorerSvg,
+} from '../utils/mapThemes';
 import { getMapLibreStyle, is3DVectorTheme } from '../map/styles';
 import { MapLibreFogLayer } from '../map/MapLibreFogLayer';
 import {
@@ -70,7 +74,7 @@ function polygonAreaKm2(pts: LatLng[]): number {
 }
 
 function loopToRadiusKm(loopKm: number): number {
-  return Math.max(0.4, Math.min(4.2, loopKm / 3.5));
+  return Math.max(0.18, Math.min(1.1, Math.sqrt(loopKm) * 0.22));
 }
 
 function createCircleRing(center: LatLng, radiusKm: number, steps = 64): [number, number][] {
@@ -174,15 +178,17 @@ export const MapContainer: React.FC<Props> = ({
 
   const [isAlertOpen, setIsAlertOpen] = useState(false);
   const [alertMessage, setAlertMessage] = useState('');
-  const [is3D, setIs3D] = useState(() => is3DVectorTheme(useAppStore.getState().mapTheme));
+  const [is3D, setIs3D] = useState(() =>
+    is3DVectorTheme(getEffectiveMapTheme(useAppStore.getState().mapTheme))
+  );
 
   const stravaOpacity = useAppStore((state) => state.stravaOpacity);
   const stravaColor = useAppStore((state) => state.stravaColor);
   const fogMode = useAppStore((state) => state.fogMode);
-  const mapTheme = useAppStore((state) => state.mapTheme);
+  const rawMapTheme = useAppStore((state) => state.mapTheme);
+  const mapTheme = getEffectiveMapTheme(rawMapTheme);
   const sportMode = useAppStore((state) => state.sportMode);
   const liveExplore = useAppStore((state) => state.liveExplore);
-  const setLiveExplore = useAppStore((state) => state.setLiveExplore);
   const { position: livePosition, trail: liveTrail } = useLiveExplore(liveExplore);
 
   // Latest-state refs for event handlers and style.load re-hydration
@@ -360,7 +366,7 @@ export const MapContainer: React.FC<Props> = ({
       return;
     }
 
-    const presetsKm = [10, 5, 2];
+    const presetsKm = [8, 5, 2];
     const features: GeoJSON.Feature[] = [];
 
     for (const loopKm of presetsKm) {
@@ -658,7 +664,7 @@ export const MapContainer: React.FC<Props> = ({
   useEffect(() => {
     if (!mapRef.current || mapInstance.current) return;
 
-    const initialTheme = useAppStore.getState().mapTheme;
+    const initialTheme = getEffectiveMapTheme(useAppStore.getState().mapTheme);
     const map = new maplibregl.Map({
       container: mapRef.current,
       style: getMapLibreStyle(initialTheme),
@@ -993,21 +999,23 @@ export const MapContainer: React.FC<Props> = ({
         <div className="w-full h-full" ref={mapRef} id="map-container" />
       </div>
 
-      {/* Floating 2D/3D Pitch Toggle & GPS Locate Control */}
+      {/* Floating Controls (2D/3D only when experimental vector themes are enabled + GPS Locate) */}
       <div className="absolute top-20 right-3 md:top-auto md:bottom-8 md:right-3 z-[1001] flex flex-col gap-2 pointer-events-auto">
-        <button
-          type="button"
-          id="toggle-3d-btn"
-          onClick={handleToggle3D}
-          title={t('map.toggle3d')}
-          className={`w-9 h-9 rounded-xl shadow-md border text-xs font-extrabold flex items-center justify-center transition-colors cursor-pointer ${
-            is3D
-              ? 'bg-[#4a6b46] text-white border-[#4a6b46]'
-              : 'bg-white text-gray-800 border-gray-200 hover:bg-gray-50'
-          }`}
-        >
-          {is3D ? '3D' : '2D'}
-        </button>
+        {ENABLE_EXPERIMENTAL_MAP_THEMES && (
+          <button
+            type="button"
+            id="toggle-3d-btn"
+            onClick={handleToggle3D}
+            title={t('map.toggle3d')}
+            className={`w-9 h-9 rounded-xl shadow-md border text-xs font-extrabold flex items-center justify-center transition-colors cursor-pointer ${
+              is3D
+                ? 'bg-[#4a6b46] text-white border-[#4a6b46]'
+                : 'bg-white text-gray-800 border-gray-200 hover:bg-gray-50'
+            }`}
+          >
+            {is3D ? '3D' : '2D'}
+          </button>
+        )}
         <button
           type="button"
           id="locate-me-btn"
@@ -1018,22 +1026,6 @@ export const MapContainer: React.FC<Props> = ({
           <img src="/icons/gps-locate.svg" width="16" height="16" alt="" />
         </button>
       </div>
-
-      {liveExplore && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[1001] pointer-events-auto">
-          <div className="flex items-center gap-2 bg-gray-900/90 text-white text-xs font-bold px-3.5 py-2 rounded-full shadow-xl border border-white/15 backdrop-blur-md whitespace-nowrap">
-            <span className="w-2.5 h-2.5 rounded-full bg-blue-400 animate-pulse" />
-            <span>{t('activities.liveExploreActive')}</span>
-            <button
-              type="button"
-              onClick={() => setLiveExplore(false)}
-              className="ml-1 px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-extrabold cursor-pointer"
-            >
-              {t('sidebar.actions.stop')}
-            </button>
-          </div>
-        </div>
-      )}
 
       <AlertModal
         isOpen={isAlertOpen}

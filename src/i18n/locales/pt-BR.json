@@ -1,7 +1,9 @@
 {
   "nav": {
     "planner": "Rotas",
+    "live": "Ao Vivo",
     "analytics": "Análises",
+    "settings": "Ajustes",
     "about": "Sobre"
   },
   "sidebar": {
@@ -39,6 +41,7 @@
     }
   },
   "toolbar": {
+    "drawArea": "Desenhar",
     "newPlan": "Nova Rota",
     "plan": "Planejar",
     "settings": "Ajustes"
@@ -122,6 +125,8 @@
     "noTracksFound": "Nenhum trajeto GPS encontrado nos arquivos selecionados.",
     "storedCount": "{{count}} salvas",
     "mapOverlay": "Sobreposição no Mapa",
+    "layersButton": "Camadas",
+    "manageInSettings": "Gerenciar Atividades e Ajustes",
     "showMyPaths": "Mostrar Meus Trajetos",
     "color": "Cor",
     "opacity": "Opacidade",
@@ -196,7 +201,7 @@
     "toolbarButton": "Completar Mapa",
     "title": "Rota Automática para Completar Mapa",
     "subtitle": "Gere um circuito com a distância escolhida focado nas ruas que você ainda não percorreu.",
-    "clickMapHint": "Clique em qualquer ponto do mapa para mover a partida e ver os raios de 2 / 5 / 10 km.",
+    "clickMapHint": "Clique em qualquer ponto do mapa para mover a partida e ver os raios de 2 / 5 / 8 km.",
     "radiusLabel": "Raio",
     "routeLabel": "Rota",
     "targetDistance": "Distância Alvo",
@@ -233,6 +238,17 @@
     "pokemon": "Aventura",
     "parchment": "Atlas RPG",
     "dark": "Noturno"
+  },
+  "settings": {
+    "title": "Ajustes",
+    "subtitle": "Gerencie padrões de rota, atividades sincronizadas, camadas do mapa e idioma.",
+    "routingSection": "Padrões de Rota",
+    "activitiesSection": "Atividades e Camadas do Mapa",
+    "appSection": "Aplicativo",
+    "language": "Idioma"
+  },
+  "live": {
+    "start": "Iniciar Ao Vivo"
   },
   "common": {
     "close": "Fechar"
