@@ -264,7 +264,13 @@
     "generateButton": "Trazar por Calles Nuevas"
   },
   "live": {
-    "start": "Iniciar En Vivo"
+    "start": "Iniciar En Vivo",
+    "followRoute": "Navegar en Vivo",
+    "followShort": "En Vivo",
+    "offRoute": "Fuera de Ruta",
+    "left": "restantes",
+    "waitingGps": "Esperando GPS...",
+    "clearRoute": "Quitar ruta"
   },
   "common": {
     "close": "Cerrar"

@@ -4,7 +4,7 @@ import { StopCircleIcon, PlayCircleIcon, ShareIcon, RefreshIcon, BikeIcon, WalkI
 import { Button } from './ui/Button';
 import { ExportGpxButton } from './ExportGpxButton';
 import { encodeRoute } from '../utils/routeSharing';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { usePostHog } from 'posthog-js/react';
 
@@ -48,10 +48,24 @@ export const Sidebar: React.FC<Props> = ({
   const setAvoidCompleted = useAppStore(state => state.setAvoidCompleted);
   const closeLoop = useAppStore(state => state.closeLoop);
   const setCloseLoop = useAppStore(state => state.setCloseLoop);
+  const setActiveLiveRoute = useAppStore(state => state.setActiveLiveRoute);
+  const setLiveExplore = useAppStore(state => state.setLiveExplore);
   const [isTuneOpen, setIsTuneOpen] = useState(false);
   const [isMobileExpanded, setIsMobileExpanded] = useState(false);
   const { t } = useTranslation();
   const posthog = usePostHog();
+  const navigate = useNavigate();
+
+  const handleFollowLive = () => {
+    if (currentPathData.length < 2) return;
+    setActiveLiveRoute({
+      path: currentPathData,
+      name: currentNeighborhoodName,
+      distanceKm: currentDistanceKm,
+    });
+    setLiveExplore(true);
+    void navigate({ to: '/live' });
+  };
 
   if (!isDoneMode && !isSharedView) return null;
 
@@ -141,6 +155,16 @@ export const Sidebar: React.FC<Props> = ({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
+            onClick={handleFollowLive}
+            className="flex items-center gap-1 bg-blue-600 text-white text-xs font-bold px-2.5 py-1.5 rounded-full shadow-xs cursor-pointer"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <polygon points="3 11 22 2 13 21 11 13 3 11" />
+            </svg>
+            {t('live.followShort')}
+          </button>
+          <button
+            type="button"
             onClick={() => {
               posthog.capture('route_preview_toggled', {
                 action: isPreviewing ? 'stopped' : 'started',
@@ -149,9 +173,9 @@ export const Sidebar: React.FC<Props> = ({
               });
               onPreviewToggle();
             }}
-            className="flex items-center gap-1 bg-[#4a6b46] text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-xs cursor-pointer"
+            className="flex items-center gap-1 bg-[#4a6b46] text-white text-xs font-bold px-2.5 py-1.5 rounded-full shadow-xs cursor-pointer"
           >
-            <PlayCircleIcon className="w-4 h-4" />
+            <PlayCircleIcon className="w-3.5 h-3.5" />
             {t('sidebar.actions.preview')}
           </button>
         </div>
@@ -391,6 +415,21 @@ export const Sidebar: React.FC<Props> = ({
           isMobileExpanded ? 'flex' : 'hidden md:flex'
         } shrink-0 flex-col gap-2.5 md:gap-3 p-3 md:p-5 bg-white md:bg-[#f8f7f5] border-t border-gray-100`}
       >
+        <Button
+          id="follow-live-btn"
+          type="button"
+          onClick={handleFollowLive}
+          variant="primary"
+          size="md"
+          fullWidth
+          className="bg-blue-600 hover:bg-blue-700 text-white text-sm shadow-sm"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="3 11 22 2 13 21 11 13 3 11" />
+          </svg>
+          {t('live.followRoute')}
+        </Button>
+
         <div className="grid grid-cols-2 gap-2">
           <Button
             id="preview-btn"

@@ -16,9 +16,16 @@ const AppStateSchema = z.object({
 
 type AppState = z.infer<typeof AppStateSchema>;
 
+export interface ActiveLiveRoute {
+  path: { lat: number; lng: number }[];
+  name: string | null;
+  distanceKm: number;
+}
+
 interface AppStore extends AppState {
   user: AuthUser | null;
   liveExplore: boolean;
+  activeLiveRoute: ActiveLiveRoute | null;
   setUser: (user: AuthUser | null) => void;
   setSportMode: (mode: AppState['sportMode']) => void;
   setBufferMeters: (meters: number) => void;
@@ -28,6 +35,7 @@ interface AppStore extends AppState {
   setFogMode: (fog: boolean) => void;
   setMapTheme: (theme: AppState['mapTheme']) => void;
   setLiveExplore: (live: boolean) => void;
+  setActiveLiveRoute: (route: ActiveLiveRoute | null) => void;
   setStravaOpacity: (opacity: number) => void;
   setStravaColor: (color: string) => void;
 }
@@ -72,6 +80,7 @@ export const useAppStore = create<AppStore>((set) => {
   return {
     user: null,
     liveExplore: false,
+    activeLiveRoute: null,
     sportMode: 'bike',
     bufferMeters: initialBuffer,
     safetyPreference: initialSafety,
@@ -116,6 +125,7 @@ export const useAppStore = create<AppStore>((set) => {
     },
 
     setLiveExplore: (live) => set({ liveExplore: live }),
+    setActiveLiveRoute: (activeLiveRoute) => set({ activeLiveRoute }),
 
     setStravaOpacity: (opacity) => {
       set({ stravaOpacity: opacity });

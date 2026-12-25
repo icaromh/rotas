@@ -1,19 +1,46 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TopNav } from '../components/TopNav';
 import { MapContainer } from '../components/MapContainer';
+import { XIcon } from '../components/icons';
 import { useAppStore } from '../store/useAppStore';
+import { useLiveExplore } from '../hooks/useLiveExplore';
+import { extractTurnWaypoints } from '../utils/gpxExport';
+import { computeLiveNavStatus, formatCueDistance } from '../utils/liveNavigation';
+
+function cueGlyph(name: string, type: string): string {
+  if (type === 'Finish') return '⚑';
+  const lower = name.toLowerCase();
+  if (lower.includes('u-turn')) return '↶';
+  if (lower.includes('left')) return '↰';
+  if (lower.includes('right')) return '↱';
+  return '↑';
+}
 
 export const LiveExplore: React.FC = () => {
   const { t } = useTranslation();
   const liveExplore = useAppStore((state) => state.liveExplore);
   const setLiveExplore = useAppStore((state) => state.setLiveExplore);
   const setFogMode = useAppStore((state) => state.setFogMode);
+  const activeLiveRoute = useAppStore((state) => state.activeLiveRoute);
+  const setActiveLiveRoute = useAppStore((state) => state.setActiveLiveRoute);
 
   const [stravaPaths, setStravaPaths] = useState<any>(null);
   const [showStravaPaths, setShowStravaPaths] = useState(true);
 
-  // Automatically enable Fog of War while on the standalone Live Explore screen
+  const { position: livePosition } = useLiveExplore(liveExplore);
+
+  const routeCues = useMemo(
+    () => (activeLiveRoute ? extractTurnWaypoints(activeLiveRoute.path) : []),
+    [activeLiveRoute]
+  );
+
+  const navStatus = useMemo(() => {
+    if (!activeLiveRoute || !livePosition) return null;
+    return computeLiveNavStatus(livePosition, activeLiveRoute.path, routeCues);
+  }, [activeLiveRoute, livePosition, routeCues]);
+
+  // Enable Fog of War automatically on /live; clean up GPS watch on unmount
   useEffect(() => {
     setFogMode(true);
     return () => {
@@ -44,17 +71,88 @@ export const LiveExplore: React.FC = () => {
           onPolygonDrawn={() => {}}
           onPolygonDeleted={() => {}}
           setGlobalLoader={() => {}}
-          currentPolylineData={[]}
+          currentPolylineData={activeLiveRoute?.path || []}
           timelineDistanceKm={null}
           isSharedView={true}
-          isDoneMode={false}
+          isDoneMode={Boolean(activeLiveRoute)}
           stravaPaths={stravaPaths}
           showStravaPaths={showStravaPaths}
         />
 
+        {/* Turn-by-Turn Live Navigation Banner (when following a generated route) */}
+        {activeLiveRoute && (
+          <div
+            id="live-nav-banner"
+            className="fixed top-16 md:top-20 left-1/2 -translate-x-1/2 z-[1002] w-[92%] max-w-md pointer-events-auto"
+          >
+            <div
+              className={`rounded-2xl shadow-2xl border px-4 py-3 flex items-center justify-between gap-3 backdrop-blur-md ${
+                navStatus?.isOffRoute
+                  ? 'bg-amber-600/95 text-white border-amber-400/50'
+                  : 'bg-gray-900/95 text-white border-white/15'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-10 h-10 rounded-xl bg-white/15 text-xl font-black flex items-center justify-center shrink-0">
+                  {navStatus?.isOffRoute
+                    ? '!'
+                    : navStatus?.nextCue
+                      ? cueGlyph(navStatus.nextCue.name, navStatus.nextCue.type)
+                      : '▶'}
+                </span>
+                <div className="flex flex-col min-w-0">
+                  {navStatus?.isOffRoute ? (
+                    <>
+                      <span className="text-sm font-extrabold truncate">
+                        {t('live.offRoute')}
+                      </span>
+                      <span className="text-xs text-white/85 tabular-nums">
+                        {formatCueDistance(navStatus.distanceToRouteMeters)} ·{' '}
+                        {navStatus.remainingKm.toFixed(1)} km {t('live.left')}
+                      </span>
+                    </>
+                  ) : navStatus?.nextCue ? (
+                    <>
+                      <span className="text-sm font-extrabold truncate">
+                        {navStatus.nextCue.name}{' '}
+                        <span className="text-emerald-300 tabular-nums">
+                          · {formatCueDistance(navStatus.nextCue.distanceMeters)}
+                        </span>
+                      </span>
+                      <span className="text-xs text-gray-300 tabular-nums truncate">
+                        {activeLiveRoute.name || t('sidebar.customRoute')} ·{' '}
+                        {navStatus.remainingKm.toFixed(1)} km {t('live.left')}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-sm font-extrabold truncate">
+                        {activeLiveRoute.name || t('sidebar.customRoute')}
+                      </span>
+                      <span className="text-xs text-gray-300 tabular-nums">
+                        {activeLiveRoute.distanceKm.toFixed(1)} km · {t('live.waitingGps')}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setActiveLiveRoute(null)}
+                title={t('live.clearRoute')}
+                aria-label={t('live.clearRoute')}
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <XIcon size={15} />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Standalone Live GPS Bottom HUD */}
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[1002] w-[92%] max-w-sm pointer-events-auto">
-          <div className="bg-white/95 backdrop-blur-md shadow-2xl border border-gray-200/80 rounded-3xl p-4 flex items-center justify-between gap-3">
+        <div className="fixed bottom-4 md:bottom-6 left-1/2 -translate-x-1/2 z-[1002] w-[92%] max-w-sm pointer-events-auto">
+          <div className="bg-white/95 backdrop-blur-md shadow-2xl border border-gray-200/80 rounded-3xl p-3.5 md:p-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <span
                 className={`w-3 h-3 rounded-full shrink-0 ${

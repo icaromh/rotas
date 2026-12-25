@@ -264,7 +264,13 @@
     "generateButton": "Traçar por Ruas Novas"
   },
   "live": {
-    "start": "Iniciar Ao Vivo"
+    "start": "Iniciar Ao Vivo",
+    "followRoute": "Navegar ao Vivo",
+    "followShort": "Ao Vivo",
+    "offRoute": "Fora da Rota",
+    "left": "restantes",
+    "waitingGps": "Aguardando GPS...",
+    "clearRoute": "Limpar rota"
   },
   "common": {
     "close": "Fechar"

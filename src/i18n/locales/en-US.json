@@ -264,7 +264,13 @@
     "generateButton": "Route via New Streets"
   },
   "live": {
-    "start": "Start Live"
+    "start": "Start Live",
+    "followRoute": "Navigate Live",
+    "followShort": "Go Live",
+    "offRoute": "Off Route",
+    "left": "left",
+    "waitingGps": "Waiting for GPS...",
+    "clearRoute": "Clear route"
   },
   "common": {
     "close": "Close"
