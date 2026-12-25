@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.12.0] - 2026-12-25
+### Added
+- **Interactive Map Radius Picker (2 km / 5 km / 10 km)**: Replaced the blocking Gap-Fill modal with a live interactive map picker (`GapFillBar.tsx` + concentric geodesic `L.circle` rings in `MapContainer.tsx`). Clicking **Gap Fill** now renders labeled `2 km`, `5 km`, and `10 km` rings directly on the map; clicking anywhere on the map (or tapping **My GPS**) moves the start pin and rings immediately so you can visually frame unvisited Strava gaps before generating a loop.
+- **Expanded Overture Tile Limit**: Increased `MAX_TILES_PER_REQUEST` in `worker/overture.ts` from `16` to `36` to support larger radius gap-fill queries smoothly.
+
 ## [2.11.1] - 2026-12-25
 ### Fixed
 - **Avoid Completed Streets Cost Weight**: Reduced the transit cost multiplier for already-completed inside-polygon streets in `optimizer.worker.ts` from `1.5x` to `1.001x` (a minimal 0.1% tie-breaker), ensuring the optimizer only skips completed streets when unnecessary and always uses them as bridges whenever doing so reduces total physical walking/cycling distance. Added unit test in `tests/optimizer.test.ts`.

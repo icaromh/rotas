@@ -10,6 +10,7 @@ interface Props {
   onOpenGapFill: () => void;
   onGenerate: () => void;
   isDoneMode: boolean;
+  isGapFillOpen?: boolean;
 }
 
 export const Toolbar: React.FC<Props> = ({ 
@@ -17,6 +18,7 @@ export const Toolbar: React.FC<Props> = ({
   onOpenGapFill,
   onGenerate,
   isDoneMode,
+  isGapFillOpen = false,
 }) => {
   const sportMode = useAppStore(state => state.sportMode);
   const setSportMode = useAppStore(state => state.setSportMode);
@@ -125,7 +127,7 @@ export const Toolbar: React.FC<Props> = ({
       </div>
 
       {/* Bottom Center: Generate FAB (Mobile) */}
-      {!isDoneMode && (
+      {!isDoneMode && !isGapFillOpen && (
         <div className="md:hidden fixed bottom-6 left-1/2 -translate-x-1/2 pointer-events-auto z-[1000] pb-env-safe">
           <Button 
             id="mobile-generate-fab" 

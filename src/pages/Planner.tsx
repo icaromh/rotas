@@ -6,7 +6,7 @@ import { Sidebar } from '../components/Sidebar';
 import { Toolbar } from '../components/Toolbar';
 import { PreferencesModal } from '../components/PreferencesModal';
 import { AboutModal } from '../components/AboutModal';
-import { GapFillModal } from '../components/GapFillModal';
+import { GapFillBar, type GapFillRadiusKm } from '../components/GapFillBar';
 import { Loader } from '../components/Loader';
 import { RouteTimeline } from '../components/RouteTimeline';
 import { useRouteTimeline } from '../hooks/useRouteTimeline';
@@ -39,7 +39,9 @@ export const Planner: React.FC = () => {
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
-  const [isGapFillOpen, setIsGapFillOpen] = useState(false);
+  const [gapFillCenter, setGapFillCenter] = useState<{ lat: number; lng: number } | null>(null);
+  const [gapFillRadiusKm, setGapFillRadiusKm] = useState<GapFillRadiusKm>(2);
+  const [gapFillTargetKm, setGapFillTargetKm] = useState<number>(5);
   const [loader, setLoader] = useState({ isLoading: false, title: '', subtitle: '' });
   const [stravaPaths, setStravaPaths] = useState<any>(null);
   const [showStravaPaths, setShowStravaPaths] = useState(false);
@@ -191,6 +193,18 @@ export const Planner: React.FC = () => {
     }
   };
 
+  const handleOpenGapFill = () => {
+    const map = (window as any).map;
+    const center = map ? map.getCenter() : { lat: 41.3874, lng: 2.1686 };
+    setGapFillCenter({ lat: center.lat, lng: center.lng });
+  };
+
+  const handleGapFillRadiusChange = (r: GapFillRadiusKm) => {
+    setGapFillRadiusKm(r);
+    // Suggest a matching loop distance when switching radius presets
+    setGapFillTargetKm(r === 2 ? 5 : r === 5 ? 10 : 15);
+  };
+
   const handleGenerateGapFill = async ({
     startPoint,
     targetDistanceKm,
@@ -200,10 +214,13 @@ export const Planner: React.FC = () => {
     targetDistanceKm: number;
     radiusKm: number;
   }) => {
+    setGapFillCenter(null);
     const activeMode = useAppStore.getState().sportMode;
-    // Build a 16-vertex circular polygon of radiusKm around startPoint
-    const latDeg = radiusKm / 111.32;
-    const lngDeg = radiusKm / (111.32 * Math.cos((startPoint.lat * Math.PI) / 180));
+    // Clamp road fetch radius to <= 4.2 km so Overture tile count stays within Worker limits
+    const fetchRadiusKm = Math.min(radiusKm, Math.max(2, targetDistanceKm * 0.48), 4.2);
+    // Build a 16-vertex circular polygon of fetchRadiusKm around startPoint
+    const latDeg = fetchRadiusKm / 111.32;
+    const lngDeg = fetchRadiusKm / (111.32 * Math.cos((startPoint.lat * Math.PI) / 180));
     const circlePoly: { lat: number; lng: number }[] = [];
     for (let i = 0; i < 16; i++) {
       const angle = (i / 16) * Math.PI * 2;
@@ -286,6 +303,9 @@ export const Planner: React.FC = () => {
           isDoneMode={isDoneMode}
           stravaPaths={stravaPaths}
           showStravaPaths={showStravaPaths}
+          gapFillCenter={gapFillCenter}
+          gapFillRadiusKm={gapFillRadiusKm}
+          onGapFillCenterChange={setGapFillCenter}
         />
 
         <div className="absolute inset-0 pointer-events-none p-4 md:p-6 z-[1000] flex items-start gap-4">
@@ -304,9 +324,10 @@ export const Planner: React.FC = () => {
           />
           <Toolbar 
             onOpenSettings={() => setIsSettingsOpen(true)}
-            onOpenGapFill={() => setIsGapFillOpen(true)}
+            onOpenGapFill={handleOpenGapFill}
             onGenerate={handleGenerate}
             isDoneMode={isDoneMode}
+            isGapFillOpen={Boolean(gapFillCenter)}
           />
         </div>
 
@@ -324,10 +345,24 @@ export const Planner: React.FC = () => {
       </div>
 
       <PreferencesModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
-      <GapFillModal
-        isOpen={isGapFillOpen}
-        onClose={() => setIsGapFillOpen(false)}
-        onGenerateGapFill={handleGenerateGapFill}
+      <GapFillBar
+        isOpen={Boolean(gapFillCenter)}
+        center={gapFillCenter}
+        radiusKm={gapFillRadiusKm}
+        targetDistanceKm={gapFillTargetKm}
+        onRadiusChange={handleGapFillRadiusChange}
+        onTargetDistanceChange={setGapFillTargetKm}
+        onCenterChange={setGapFillCenter}
+        onClose={() => setGapFillCenter(null)}
+        onGenerate={() => {
+          if (gapFillCenter) {
+            handleGenerateGapFill({
+              startPoint: gapFillCenter,
+              targetDistanceKm: gapFillTargetKm,
+              radiusKm: gapFillRadiusKm,
+            });
+          }
+        }}
       />
       <AboutModal isOpen={isAboutOpen} onClose={() => setIsAboutOpen(false)} />
       <Loader {...loader} />

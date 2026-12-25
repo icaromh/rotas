@@ -74,6 +74,9 @@ interface Props {
   isDoneMode: boolean;
   stravaPaths?: any;
   showStravaPaths?: boolean;
+  gapFillCenter?: { lat: number; lng: number } | null;
+  gapFillRadiusKm?: number;
+  onGapFillCenterChange?: (pos: { lat: number; lng: number }) => void;
 }
 
 export const MapContainer: React.FC<Props> = ({ 
@@ -85,7 +88,10 @@ export const MapContainer: React.FC<Props> = ({
   isSharedView,
   isDoneMode,
   stravaPaths,
-  showStravaPaths
+  showStravaPaths,
+  gapFillCenter = null,
+  gapFillRadiusKm = 2,
+  onGapFillCenterChange,
 }) => {
   const { t, i18n } = useTranslation();
   const mapRef = useRef<HTMLDivElement>(null);
@@ -107,6 +113,10 @@ export const MapContainer: React.FC<Props> = ({
   const cumulativeKmRef = useRef<number[]>([]);
   const stravaLayerRef = useRef<L.GeoJSON | null>(null);
   const stravaRendererRef = useRef<L.Canvas | null>(null);
+  const gapFillGroupRef = useRef<L.LayerGroup | null>(null);
+  const gapFillActiveRef = useRef(false);
+  const onGapFillCenterChangeRef = useRef(onGapFillCenterChange);
+  onGapFillCenterChangeRef.current = onGapFillCenterChange;
 
   // Update Leaflet Draw Localization on language change
   useEffect(() => {
@@ -376,6 +386,12 @@ export const MapContainer: React.FC<Props> = ({
       onPolygonDeleted();
     });
 
+    map.on('click', (e: L.LeafletMouseEvent) => {
+      if (gapFillActiveRef.current && onGapFillCenterChangeRef.current) {
+        onGapFillCenterChangeRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
+      }
+    });
+
   }, []);
 
   // Handle currentPathData updates (Drawing the route polyline)
@@ -576,6 +592,83 @@ export const MapContainer: React.FC<Props> = ({
       }
     }
   }, [stravaColor, stravaOpacity]);
+
+  // Handle interactive Gap-Fill concentric radius rings (2 km, 5 km, 10 km)
+  useEffect(() => {
+    const map = mapInstance.current;
+    gapFillActiveRef.current = Boolean(gapFillCenter);
+    if (!map) return;
+
+    if (gapFillGroupRef.current) {
+      map.removeLayer(gapFillGroupRef.current);
+      gapFillGroupRef.current = null;
+    }
+
+    const container = map.getContainer();
+    if (!gapFillCenter) {
+      container.style.cursor = '';
+      return;
+    }
+
+    container.style.cursor = 'crosshair';
+
+    const group = L.layerGroup().addTo(map);
+    gapFillGroupRef.current = group;
+
+    const ringRadiiKm = [10, 5, 2];
+    let activeCircle: L.Circle | null = null;
+
+    for (const rKm of ringRadiiKm) {
+      const isSelected = rKm === gapFillRadiusKm;
+      const circle = L.circle([gapFillCenter.lat, gapFillCenter.lng], {
+        radius: rKm * 1000,
+        color: isSelected ? '#4a6b46' : '#6b7280',
+        weight: isSelected ? 2.5 : 1.5,
+        dashArray: isSelected ? undefined : '6, 6',
+        fillColor: isSelected ? '#4a6b46' : 'transparent',
+        fillOpacity: isSelected ? 0.12 : 0,
+        interactive: false,
+      }).addTo(group);
+
+      if (isSelected) {
+        activeCircle = circle;
+      }
+
+      // Label at the north edge of each ring
+      const northLat = gapFillCenter.lat + rKm / 111.32;
+      L.marker([northLat, gapFillCenter.lng], {
+        interactive: false,
+        icon: L.divIcon({
+          className: '',
+          iconSize: [48, 20],
+          iconAnchor: [24, 10],
+          html: `<div style="display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;border-radius:999px;padding:1px 6px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.18);${
+            isSelected
+              ? 'background:#4a6b46;color:#ffffff;'
+              : 'background:rgba(255,255,255,0.9);color:#4b5563;border:1px solid #d1d5db;'
+          }">${rKm} km</div>`,
+        }),
+      }).addTo(group);
+    }
+
+    // Center start pin
+    L.circleMarker([gapFillCenter.lat, gapFillCenter.lng], {
+      radius: 8,
+      color: '#ffffff',
+      weight: 3,
+      fillColor: '#4a6b46',
+      fillOpacity: 1,
+      interactive: false,
+    }).addTo(group);
+
+    if (activeCircle) {
+      map.fitBounds(activeCircle.getBounds(), {
+        paddingTopLeft: [40, 40],
+        paddingBottomRight: [40, 180],
+        maxZoom: 15,
+      });
+    }
+  }, [gapFillCenter, gapFillRadiusKm]);
 
   return (
     <>
