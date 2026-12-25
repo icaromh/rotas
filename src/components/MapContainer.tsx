@@ -228,6 +228,10 @@ export const MapContainer: React.FC<Props> = ({
   const [is3D, setIs3D] = useState(() =>
     is3DVectorTheme(getEffectiveMapTheme(useAppStore.getState().mapTheme))
   );
+  const [isFollowingLive, setIsFollowingLive] = useState(true);
+  const isFollowingLiveRef = useRef(true);
+  isFollowingLiveRef.current = isFollowingLive;
+  const livePositionRef = useRef<LatLng | null>(null);
 
   const stravaOpacity = useAppStore((state) => state.stravaOpacity);
   const stravaColor = useAppStore((state) => state.stravaColor);
@@ -835,6 +839,13 @@ export const MapContainer: React.FC<Props> = ({
       setIs3D(map.getPitch() > 5);
     });
 
+    map.on('dragstart', () => {
+      if (liveExploreRef.current && isFollowingLiveRef.current) {
+        isFollowingLiveRef.current = false;
+        setIsFollowingLive(false);
+      }
+    });
+
     map.on('click', (e: maplibregl.MapMouseEvent) => {
       if (isDrawingRef.current) {
         const draft = draftVerticesRef.current;
@@ -1008,9 +1019,10 @@ export const MapContainer: React.FC<Props> = ({
     syncFogLayer,
   ]);
 
-  // Sync live GPS trail into fog & marker
+  // Sync live GPS trail into fog, marker & smooth Auto-Follow centering
   useEffect(() => {
     const map = mapInstance.current;
+    livePositionRef.current = livePosition;
     if (!map) return;
 
     if (styleLoadedRef.current) {
@@ -1022,10 +1034,14 @@ export const MapContainer: React.FC<Props> = ({
       liveMarkerRef.current = null;
     }
 
-    if (!liveExplore || !livePosition) {
+    if (!liveExplore) {
       hasCenteredLiveRef.current = false;
+      isFollowingLiveRef.current = true;
+      setIsFollowingLive(true);
       return;
     }
+
+    if (!livePosition) return;
 
     const el = document.createElement('div');
     if (mapTheme === 'pixel') {
@@ -1043,9 +1059,17 @@ export const MapContainer: React.FC<Props> = ({
 
     if (!hasCenteredLiveRef.current) {
       hasCenteredLiveRef.current = true;
+      isFollowingLiveRef.current = true;
+      setIsFollowingLive(true);
       map.flyTo({
         center: [livePosition.lng, livePosition.lat],
-        zoom: Math.max(map.getZoom(), 16),
+        zoom: Math.max(map.getZoom(), 16.5),
+        duration: 600,
+      });
+    } else if (isFollowingLiveRef.current) {
+      map.easeTo({
+        center: [livePosition.lng, livePosition.lat],
+        duration: 500,
       });
     }
   }, [liveExplore, livePosition, liveTrail, mapTheme, sportMode, syncFogLayer]);
@@ -1172,7 +1196,21 @@ export const MapContainer: React.FC<Props> = ({
 
   const handleLocateMe = () => {
     const map = mapInstance.current;
-    if (!map || !navigator.geolocation) return;
+    if (!map) return;
+
+    // In Live GPS mode, immediately re-lock auto-follow and fly back to the live dot
+    if (liveExplore && livePositionRef.current) {
+      isFollowingLiveRef.current = true;
+      setIsFollowingLive(true);
+      map.flyTo({
+        center: [livePositionRef.current.lng, livePositionRef.current.lat],
+        zoom: Math.max(map.getZoom(), 16.5),
+        duration: 500,
+      });
+      return;
+    }
+
+    if (!navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition((pos) => {
       const lngLat: [number, number] = [pos.coords.longitude, pos.coords.latitude];
       if (locateMarkerRef.current) locateMarkerRef.current.remove();
@@ -1213,10 +1251,23 @@ export const MapContainer: React.FC<Props> = ({
           type="button"
           id="locate-me-btn"
           onClick={handleLocateMe}
-          title={t('map.locateMe')}
-          className="w-9 h-9 rounded-xl bg-white hover:bg-gray-50 shadow-md border border-gray-200 flex items-center justify-center cursor-pointer"
+          title={liveExplore && !isFollowingLive ? t('live.recenter') : t('map.locateMe')}
+          className={`h-9 rounded-xl shadow-md border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            liveExplore && isFollowingLive
+              ? 'w-9 bg-blue-600 border-blue-600 text-white'
+              : liveExplore && !isFollowingLive
+                ? 'px-3 bg-white hover:bg-blue-50 border-blue-300 text-blue-700 text-xs font-extrabold'
+                : 'w-9 bg-white hover:bg-gray-50 border-gray-200'
+          }`}
         >
-          <img src="/icons/gps-locate.svg" width="16" height="16" alt="" />
+          <img
+            src="/icons/gps-locate.svg"
+            width="16"
+            height="16"
+            alt=""
+            className={liveExplore && isFollowingLive ? 'invert brightness-0' : ''}
+          />
+          {liveExplore && !isFollowingLive && <span>{t('live.recenter')}</span>}
         </button>
       </div>
 

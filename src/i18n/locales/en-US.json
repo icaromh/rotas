@@ -270,7 +270,8 @@
     "offRoute": "Off Route",
     "left": "left",
     "waitingGps": "Waiting for GPS...",
-    "clearRoute": "Clear route"
+    "clearRoute": "Clear route",
+    "recenter": "Re-center"
   },
   "common": {
     "close": "Close"

@@ -270,7 +270,8 @@
     "offRoute": "Fuera de Ruta",
     "left": "restantes",
     "waitingGps": "Esperando GPS...",
-    "clearRoute": "Quitar ruta"
+    "clearRoute": "Quitar ruta",
+    "recenter": "Centrar"
   },
   "common": {
     "close": "Cerrar"
