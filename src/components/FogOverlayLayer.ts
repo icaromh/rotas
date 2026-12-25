@@ -120,7 +120,7 @@ function getCloudTileCanvas(): HTMLCanvasElement {
  */
 export const FogOverlayLayer = L.Layer.extend({
   options: {
-    padding: 0.1,
+    padding: 0.4,
     fogOpacity: 0.92,
     fogBrushMeters: 38,
   },
@@ -172,6 +172,7 @@ export const FogOverlayLayer = L.Layer.extend({
 
     map.on('zoomanim', this._onAnimZoom, this);
     map.on('zoom', this._onZoom, this);
+    map.on('move', this._onMove, this);
     map.on('moveend', this._update, this);
     map.on('resize', this._update, this);
 
@@ -185,9 +186,31 @@ export const FogOverlayLayer = L.Layer.extend({
     }
     map.off('zoomanim', this._onAnimZoom, this);
     map.off('zoom', this._onZoom, this);
+    map.off('move', this._onMove, this);
     map.off('moveend', this._update, this);
     map.off('resize', this._update, this);
     return this;
+  },
+
+  /**
+   * During continuous pan/scroll: keep 0-cost panning while inside the pre-padded cloud
+   * buffer, and synchronously re-center & redraw the cloud canvas BEFORE the viewport edge
+   * ever exposes uncovered map tiles.
+   */
+  _onMove: function () {
+    if (!this._map || !this._bounds || (this._map as any)._animatingZoom) return;
+    const size = this._map.getSize();
+    const viewMin = this._map.containerPointToLayerPoint(L.point(0, 0));
+    const viewMax = this._map.containerPointToLayerPoint(size);
+    const margin = 24;
+    if (
+      viewMin.x < this._bounds.min!.x + margin ||
+      viewMin.y < this._bounds.min!.y + margin ||
+      viewMax.x > this._bounds.max!.x - margin ||
+      viewMax.y > this._bounds.max!.y - margin
+    ) {
+      this._update();
+    }
   },
 
   _onAnimZoom: function (ev: any) {

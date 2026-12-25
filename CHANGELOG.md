@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.14.2] - 2026-12-25
+### Fixed
+- **Zero-Lag Fog Panning (`FogOverlayLayer.ts`)**: Increased canvas pre-padding to `0.4` (40% buffer beyond all edges) and added synchronous edge-proximity redraws on `move` so the cloud fog always renders *ahead* of incoming map tiles during scrolling instead of waiting for `moveend`.
+
 ## [2.14.1] - 2026-12-25
 ### Changed
 - **Procedural Cloud Fog of War (`FogOverlayLayer.ts`)**: Upgraded the flat dark fog layer to a seamless tileable `256×256` procedural cloud texture (periodic 5-octave fBm noise with sunlit white highlights and cool sky-slate shadows) tiled in Leaflet layer coordinates via `createPattern`, with 3-pass soft feathered `destination-out` cutouts so clouds gently part around walked/cycled streets and the live GPS dot.
