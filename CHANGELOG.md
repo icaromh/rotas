@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.13.0] - 2026-12-25
+### Added
+- **Dedicated Analytics Page (`/analytics`)**: Replaced the coverage modal with a dedicated split-view Analytics page (`src/pages/Analytics.tsx`, `src/router.tsx`) featuring an interactive Leaflet neighborhood completion heatmap (color-coded polygons from `0%` slate to `80%+` emerald with centered `%` pill badges, hover tooltips, click-to-focus, Strava track overlay, and Walk/Ride toggle).
+- **Clickable Home Logo & Nav Link**: Wrapped the Rotas logo and title in `TopNav.tsx` in a `<Link to="/">` to navigate home, and added an **Analytics** link/icon pointing to `/analytics` (`en-US`, `pt-BR`, `es-ES`).
+
 ## [2.12.2] - 2026-12-25
 ### Fixed
 - **Gap-Fill Loop Footprint Rings**: Replaced raw geometric radius rings (2 km / 5 km / 10 km radius) with realistic street-grid **loop-footprint rings** (`radius ≈ loopKm / 3.5`, so `~2 km` ≈ 0.6 km radius, `~5 km` ≈ 1.4 km radius, `~10 km` ≈ 2.8 km radius) and simplified `GapFillBar.tsx` to a single intuitive loop distance picker (`2 / 5 / 10 km` + custom km).

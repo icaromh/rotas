@@ -2,6 +2,7 @@ import { createRouter, createRoute, createRootRoute, Outlet } from '@tanstack/re
 import { PwaToast } from './components/PwaToast';
 import { Planner } from './pages/Planner';
 import { Preview } from './pages/Preview';
+import { Analytics } from './pages/Analytics';
 import { z } from 'zod';
 import { PostHogProvider } from './lib/posthog';
 
@@ -38,7 +39,13 @@ export const previewRoute = createRoute({
   component: Preview,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, previewRoute]);
+export const analyticsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/analytics',
+  component: Analytics,
+});
+
+const routeTree = rootRoute.addChildren([indexRoute, previewRoute, analyticsRoute]);
 
 export const router = createRouter({ routeTree });
 
