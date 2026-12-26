@@ -1,0 +1,307 @@
+{
+  "nav": {
+    "planner": "Rotas",
+    "live": "Ao vivo",
+    "analytics": "Análises",
+    "settings": "Ajustes",
+    "about": "Sobre"
+  },
+  "sidebar": {
+    "title": "Explore cada centímetro",
+    "description": "Desenhe uma área no mapa e obtenha uma rota GPX otimizada para caminhar ou pedalar por todas as ruas dentro dela.",
+    "customRoute": "Rota personalizada",
+    "distance": "Distância",
+    "estTime": "Tempo est.",
+    "newVsRepeated": "{{newKm}} km inéditos · {{repeatKm}} km repetidos",
+    "switchSport": "Trocar esporte e regenerar rota",
+    "tune": {
+      "title": "Ajustar rota",
+      "closeLoop": "Voltar ao início (circuito)",
+      "closeLoopHelp": "Termina no ponto de partida. Desative para economizar km e não precisar voltar ao início."
+    },
+    "sport": {
+      "bike": "Pedal",
+      "walk": "Caminhada"
+    },
+    "actions": {
+      "stop": "Parar",
+      "preview": "Prévia",
+      "gpx": "GPX",
+      "share": "Compartilhar"
+    },
+    "alerts": {
+      "linkCopied": "Link da rota copiado para a área de transferência!",
+      "linkFailed": "Não foi possível copiar o link.",
+      "shareSuccess": "Rota compartilhada com sucesso!",
+      "shareFailed": "Compartilhamento cancelado ou falhou."
+    },
+    "sharedNotice": {
+      "text": "Visualizando uma rota externa.",
+      "link": "Começar de novo"
+    }
+  },
+  "toolbar": {
+    "drawArea": "Desenhar",
+    "newPlan": "Nova rota",
+    "plan": "Planejar",
+    "settings": "Ajustes"
+  },
+  "preferences": {
+    "title": "Ajustes de rota",
+    "routeBuffer": "Expansão do polígono",
+    "bufferHelp": "Expanda a área gerada para incluir ruas um pouco fora do seu desenho.",
+    "meters": "m",
+    "safety": {
+      "title": "Preferência de ciclismo",
+      "help": "Filtre quais tipos de ruas são aceitáveis para pedalar.",
+      "strict": "Somente ciclovias",
+      "balanced": "Mais segura (evitar avenidas)",
+      "any": "Qualquer rua (padrão)"
+    },
+    "sport": {
+      "title": "Esporte",
+      "cycling": "Ciclismo",
+      "walking": "Caminhada"
+    },
+    "avoidCompleted": "Evitar ruas já percorridas",
+    "avoidCompletedHelp": "Ignora ruas que você já percorreu nas suas atividades do Strava/GPX, usando-as apenas como ponte quando necessário.",
+    "save": "Salvar ajustes"
+  },
+  "about": {
+    "title": "Sobre o Rotas",
+    "description": "Desenhe uma área no mapa e obtenha uma rota GPX otimizada para caminhar ou pedalar por todas as ruas dentro dela.",
+    "developedBy": "Desenvolvido por Icaro MH",
+    "openSource": "Planejador de rotas open source.",
+    "viewOnGithub": "Ver no GitHub",
+    "close": "Fechar",
+    "beta": "Beta"
+  },
+  "pwa": {
+    "title": "Atualização disponível",
+    "description": "Uma nova versão do Rotas está pronta. Recarregue para aplicar.",
+    "reload": "Recarregar agora",
+    "later": "Mais tarde"
+  },
+  "loader": {
+    "defaultTitle": "Carregando...",
+    "defaultSubtitle": "Por favor, aguarde."
+  },
+  "planner": {
+    "errorGeneration": "Falha ao gerar a rota:",
+    "errorNoArea": "Por favor, desenhe uma área no mapa primeiro ou use Completar mapa para gerar uma rota inédita.",
+    "generatingRoute": "Gerando rota",
+    "analyzingBike": "Analisando a rede de ruas...",
+    "analyzingWalk": "Gerando caminhos para pedestres...",
+    "allCompleted": "Você já percorreu todas as ruas desta área!"
+  },
+  "draw": {
+    "finish": "Finalizar",
+    "deleteLastPoint": "Apagar último ponto",
+    "cancel": "Cancelar",
+    "drawPolygon": "Desenhar polígono",
+    "deletePolygon": "Limpar área",
+    "clickToStart": "Clique para começar a desenhar.",
+    "clickToContinue": "Clique para continuar desenhando.",
+    "clickToEnd": "Clique no primeiro ponto para fechar a forma."
+  },
+  "neighborhood": {
+    "searching": "Buscando bairros",
+    "fetching": "Obtendo limites do OpenStreetMap..."
+  },
+  "map": {
+    "areaLimitTitle": "Limite de área",
+    "toggle3d": "Alternar 2D / 3D",
+    "locateMe": "Minha localização (GPS)",
+    "polygonTooLarge": "O polígono possui {{areaKm2}} km², excedendo o limite de {{maxArea}} km². Desenhe uma área menor.",
+    "polygonEditedTooLarge": "O polígono editado excede o limite de área. Seleção cancelada."
+  },
+  "activities": {
+    "title": "Minhas atividades",
+    "description": "Importe arquivos GPX, TCX, GeoJSON ou um ZIP exportado do Strava para sobrepor seus pedais e corridas. Tudo fica salvo localmente no seu navegador.",
+    "importButton": "Importar GPX / TCX / ZIP",
+    "importing": "Importando...",
+    "importSuccess": "{{count}} atividades importadas.",
+    "importError": "Falha ao importar arquivo. Verifique o formato.",
+    "noTracksFound": "Nenhum trajeto GPS encontrado nos arquivos selecionados.",
+    "storedCount": "{{count}} salvas",
+    "mapOverlay": "Sobreposição no mapa",
+    "layersButton": "Camadas",
+    "manageInSettings": "Gerenciar atividades e ajustes",
+    "showMyPaths": "Mostrar meus trajetos",
+    "color": "Cor",
+    "opacity": "Opacidade",
+    "resetColor": "Restaurar cor",
+    "clearAll": "Limpar atividades importadas",
+    "clearConfirmPrompt": "Apagar todas as {{count}} atividades importadas? Isso não pode ser desfeito.",
+    "clearConfirmAction": "Sim, apagar",
+    "cleared": "Todas as atividades importadas foram removidas.",
+    "fogOfWar": "Névoa",
+    "fogOfWarHelp": "Véu escuro revelado nas ruas do seu Strava",
+    "liveExplore": "GPS ao vivo",
+    "liveExploreHelp": "Revela o mapa ao caminhar",
+    "liveExploreActive": "GPS ao vivo revelando mapa"
+  },
+  "timeline": {
+    "label": "Linha do tempo da rota",
+    "scrubberLabel": "Controle de distância da rota",
+    "play": "Reproduzir prévia",
+    "pause": "Pausar prévia",
+    "speed": "Velocidade de reprodução",
+    "traveled": "Percorrido",
+    "remaining": "Faltam {{km}} km",
+    "ariaValue": "{{current}} km de {{total}} km ({{percent}}%)"
+  },
+  "auth": {
+    "signInTitle": "Entrar",
+    "createAccountTitle": "Criar conta",
+    "subtitle": "Salve suas atividades do Strava / GPX na sua conta para carregá-las automaticamente em qualquer dispositivo.",
+    "nameLabel": "Nome",
+    "namePlaceholder": "Seu nome",
+    "emailLabel": "E-mail",
+    "passwordLabel": "Senha (mín. 8 caracteres)",
+    "signInButton": "Entrar",
+    "createAccountButton": "Criar conta",
+    "submitting": "Aguarde...",
+    "noAccount": "Não tem uma conta?",
+    "hasAccount": "Já tem uma conta?",
+    "switchToRegister": "Criar conta",
+    "switchToLogin": "Entrar",
+    "signInShort": "Entrar",
+    "signOut": "Sair",
+    "guestNotice": "Salvo apenas localmente",
+    "genericError": "Falha na autenticação. Tente novamente."
+  },
+  "coverage": {
+    "title": "Progresso por cidade",
+    "subtitle": "Cidades das suas atividades sincronizadas e a % de ruas percorridas.",
+    "completedCitiesLabel": "Cidades concluídas",
+    "completedThresholdHint": "≥ {{pct}}% coberto",
+    "totalCoverageLabel": "Cobertura combinada",
+    "scanCitiesButton": "Analisar minhas cidades",
+    "refreshCitiesButton": "Atualizar cidades",
+    "scanning": "Analisando cidades...",
+    "discoveringCities": "Identificando cidades das suas atividades sincronizadas...",
+    "scanningCity": "Analisando {{current}}/{{total}}: {{name}}",
+    "scanningCityChunks": "Analisando {{current}}/{{total}}: {{name}} ({{done}}/{{chunks}})",
+    "filterAll": "Todas ({{count}})",
+    "filterCompleted": "Concluídas ({{count}})",
+    "completedBadge": "Concluída",
+    "sortHighest": "Ordenar: maior %",
+    "sortLowest": "Ordenar: menor %",
+    "emptyHint": "Clique em Analisar minhas cidades para descobrir todas as cidades das suas atividades e ver a % coberta.",
+    "noCompletedCitiesYet": "Nenhuma cidade atingiu {{pct}}% de cobertura ainda. Continue explorando!",
+    "noActivities": "Importe suas atividades do Strava / GPX primeiro para ver o progresso por cidade.",
+    "noCitiesFound": "Não foi possível identificar cidades nas suas atividades sincronizadas. Tente novamente.",
+    "noRoadsInCities": "Não foi possível carregar as ruas das cidades encontradas. Tente novamente.",
+    "scanFailed": "Falha ao analisar a cobertura das cidades.",
+    "completedStreets": "Concluídas",
+    "remainingStreets": "Faltando"
+  },
+  "gapFill": {
+    "toolbarButton": "Completar mapa",
+    "title": "Rota automática para completar mapa",
+    "subtitle": "Gere um circuito com a distância escolhida focado nas ruas que você ainda não percorreu.",
+    "clickMapHint": "Clique em qualquer ponto do mapa para mover a partida e ver os raios de 2 / 5 / 8 km.",
+    "radiusLabel": "Raio",
+    "routeLabel": "Rota",
+    "targetDistance": "Distância alvo",
+    "customRange": "1–50 km",
+    "startLocation": "Ponto de partida e chegada",
+    "useMapCenter": "Centro do mapa",
+    "useGps": "Meu GPS",
+    "locating": "Obtendo localização GPS...",
+    "generateButton": "Gerar rota de {{km}} km",
+    "gpsUnavailable": "Geolocalização não suportada neste navegador.",
+    "gpsDenied": "Não foi possível acessar seu GPS. Tente usar o centro do mapa.",
+    "noMap": "O mapa ainda não está pronto."
+  },
+  "cloudDebug": {
+    "button": "Ajustar nuvens",
+    "title": "Ajuste das nuvens",
+    "reset": "Restaurar padrão",
+    "opacity": "Opacidade geral",
+    "minAlpha": "Densidade (alpha mín.)",
+    "cloudScale": "Tamanho das nuvens",
+    "contrast": "Contraste",
+    "lighting": "Relevo de luz",
+    "brushMeters": "Largura limpa",
+    "feather": "Suavidade da borda",
+    "shadow": "Sombra",
+    "highlight": "Brilho",
+    "copyJson": "Copiar JSON",
+    "copied": "Copiado!"
+  },
+  "mapTheme": {
+    "title": "Estilo do mapa",
+    "classic": "Clássico",
+    "pixel": "Pixel RPG",
+    "pokemon": "Aventura",
+    "parchment": "Atlas RPG",
+    "dark": "Noturno"
+  },
+  "settings": {
+    "title": "Ajustes",
+    "subtitle": "Gerencie padrões de rota, atividades sincronizadas, camadas do mapa e idioma.",
+    "routingSection": "Padrões de rota",
+    "activitiesSection": "Atividades e camadas do mapa",
+    "appSection": "Aplicativo",
+    "language": "Idioma"
+  },
+  "navigate": {
+    "toolbarButton": "Navegar",
+    "title": "Navegação exploratória (A → B)",
+    "routeName": "Rota exploratória",
+    "pickStartHint": "Clique no mapa para definir o ponto de partida (A) ou use Meu GPS.",
+    "pickEndHint": "Clique em qualquer ponto do mapa para escolher seu destino (B).",
+    "startLabel": "Partida",
+    "endLabel": "Destino",
+    "pointSet": "Definido",
+    "clickMap": "Clique no mapa",
+    "noveltyLabel": "Ruas novas",
+    "detourDirect": "Direta",
+    "detourExplore": "Explorar",
+    "detourMax": "Máx. novas",
+    "generateButton": "Traçar por ruas novas"
+  },
+  "live": {
+    "start": "Gravar",
+    "followRoute": "Navegar ao vivo",
+    "followShort": "Ao vivo",
+    "offRoute": "Fora da rota",
+    "left": "restantes",
+    "waitingGps": "Aguardando GPS...",
+    "clearRoute": "Limpar rota",
+    "recenter": "Centralizar",
+    "voiceToggle": "Guia por voz",
+    "voiceInDistance": "Em {{distance}}, {{cue}}",
+    "then": "Depois",
+    "recording": "Gravando",
+    "paused": "Pausado",
+    "pause": "Pausar",
+    "resume": "Retomar",
+    "finishTitle": "Salvar atividade",
+    "finishConfirmTitle": "Encerrar e salvar rota?",
+    "finishConfirmSubtitle": "Confira o resumo da sua atividade antes de salvar no seu mapa.",
+    "summaryDistance": "Distância (km)",
+    "summaryDuration": "Duração",
+    "summaryPace": "Ritmo médio",
+    "summarySpeed": "Vel. média",
+    "tooShortToSave": "Ainda não há movimento GPS suficiente para salvar uma rota.",
+    "activityNamePlaceholder": "Nome da atividade",
+    "defaultActivityName": "Exploração · {{date}}",
+    "saveActivity": "Salvar atividade",
+    "exportGpx": "Exportar GPX (Strava)",
+    "saveShort": "Salvar",
+    "saving": "Salvando...",
+    "discard": "Descartar",
+    "savedAndSynced": "Atividade salva e sincronizada",
+    "savedOffline": "Salva offline · Sincroniza ao conectar",
+    "recoverSession": "Sessão não salva",
+    "unsavedWalkHint": "Toque em Retomar ou Salvar",
+    "pendingSyncCount": "{{count}} salva(s) offline · Aguardando sync",
+    "recordOfflineHint": "Grava offline · Limpa a névoa ao salvar"
+  },
+  "common": {
+    "close": "Fechar"
+  }
+}

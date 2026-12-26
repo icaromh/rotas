@@ -85,9 +85,18 @@ function buildSessionCookie(token: string, request: Request, maxAgeSeconds: numb
   return parts.join('; ');
 }
 
-export async function getAuthenticatedUser(request: Request, db: D1Database): Promise<AuthUser | null> {
+export function extractSessionToken(request: Request): string | null {
+  const authHeader = request.headers.get('Authorization');
+  if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
+  }
   const cookies = parseCookies(request.headers.get('Cookie'));
-  const token = cookies[SESSION_COOKIE_NAME];
+  return cookies[SESSION_COOKIE_NAME] || null;
+}
+
+export async function getAuthenticatedUser(request: Request, db: D1Database): Promise<AuthUser | null> {
+  const token = extractSessionToken(request);
   if (!token) return null;
 
   const tokenHash = await sha256Hex(token);
@@ -132,8 +141,7 @@ export async function handleAuthRequest(request: Request, db: D1Database, pathna
   }
 
   if (pathname === '/api/auth/logout' && request.method === 'POST') {
-    const cookies = parseCookies(request.headers.get('Cookie'));
-    const token = cookies[SESSION_COOKIE_NAME];
+    const token = extractSessionToken(request);
     if (token) {
       const tokenHash = await sha256Hex(token);
       await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
@@ -177,8 +185,9 @@ export async function handleAuthRequest(request: Request, db: D1Database, pathna
       .run();
 
     const { token, maxAgeSeconds } = await createSession(userId, db);
+    const isMobileClient = request.headers.get('X-Rotas-Client') === 'mobile';
     return Response.json(
-      { user: { id: userId, email, name } },
+      { user: { id: userId, email, name }, ...(isMobileClient ? { token } : {}) },
       {
         status: 201,
         headers: { 'Set-Cookie': buildSessionCookie(token, request, maxAgeSeconds) },
@@ -216,8 +225,9 @@ export async function handleAuthRequest(request: Request, db: D1Database, pathna
     }
 
     const { token, maxAgeSeconds } = await createSession(userRow.id, db);
+    const isMobileClient = request.headers.get('X-Rotas-Client') === 'mobile';
     return Response.json(
-      { user: { id: userRow.id, email: userRow.email, name: userRow.name } },
+      { user: { id: userRow.id, email: userRow.email, name: userRow.name }, ...(isMobileClient ? { token } : {}) },
       { headers: { 'Set-Cookie': buildSessionCookie(token, request, maxAgeSeconds) } }
     );
   }

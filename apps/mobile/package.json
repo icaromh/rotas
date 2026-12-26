@@ -1,0 +1,51 @@
+{
+  "name": "@rotas/mobile",
+  "version": "1.0.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit",
+    "build:ios:preview": "eas build --profile preview --platform ios",
+    "build:ios:prod": "eas build --profile production --platform ios",
+    "submit:ios": "eas submit --platform ios"
+  },
+  "dependencies": {
+    "@expo/ui": "~58.2.1",
+    "@expo/vector-icons": "^15.1.1",
+    "@gorhom/bottom-sheet": "^5.1.0",
+    "@maplibre/maplibre-react-native": "^11.5.2",
+    "@rotas/core": "workspace:*",
+    "@shopify/react-native-skia": "^2.14.0",
+    "expo": "~58.1.5",
+    "expo-audio": "~58.0.12",
+    "expo-document-picker": "~58.0.5",
+    "expo-file-system": "~58.0.18",
+    "expo-haptics": "~58.0.8",
+    "expo-localization": "~58.0.5",
+    "expo-location": "~58.0.24",
+    "expo-router": "~58.1.2",
+    "expo-secure-store": "~58.0.4",
+    "expo-sharing": "~58.0.25",
+    "expo-speech": "~58.0.4",
+    "expo-sqlite": "~58.0.20",
+    "expo-status-bar": "~58.0.6",
+    "expo-task-manager": "~58.0.17",
+    "expo-widgets": "~58.0.35",
+    "i18next": "^26.3.3",
+    "react": "19.3.0",
+    "react-i18next": "^17.0.8",
+    "react-native": "0.88.2",
+    "react-native-gesture-handler": "~3.3.0",
+    "react-native-reanimated": "~4.7.1",
+    "react-native-safe-area-context": "5.11.1",
+    "react-native-screens": "~4.31.0",
+    "zustand": "^5.0.14"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.17",
+    "typescript": "~5.8.3"
+  }
+}

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { hashPassword, sha256Hex } from '../worker/auth';
+import { extractSessionToken, hashPassword, sha256Hex } from '../worker/auth';
+import { buildCorsHeaders } from '../worker/index';
 
 describe('worker/auth crypto utilities', () => {
   it('hashPassword generates unique salts and verifies matching passwords', async () => {
@@ -24,5 +25,31 @@ describe('worker/auth crypto utilities', () => {
     expect(a).toHaveLength(64);
     expect(a).toBe(b);
     expect(a).not.toBe(c);
+  });
+
+  it('extractSessionToken prefers Authorization Bearer over Cookie', () => {
+    const req = new Request('https://rotas.app/api/activities', {
+      headers: {
+        Authorization: 'Bearer mobile-tok-123',
+        Cookie: 'rotas_session=web-tok-456',
+      },
+    });
+    expect(extractSessionToken(req)).toBe('mobile-tok-123');
+
+    const cookieReq = new Request('https://rotas.app/api/activities', {
+      headers: { Cookie: 'rotas_session=web-tok-456' },
+    });
+    expect(extractSessionToken(cookieReq)).toBe('web-tok-456');
+  });
+
+  it('buildCorsHeaders exposes Authorization and X-Rotas-Client for mobile clients', () => {
+    const req = new Request('https://rotas.app/api/activities', {
+      method: 'OPTIONS',
+      headers: { Origin: 'http://localhost:8081' },
+    });
+    const headers = buildCorsHeaders(req);
+    expect(headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:8081');
+    expect(headers.get('Access-Control-Allow-Headers')).toContain('Authorization');
+    expect(headers.get('Access-Control-Allow-Headers')).toContain('X-Rotas-Client');
   });
 });

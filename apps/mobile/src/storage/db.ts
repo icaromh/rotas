@@ -1,0 +1,245 @@
+import * as SQLite from 'expo-sqlite';
+import type { LocalActivity } from '@rotas/core';
+
+export interface ActiveSessionRow {
+  startedAt: string;
+  sport: 'bike' | 'walk';
+  routeName: string | null;
+  points: { lat: number; lng: number; ts: number }[];
+  updatedAt: string;
+}
+
+export interface CachedCityAnalyticsRow {
+  divisionId: string;
+  divisionName: string;
+  subtype: string;
+  sport: string;
+  totalMeters: number;
+  coveredMeters: number;
+  geometry?: any;
+  bbox?: [number, number, number, number];
+  coveredSegments?: [[number, number], [number, number]][];
+  uncoveredSegments?: [[number, number], [number, number]][];
+}
+
+let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
+
+async function getDb(): Promise<SQLite.SQLiteDatabase> {
+  if (!dbPromise) {
+    dbPromise = (async () => {
+      const db = await SQLite.openDatabaseAsync('rotas.db');
+      await db.execAsync(`
+        PRAGMA journal_mode = WAL;
+        CREATE TABLE IF NOT EXISTS activities (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          sport TEXT NOT NULL DEFAULT 'walk',
+          started_at TEXT NOT NULL,
+          coordinates_json TEXT NOT NULL,
+          sync_status TEXT NOT NULL DEFAULT 'synced'
+        );
+        CREATE TABLE IF NOT EXISTS active_session (
+          id TEXT PRIMARY KEY NOT NULL,
+          started_at TEXT NOT NULL,
+          sport TEXT NOT NULL,
+          route_name TEXT,
+          points_json TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS city_analytics (
+          key TEXT PRIMARY KEY NOT NULL,
+          division_id TEXT NOT NULL,
+          division_name TEXT NOT NULL,
+          subtype TEXT NOT NULL DEFAULT 'city',
+          sport TEXT NOT NULL DEFAULT 'all',
+          total_meters REAL NOT NULL,
+          covered_meters REAL NOT NULL,
+          payload_json TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+      return db;
+    })();
+  }
+  return dbPromise;
+}
+
+export async function loadLocalActivities(): Promise<LocalActivity[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{
+    id: string;
+    name: string;
+    sport: string;
+    started_at: string;
+    coordinates_json: string;
+    sync_status: 'synced' | 'pending';
+  }>('SELECT id, name, sport, started_at, coordinates_json, sync_status FROM activities ORDER BY started_at DESC');
+
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    sport: r.sport,
+    importedAt: r.started_at,
+    coordinates: JSON.parse(r.coordinates_json) as [number, number][],
+    syncStatus: r.sync_status,
+  }));
+}
+
+export async function saveLocalActivities(
+  activities: LocalActivity[],
+  syncStatus: 'synced' | 'pending' = 'synced'
+): Promise<void> {
+  if (activities.length === 0) return;
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    for (const a of activities) {
+      await db.runAsync(
+        `INSERT INTO activities (id, name, sport, started_at, coordinates_json, sync_status)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           sport = excluded.sport,
+           started_at = excluded.started_at,
+           coordinates_json = excluded.coordinates_json,
+           sync_status = excluded.sync_status`,
+        a.id,
+        a.name,
+        a.sport || 'walk',
+        a.importedAt,
+        JSON.stringify(a.coordinates),
+        a.syncStatus || syncStatus
+      );
+    }
+  });
+}
+
+export async function loadPendingActivities(): Promise<LocalActivity[]> {
+  const all = await loadLocalActivities();
+  return all.filter((a) => a.syncStatus === 'pending');
+}
+
+export async function markActivitiesSynced(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const db = await getDb();
+  const placeholders = ids.map(() => '?').join(',');
+  await db.runAsync(`UPDATE activities SET sync_status = 'synced' WHERE id IN (${placeholders})`, ...ids);
+}
+
+export async function clearLocalActivities(): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM activities');
+}
+
+export async function saveActiveSession(session: Omit<ActiveSessionRow, 'updatedAt'>): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    `INSERT INTO active_session (id, started_at, sport, route_name, points_json, updated_at)
+     VALUES ('current', ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       started_at = excluded.started_at,
+       sport = excluded.sport,
+       route_name = excluded.route_name,
+       points_json = excluded.points_json,
+       updated_at = excluded.updated_at`,
+    session.startedAt,
+    session.sport,
+    session.routeName,
+    JSON.stringify(session.points),
+    new Date().toISOString()
+  );
+}
+
+export async function loadActiveSession(): Promise<ActiveSessionRow | null> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{
+    started_at: string;
+    sport: 'bike' | 'walk';
+    route_name: string | null;
+    points_json: string;
+    updated_at: string;
+  }>(`SELECT started_at, sport, route_name, points_json, updated_at FROM active_session WHERE id = 'current'`);
+
+  if (!row) return null;
+  return {
+    startedAt: row.started_at,
+    sport: row.sport,
+    routeName: row.route_name,
+    points: JSON.parse(row.points_json),
+    updatedAt: row.updated_at,
+  };
+}
+
+export async function clearActiveSession(): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(`DELETE FROM active_session WHERE id = 'current'`);
+}
+
+export async function saveCachedCities(cities: CachedCityAnalyticsRow[]): Promise<void> {
+  if (cities.length === 0) return;
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    for (const c of cities) {
+      const key = `${c.divisionId}:${c.sport}`;
+      await db.runAsync(
+        `INSERT INTO city_analytics (key, division_id, division_name, subtype, sport, total_meters, covered_meters, payload_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           division_name = excluded.division_name,
+           total_meters = excluded.total_meters,
+           covered_meters = excluded.covered_meters,
+           payload_json = excluded.payload_json,
+           updated_at = excluded.updated_at`,
+        key,
+        c.divisionId,
+        c.divisionName,
+        c.subtype || 'city',
+        c.sport,
+        c.totalMeters,
+        c.coveredMeters,
+        JSON.stringify({
+          geometry: c.geometry,
+          bbox: c.bbox,
+          coveredSegments: c.coveredSegments,
+          uncoveredSegments: c.uncoveredSegments,
+        }),
+        new Date().toISOString()
+      );
+    }
+  });
+}
+
+export async function loadCachedCities(): Promise<CachedCityAnalyticsRow[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{
+    division_id: string;
+    division_name: string;
+    subtype: string;
+    sport: string;
+    total_meters: number;
+    covered_meters: number;
+    payload_json: string;
+  }>(
+    'SELECT division_id, division_name, subtype, sport, total_meters, covered_meters, payload_json FROM city_analytics'
+  );
+
+  return rows.map((r) => {
+    const extra = JSON.parse(r.payload_json || '{}');
+    return {
+      divisionId: r.division_id,
+      divisionName: r.division_name,
+      subtype: r.subtype,
+      sport: r.sport,
+      totalMeters: r.total_meters,
+      coveredMeters: r.covered_meters,
+      geometry: extra.geometry,
+      bbox: extra.bbox,
+      coveredSegments: extra.coveredSegments,
+      uncoveredSegments: extra.uncoveredSegments,
+    };
+  });
+}
+
+export async function clearCachedCities(): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM city_analytics');
+}

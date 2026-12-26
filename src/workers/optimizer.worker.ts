@@ -1056,12 +1056,40 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
   }
 }
 
-if (typeof self !== 'undefined') {
-self.onmessage = async (e: MessageEvent<any>) => {
-  console.log('[Worker] Recebida solicitação de geração de rota:', e.data);
+export const MAX_PLAN_DISTANCE_KM = 20;
+
+export interface PlanSolverInput {
+  requestType?: 'polygon' | 'gap_fill' | 'navigate_ab';
+  polygon?: { lat: number; lng: number }[];
+  startPoint?: { lat: number; lng: number };
+  endPoint?: { lat: number; lng: number };
+  penaltyMultiplier?: number;
+  targetDistanceKm?: number;
+  mode: 'bike' | 'walk';
+  overpassData: any;
+  bufferMeters?: number;
+  safety?: string;
+  avoidCompleted?: boolean;
+  closeLoop?: boolean;
+  activityPaths?: [number, number][][];
+  maxDistanceKm?: number;
+}
+
+export interface PlanSolverOutput {
+  type: 'success' | 'error';
+  code?: string;
+  message?: string;
+  path?: { lat: number; lng: number }[];
+  distance?: number;
+  newDistance?: number;
+  repeatedDistance?: number;
+  rawInput?: any;
+}
+
+export function solvePlanRequest(input: PlanSolverInput): PlanSolverOutput {
   const {
     requestType = 'polygon',
-    polygon,
+    polygon = [],
     startPoint,
     endPoint,
     penaltyMultiplier = 5,
@@ -1073,11 +1101,15 @@ self.onmessage = async (e: MessageEvent<any>) => {
     avoidCompleted = false,
     closeLoop = true,
     activityPaths = [],
-  } = e.data;
-  
+    maxDistanceKm,
+  } = input;
+
   if (!overpassData) {
-    self.postMessage({ type: 'error', message: 'Faltam dados do Overpass API para processamento.', rawInput: { polygon, mode } });
-    return;
+    return {
+      type: 'error',
+      message: 'Faltam dados do Overpass API para processamento.',
+      rawInput: { polygon, mode },
+    };
   }
 
   try {
@@ -1090,7 +1122,14 @@ self.onmessage = async (e: MessageEvent<any>) => {
         activityPaths,
         penaltyMultiplier,
       });
-      self.postMessage({
+      if (maxDistanceKm && navResult.distanceKm > maxDistanceKm) {
+        return {
+          type: 'error',
+          code: 'TOO_LONG',
+          message: `Route exceeds the ${maxDistanceKm} km maximum (${navResult.distanceKm.toFixed(1)} km). Choose a closer destination.`,
+        };
+      }
+      return {
         type: 'success',
         path: navResult.path,
         distance: navResult.distanceKm,
@@ -1105,12 +1144,21 @@ self.onmessage = async (e: MessageEvent<any>) => {
           avoidCompleted: true,
           closeLoop: false,
         },
-      });
-      return;
+      };
     }
+
     let completedGrid: ActivitySegmentGrid | undefined;
-    if (avoidCompleted && Array.isArray(activityPaths) && activityPaths.length > 0 && Array.isArray(polygon) && polygon.length > 0) {
-      let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+    if (
+      avoidCompleted &&
+      Array.isArray(activityPaths) &&
+      activityPaths.length > 0 &&
+      Array.isArray(polygon) &&
+      polygon.length > 0
+    ) {
+      let minLat = 90,
+        maxLat = -90,
+        minLng = 180,
+        maxLng = -180;
       for (const p of polygon) {
         if (p.lat < minLat) minLat = p.lat;
         if (p.lat > maxLat) maxLat = p.lat;
@@ -1127,40 +1175,52 @@ self.onmessage = async (e: MessageEvent<any>) => {
     }
 
     // 2. Build Base Data
-    const { nodes, baseEdges } = buildBaseData(overpassData, mode, polygon, bufferMeters, completedGrid, avoidCompleted);
-    
+    const { nodes, baseEdges } = buildBaseData(
+      overpassData,
+      mode,
+      polygon,
+      bufferMeters,
+      completedGrid,
+      avoidCompleted
+    );
+
     if (baseEdges.length === 0) {
-      self.postMessage({ type: 'error', message: 'Nenhuma rua válida encontrada nesta região para o modo selecionado.', rawInput: { polygon, mode, overpassData } });
-      return;
+      return {
+        type: 'error',
+        message: 'Nenhuma rua válida encontrada nesta região para o modo selecionado.',
+        rawInput: { polygon, mode, overpassData },
+      };
     }
 
-    if (avoidCompleted && !baseEdges.some(edge => edge.isTarget)) {
-      self.postMessage({
+    if (avoidCompleted && !baseEdges.some((edge) => edge.isTarget)) {
+      return {
         type: 'error',
         code: 'ALL_COMPLETED',
         message: 'All streets in this area are already completed!',
-        rawInput: { polygon, mode, overpassData }
-      });
-      return;
+        rawInput: { polygon, mode, overpassData },
+      };
     }
 
-    // Prepare graph for SCC extraction (treat as undirected to ensure connectivity inside the drawn polygon)
+    // Prepare graph for SCC extraction
     const sccCheckGraph = new CustomMultiGraph();
-    baseEdges.forEach(edge => {
+    baseEdges.forEach((edge) => {
       sccCheckGraph.addNode(edge.u, nodes.get(Number(edge.u)));
       sccCheckGraph.addNode(edge.v, nodes.get(Number(edge.v)));
       sccCheckGraph.addDirectedEdge(edge.u, edge.v, { distance: edge.dist, id: edge.id });
       sccCheckGraph.addDirectedEdge(edge.v, edge.u, { distance: edge.dist, id: edge.id });
     });
-    
+
     // 3. Extract SCC
     const sccGraph = extractLargestSCC(sccCheckGraph);
-    
+
     if (sccGraph.order === 0) {
-      self.postMessage({ type: 'error', message: 'As ruas encontradas não formam uma rede conectada.', rawInput: { polygon, mode, overpassData } });
-      return;
+      return {
+        type: 'error',
+        message: 'As ruas encontradas não formam uma rede conectada.',
+        rawInput: { polygon, mode, overpassData },
+      };
     }
-    
+
     // 3.5. Contract degree-2 chains into super-edges
     const { contractedEdges, contractedScc } = contractGraph(nodes, sccGraph, baseEdges);
 
@@ -1177,15 +1237,14 @@ self.onmessage = async (e: MessageEvent<any>) => {
       );
 
       if (orient.path.length < 2) {
-        self.postMessage({
+        return {
           type: 'error',
           message: 'Could not generate a gap-fill loop around this location.',
           rawInput: { polygon, mode, overpassData },
-        });
-        return;
+        };
       }
 
-      self.postMessage({
+      return {
         type: 'success',
         path: orient.path,
         distance: orient.totalDistanceMeters / 1000,
@@ -1199,20 +1258,33 @@ self.onmessage = async (e: MessageEvent<any>) => {
           safety,
           avoidCompleted: true,
         },
-      });
-      return;
+      };
+    }
+
+    // Guard for Draw Area MCPP: reject areas whose required street network already exceeds maxDistanceKm
+    if (maxDistanceKm) {
+      let targetMeters = 0;
+      for (const edge of contractedEdges) {
+        if (edge.isTarget) targetMeters += edge.dist;
+      }
+      if (targetMeters / 1000 > maxDistanceKm) {
+        return {
+          type: 'error',
+          code: 'AREA_TOO_WIDE',
+          message: `Drawn area contains ${(targetMeters / 1000).toFixed(1)} km of streets (maximum is ${maxDistanceKm} km). Please draw a smaller area.`,
+        };
+      }
     }
 
     // 4. Solve MCPP using LP Solver on contracted graph
     const eulerGraph = solveMCPPAndBuildEulerianGraph(nodes, contractedScc, contractedEdges, mode);
-    
-    // Conecta componentes desconexos para resolver o problema de polígonos que picotam as ruas
+
+    // Connect disconnected Eulerian components
     connectEulerianComponents(eulerGraph, contractedScc);
 
     // 5. Generate Eulerian Circuit
     const circuitNodeIds = hierholzer(eulerGraph);
 
-    // Unpack circuit steps (consuming parallel edges in order)
     interface CircuitStep {
       u: string;
       v: string;
@@ -1240,9 +1312,6 @@ self.onmessage = async (e: MessageEvent<any>) => {
       }
     }
 
-    // If open route (closeLoop === false), cut the closed cycle open at the longest
-    // contiguous run of redundant (already-covered or duplicate) edges so the user
-    // doesn't have to walk back to the start unnecessarily.
     let activeSteps = rawSteps;
     if (!closeLoop && rawSteps.length > 2) {
       const idCounts = new Map<string, number>();
@@ -1250,8 +1319,6 @@ self.onmessage = async (e: MessageEvent<any>) => {
         idCounts.set(s.id, (idCounts.get(s.id) || 0) + 1);
       }
 
-      // Find the longest contiguous run of removable steps (either completed or duplicated)
-      // without ever removing the last remaining copy of an uncompleted required edge
       const n = rawSteps.length;
       let bestCutStart = -1;
       let bestCutLen = 0;
@@ -1287,18 +1354,17 @@ self.onmessage = async (e: MessageEvent<any>) => {
       }
     }
 
-    // Calculate total distance and format path (unpacking super-edge geometries)
     let totalDistanceMeters = 0;
     let newDistanceMeters = 0;
     const seenEdgeIds = new Set<string>();
-    const finalPath: {lat: number, lng: number}[] = [];
-    
+    const finalPath: { lat: number; lng: number }[] = [];
+
     for (let i = 0; i < activeSteps.length; i++) {
       const step = activeSteps[i];
       const posU = eulerGraph.getNodeAttributes(step.u);
-      
+
       if (i === 0 && posU) finalPath.push({ lat: posU.lat, lng: posU.lon });
-      
+
       totalDistanceMeters += step.dist;
       if (!step.isCompleted && step.id && !seenEdgeIds.has(step.id)) {
         seenEdgeIds.add(step.id);
@@ -1309,17 +1375,25 @@ self.onmessage = async (e: MessageEvent<any>) => {
           finalPath.push({ lat: pt.lat, lng: pt.lon });
         }
       }
-      
+
       const posV = eulerGraph.getNodeAttributes(step.v);
       if (posV) finalPath.push({ lat: posV.lat, lng: posV.lon });
     }
-    
+
+    const totalKm = totalDistanceMeters / 1000;
+    if (maxDistanceKm && totalKm > maxDistanceKm * 1.25) {
+      return {
+        type: 'error',
+        code: 'AREA_TOO_WIDE',
+        message: `Generated route is ${totalKm.toFixed(1)} km (maximum is ${maxDistanceKm} km). Please draw a smaller area.`,
+      };
+    }
+
     const repeatedDistanceMeters = Math.max(0, totalDistanceMeters - newDistanceMeters);
-    console.log(`[Worker] Rota finalizada. Distância total apurada: ${(totalDistanceMeters / 1000).toFixed(2)} km`);
-    self.postMessage({ 
-      type: 'success', 
-      path: finalPath, 
-      distance: totalDistanceMeters / 1000,
+    return {
+      type: 'success',
+      path: finalPath,
+      distance: totalKm,
       newDistance: newDistanceMeters / 1000,
       repeatedDistance: repeatedDistanceMeters / 1000,
       rawInput: {
@@ -1329,13 +1403,22 @@ self.onmessage = async (e: MessageEvent<any>) => {
         bufferMeters,
         safety,
         avoidCompleted,
-        closeLoop
-      }
-    });
-    
-    } catch (err: any) {
-      console.error('[Worker] Erro no processamento:', err);
-      self.postMessage({ type: 'error', message: err.message || String(err), rawInput: { polygon, mode, overpassData } });
-    }
-};
+        closeLoop,
+      },
+    };
+  } catch (err: any) {
+    console.error('[Worker] Erro no processamento:', err);
+    return {
+      type: 'error',
+      message: err?.message || String(err),
+      rawInput: { polygon, mode, overpassData },
+    };
+  }
+}
+
+if (typeof self !== 'undefined' && typeof (self as any).postMessage === 'function') {
+  (self as any).onmessage = async (e: { data: PlanSolverInput }) => {
+    const result = solvePlanRequest(e.data);
+    (self as any).postMessage(result);
+  };
 }

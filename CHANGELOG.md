@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [2.29.0] - 2026-12-26
+### Added
+- **Expo Native iOS App & Monorepo (`pnpm-workspace.yaml`, `packages/core/`, `apps/mobile/`)**:
+  - Configured a pnpm monorepo (`packages/*`, `apps/*`) with shared pure TypeScript domain logic in `@rotas/core` (`routeSharing`, `routeTimeline`, `coverageMatcher`, `blockCompletion`, `divisionCoverage`, `liveNavigation`, `gpxExport`, `activityParser`, `CLASSIC_VECTOR_STYLE`, and `en-US` / `pt-BR` / `es-ES` localization dictionaries).
+  - Implemented the Expo Router iOS app (`@rotas/mobile`, SDK 58) with 4 tabs (`Planner`, `Live`, `Analytics`, `Settings`), native `@maplibre/maplibre-react-native` v11 + `@shopify/react-native-skia` v2 3D-projected cloud Fog of War overlay (`RotasMap`, `SkiaFogOverlay`), offline-first `expo-sqlite` persistence (`activities`, `city_analytics`, `sync_queue`), real Overpass/OSRM route planning (`mobilePlanner.ts`), and `expo-secure-store` session token storage.
+  - Added background GPS tracking (`expo-location` + `expo-task-manager`), turn-by-turn voice announcements with `expo-speech` + `expo-audio` audio ducking, Strava GPX export via `expo-file-system` + `expo-sharing`, native iOS Live Activities & Dynamic Island via `expo-widgets` + `@expo/ui/swift-ui` (`liveActivity.tsx`), and `eas.json` build profiles.
+- **Server-Side Route Planner (`worker/planner.ts`, `worker/index.ts`, `src/workers/optimizer.worker.ts`, `tests/planner.test.ts`, `apps/mobile/src/routing/mobilePlanner.ts`)**:
+  - Added `POST /api/plan` on the Cloudflare Worker running the full **MCPP LP Solver / Orienteering / Novelty Router** engine directly on the server using edge-cached Overpass data and the authenticated user's D1 activities.
+  - Enforced a **20 km max path** guard across Gap Fill (`<= 20 km`), Novelty Navigation (`<= 16 km` straight-line / `<= 20 km` route), and Draw Area (`<= 4.5 km` diagonal and `<= 20 km` street network) before invoking the LP solver.
+  - Wired the iOS app's Planner (`mobilePlanner.ts`) to `POST /api/plan` so mobile generates the exact same high-quality routes as the web app.
+- **Mobile Bearer Token Auth & CORS (`worker/auth.ts`, `worker/index.ts`, `tests/auth.test.ts`)**:
+  - Added `extractSessionToken` supporting `Authorization: Bearer <token>` with cookie fallback across `/api/auth/*` endpoints, returning `{ user, token }` on login/register when `X-Rotas-Client: mobile` is present.
+  - Added CORS headers (`buildCorsHeaders`, `withCors`, and `OPTIONS` preflight handler) for `/api/*` and `/proxy` requests.
+
 ## [2.28.1] - 2026-12-26
 ### Fixed
 - **Exclude Parent Counties/Comarcas from City Discovery (`overpass.ts`, `Analytics.tsx`, `activityStorage.ts`)**: Rejected `admin_level=6|7` fallback polygons (such as *Barcelonès*) that wrap already-discovered `admin_level=8` municipalities, and cleared stale cached/cloud entries on full Refresh so only true cities appear.

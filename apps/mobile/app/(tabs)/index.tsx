@@ -1,0 +1,581 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { RotasMap, type FocusTarget } from '../../src/map/RotasMap';
+import { useMobileStore } from '../../src/store/useMobileStore';
+import { getCurrentFix } from '../../src/location/backgroundGps';
+import {
+  generateAreaRoute,
+  generateGapFillRoute,
+  generateNavigationRoute,
+  type LatLngPoint,
+  type PlannedRouteResult,
+} from '../../src/routing/mobilePlanner';
+import { shareRecordedGpx } from '../../src/utils/stravaGpx';
+
+type PlannerMode = 'gapFill' | 'draw' | 'navigate';
+
+const GAP_DISTANCES = [2, 5, 8, 12];
+
+function zoomForGapKm(km: number): number {
+  if (km <= 2) return 14.3;
+  if (km <= 5) return 13.1;
+  if (km <= 8) return 12.4;
+  return 11.8;
+}
+
+export default function PlannerScreen() {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const fogMode = useMobileStore((s) => s.fogMode);
+  const setFogMode = useMobileStore((s) => s.setFogMode);
+  const sportMode = useMobileStore((s) => s.sportMode);
+  const setSportMode = useMobileStore((s) => s.setSportMode);
+  const activities = useMobileStore((s) => s.activities);
+  const livePosition = useMobileStore((s) => s.livePosition);
+  const setLivePosition = useMobileStore((s) => s.setLivePosition);
+  const activeLiveRoute = useMobileStore((s) => s.activeLiveRoute);
+  const setActiveLiveRoute = useMobileStore((s) => s.setActiveLiveRoute);
+
+  const [mode, setMode] = useState<PlannerMode>('gapFill');
+  const [targetKm, setTargetKm] = useState<number>(5);
+  const [gapFillCenter, setGapFillCenter] = useState<LatLngPoint>({ lat: 41.3874, lng: 2.1686 });
+  const [drawPoints, setDrawPoints] = useState<LatLngPoint[]>([]);
+  const [destination, setDestination] = useState<LatLngPoint | null>(null);
+  const [mapCenter, setMapCenter] = useState<LatLngPoint>({ lat: 41.3874, lng: 2.1686 });
+  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
+  const [plannedRoute, setPlannedRoute] = useState<PlannedRouteResult | null>(null);
+  const [isPlanning, setIsPlanning] = useState(false);
+
+  // Fetch initial GPS fix quietly on mount so blue dot & Gap Fill circle center immediately
+  useEffect(() => {
+    void getCurrentFix().then((fix) => {
+      if (fix) {
+        setLivePosition(fix);
+        setMapCenter({ lat: fix.lat, lng: fix.lng });
+        setGapFillCenter({ lat: fix.lat, lng: fix.lng });
+        setFocusTarget({ lat: fix.lat, lng: fix.lng, zoom: zoomForGapKm(5), nonce: Date.now() });
+      }
+    });
+  }, [setLivePosition]);
+
+  const handleLocateMe = async () => {
+    await Haptics.selectionAsync();
+    const fix = await getCurrentFix();
+    if (!fix) {
+      Alert.alert(
+        t('map.locateMe'),
+        'Location permission was denied or no GPS location is set on this device/simulator.'
+      );
+      return;
+    }
+    setLivePosition(fix);
+    setMapCenter({ lat: fix.lat, lng: fix.lng });
+    if (mode === 'gapFill' && !plannedRoute) {
+      setGapFillCenter({ lat: fix.lat, lng: fix.lng });
+    }
+    setFocusTarget({
+      lat: fix.lat,
+      lng: fix.lng,
+      zoom: mode === 'gapFill' && !plannedRoute ? zoomForGapKm(targetKm) : 16,
+      nonce: Date.now(),
+    });
+  };
+
+  const handlePlanRoute = async () => {
+    if (isPlanning) return;
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setIsPlanning(true);
+    try {
+      const origin: LatLngPoint = livePosition
+        ? { lat: livePosition.lat, lng: livePosition.lng }
+        : mapCenter;
+
+      let result: PlannedRouteResult;
+      if (mode === 'draw') {
+        result = await generateAreaRoute({
+          polygon: drawPoints,
+          sport: sportMode,
+          activities,
+        });
+      } else if (mode === 'navigate') {
+        if (!destination) {
+          Alert.alert(t('navigate.toolbarButton'), 'Tap anywhere on the map to choose a destination first.');
+          return;
+        }
+        result = await generateNavigationRoute({
+          start: origin,
+          destination,
+          sport: sportMode,
+        });
+      } else {
+        result = await generateGapFillRoute({
+          start: gapFillCenter,
+          targetKm,
+          sport: sportMode,
+          activities,
+        });
+      }
+
+      setPlannedRoute(result);
+      setActiveLiveRoute({ name: result.name, path: result.path, distanceKm: result.distanceKm });
+      const mid = result.path[Math.floor(result.path.length / 2)] || origin;
+      setFocusTarget({ lat: mid.lat, lng: mid.lng, zoom: 14.8, nonce: Date.now() });
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to generate route.';
+      Alert.alert(t('toolbar.plan'), msg);
+    } finally {
+      setIsPlanning(false);
+    }
+  };
+
+  const handleGoLive = () => {
+    if (plannedRoute) {
+      setActiveLiveRoute({
+        name: plannedRoute.name,
+        path: plannedRoute.path,
+        distanceKm: plannedRoute.distanceKm,
+      });
+    }
+    router.push('/(tabs)/live');
+  };
+
+  const handleExportGpx = async () => {
+    if (!plannedRoute || plannedRoute.path.length < 2) return;
+    const now = Date.now();
+    await shareRecordedGpx(
+      plannedRoute.path.map((p, idx) => ({ lat: p.lat, lng: p.lng, ts: now + idx * 5000 })),
+      { name: plannedRoute.name, sport: sportMode }
+    );
+  };
+
+  const handleClearPlan = () => {
+    setPlannedRoute(null);
+    setActiveLiveRoute(null);
+    setDrawPoints([]);
+    setDestination(null);
+  };
+
+  const displayedRoute = plannedRoute?.path || activeLiveRoute?.path || [];
+
+  return (
+    <View style={styles.root}>
+      <RotasMap
+        fogEnabled={fogMode}
+        activities={activities}
+        livePosition={livePosition}
+        activeRoute={displayedRoute}
+        drawnPolygon={mode === 'draw' && !plannedRoute ? drawPoints : []}
+        destinationPoint={mode === 'navigate' ? destination : null}
+        gapFill={mode === 'gapFill' && !plannedRoute ? { center: gapFillCenter, targetKm } : null}
+        focusTarget={focusTarget}
+        onCenterChange={setMapCenter}
+        onMapPress={(pt) => {
+          if (plannedRoute) return;
+          if (mode === 'gapFill') {
+            void Haptics.selectionAsync();
+            setGapFillCenter(pt);
+          } else if (mode === 'draw') {
+            void Haptics.selectionAsync();
+            setDrawPoints((prev) => [...prev, pt]);
+          } else if (mode === 'navigate') {
+            void Haptics.selectionAsync();
+            setDestination(pt);
+          }
+        }}
+      />
+
+      {/* Top-Right Floating Controls (Safe-Area Aware) */}
+      <SafeAreaView style={styles.topRight} edges={['top']}>
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setFogMode(!fogMode);
+          }}
+          style={[styles.pillBtn, fogMode && styles.pillBtnActive]}
+        >
+          <Ionicons name="cloud-outline" size={18} color={fogMode ? '#ffffff' : '#374151'} />
+          <Text style={[styles.pillLabel, fogMode && styles.pillLabelActive]}>
+            {t('activities.fogOfWar')}
+          </Text>
+        </Pressable>
+      </SafeAreaView>
+
+      {/* GPS Locate Button above bottom dock */}
+      <Pressable
+        onPress={handleLocateMe}
+        style={[styles.locateBtn, plannedRoute ? { bottom: 215 } : { bottom: 196 }]}
+        accessibilityLabel={t('map.locateMe')}
+      >
+        <Ionicons name="locate" size={20} color="#1f2937" />
+      </Pressable>
+
+      {/* Bottom Dock: Route Preview OR Mode Controls */}
+      {plannedRoute ? (
+        <View style={styles.dock}>
+          <View style={styles.previewHeader}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.previewTitle}>{plannedRoute.name}</Text>
+              <Text style={styles.previewSub}>
+                {plannedRoute.distanceKm.toFixed(2)} km · {plannedRoute.estimatedMinutes} min
+                {plannedRoute.newKm > 0
+                  ? ` · ${plannedRoute.newKm.toFixed(1)} km new`
+                  : ''}
+              </Text>
+            </View>
+            <Pressable onPress={handleClearPlan} style={styles.resetChip}>
+              <Ionicons name="refresh" size={14} color="#374151" />
+              <Text style={styles.resetChipLabel}>{t('results.newPlan')}</Text>
+            </Pressable>
+          </View>
+
+          <Pressable onPress={handleGoLive} style={styles.goLiveBtn}>
+            <Ionicons name="navigate" size={17} color="#ffffff" />
+            <Text style={styles.goLiveLabel}>{t('results.navigateLive')}</Text>
+          </Pressable>
+
+          <View style={styles.actionRow}>
+            <Pressable onPress={handleExportGpx} style={styles.gpxBtn}>
+              <Ionicons name="download-outline" size={16} color="#ffffff" />
+              <Text style={styles.gpxLabel}>GPX</Text>
+            </Pressable>
+            <Pressable onPress={handlePlanRoute} style={styles.regenBtn} disabled={isPlanning}>
+              {isPlanning ? (
+                <ActivityIndicator size="small" color="#111827" />
+              ) : (
+                <>
+                  <Ionicons name="sparkles-outline" size={16} color="#111827" />
+                  <Text style={styles.regenLabel}>{t('toolbar.plan')}</Text>
+                </>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.dock}>
+          <View style={styles.modeRow}>
+            <Pressable
+              onPress={() => {
+                setMode('draw');
+                setDestination(null);
+              }}
+              style={[styles.modeBtn, mode === 'draw' && styles.modeBtnActive]}
+            >
+              <Ionicons
+                name="shapes-outline"
+                size={16}
+                color={mode === 'draw' ? '#ffffff' : '#1f2937'}
+              />
+              <Text style={[styles.modeLabel, mode === 'draw' && styles.modeLabelActive]}>
+                {t('toolbar.drawArea')}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setMode('gapFill');
+                setDrawPoints([]);
+                setDestination(null);
+              }}
+              style={[styles.modeBtn, mode === 'gapFill' && styles.modeBtnActive]}
+            >
+              <Ionicons
+                name="sparkles-outline"
+                size={16}
+                color={mode === 'gapFill' ? '#ffffff' : '#1f2937'}
+              />
+              <Text style={[styles.modeLabel, mode === 'gapFill' && styles.modeLabelActive]}>
+                {t('gapFill.toolbarButton')}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setMode('navigate');
+                setDrawPoints([]);
+              }}
+              style={[styles.modeBtn, mode === 'navigate' && styles.modeBtnActive]}
+            >
+              <Ionicons
+                name="navigate-outline"
+                size={16}
+                color={mode === 'navigate' ? '#ffffff' : '#1f2937'}
+              />
+              <Text style={[styles.modeLabel, mode === 'navigate' && styles.modeLabelActive]}>
+                {t('navigate.toolbarButton')}
+              </Text>
+            </Pressable>
+          </View>
+
+          {/* Mode-specific secondary row */}
+          {mode === 'gapFill' && (
+            <>
+              <View style={styles.chipRow}>
+                {GAP_DISTANCES.map((km) => (
+                  <Pressable
+                    key={km}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setTargetKm(km);
+                      setFocusTarget({
+                        lat: gapFillCenter.lat,
+                        lng: gapFillCenter.lng,
+                        zoom: zoomForGapKm(km),
+                        nonce: Date.now(),
+                      });
+                    }}
+                    style={[styles.distChip, targetKm === km && styles.distChipActive]}
+                  >
+                    <Text style={[styles.distChipLabel, targetKm === km && styles.distChipLabelActive]}>
+                      ~{km} km
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.hintText}>
+                Tap anywhere on the map to move the green search circle
+              </Text>
+            </>
+          )}
+
+          {mode === 'draw' && (
+            <View style={styles.hintRow}>
+              <Text style={styles.hintText}>
+                {drawPoints.length < 3
+                  ? `Tap map to add area points (${drawPoints.length}/3+)`
+                  : `${drawPoints.length} points selected — ready to plan`}
+              </Text>
+              {drawPoints.length > 0 && (
+                <Pressable onPress={() => setDrawPoints((p) => p.slice(0, -1))}>
+                  <Text style={styles.undoText}>{t('draw.deleteLastPoint')}</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+
+          {mode === 'navigate' && (
+            <View style={styles.hintRow}>
+              <Text style={styles.hintText}>
+                {destination
+                  ? `Destination pinned (${destination.lat.toFixed(4)}, ${destination.lng.toFixed(4)})`
+                  : 'Tap anywhere on the map to pin a destination'}
+              </Text>
+            </View>
+          )}
+
+          <View style={styles.actionRow}>
+            <View style={styles.sportToggle}>
+              <Pressable
+                onPress={() => setSportMode('bike')}
+                style={[styles.sportBtn, sportMode === 'bike' && styles.sportBtnActive]}
+              >
+                <Ionicons
+                  name="bicycle"
+                  size={18}
+                  color={sportMode === 'bike' ? '#111827' : '#6b7280'}
+                />
+              </Pressable>
+              <Pressable
+                onPress={() => setSportMode('walk')}
+                style={[styles.sportBtn, sportMode === 'walk' && styles.sportBtnActive]}
+              >
+                <Ionicons
+                  name="walk"
+                  size={18}
+                  color={sportMode === 'walk' ? '#111827' : '#6b7280'}
+                />
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={handlePlanRoute}
+              style={[styles.planBtn, isPlanning && { opacity: 0.7 }]}
+              disabled={isPlanning}
+            >
+              {isPlanning ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <>
+                  <Ionicons name="arrow-forward" size={17} color="#ffffff" />
+                  <Text style={styles.planLabel}>{t('toolbar.plan')}</Text>
+                </>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#f4f3ef' },
+  topRight: { position: 'absolute', top: 8, right: 12, zIndex: 10 },
+  pillBtn: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  pillBtnActive: { backgroundColor: '#4a6b46' },
+  pillLabel: { fontSize: 12, fontWeight: '800', color: '#374151' },
+  pillLabelActive: { color: '#ffffff' },
+  locateBtn: {
+    position: 'absolute',
+    right: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  dock: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    bottom: 12,
+    backgroundColor: 'rgba(255,255,255,0.97)',
+    borderRadius: 24,
+    padding: 12,
+    gap: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  modeRow: { flexDirection: 'row', gap: 6 },
+  modeBtn: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 14,
+    backgroundColor: '#f3f4f6',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 6,
+  },
+  modeBtnActive: { backgroundColor: '#4a6b46' },
+  modeLabel: { fontSize: 12, fontWeight: '700', color: '#1f2937' },
+  modeLabelActive: { color: '#ffffff' },
+  chipRow: { flexDirection: 'row', gap: 6 },
+  distChip: {
+    flex: 1,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#f3f4f6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  distChipActive: { backgroundColor: '#e5efe4', borderWidth: 1, borderColor: '#4a6b46' },
+  distChipLabel: { fontSize: 12, fontWeight: '700', color: '#4b5563' },
+  distChipLabelActive: { color: '#2f4c2c' },
+  hintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+    minHeight: 34,
+  },
+  hintText: { fontSize: 12, color: '#4b5563', fontWeight: '600', flex: 1 },
+  undoText: { fontSize: 12, color: '#dc2626', fontWeight: '700', marginLeft: 8 },
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sportToggle: {
+    flexDirection: 'row',
+    backgroundColor: '#f3f4f6',
+    borderRadius: 14,
+    padding: 4,
+  },
+  sportBtn: {
+    width: 42,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sportBtnActive: { backgroundColor: '#ffffff' },
+  planBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 14,
+    backgroundColor: '#111827',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  planLabel: { fontSize: 14, fontWeight: '800', color: '#ffffff' },
+  previewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  previewTitle: { fontSize: 16, fontWeight: '800', color: '#111827' },
+  previewSub: { fontSize: 12, fontWeight: '600', color: '#4b5563', marginTop: 2 },
+  resetChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#f3f4f6',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 12,
+  },
+  resetChipLabel: { fontSize: 12, fontWeight: '700', color: '#374151' },
+  goLiveBtn: {
+    minHeight: 46,
+    borderRadius: 14,
+    backgroundColor: '#2563eb',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  goLiveLabel: { fontSize: 15, fontWeight: '800', color: '#ffffff' },
+  gpxBtn: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 14,
+    backgroundColor: '#111827',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  gpxLabel: { fontSize: 13, fontWeight: '800', color: '#ffffff' },
+  regenBtn: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 14,
+    backgroundColor: '#f3f4f6',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  regenLabel: { fontSize: 13, fontWeight: '800', color: '#111827' },
+});

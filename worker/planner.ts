@@ -1,0 +1,265 @@
+import { getAuthenticatedUser } from './auth';
+import { handleOverpassRequest } from './overpass';
+import {
+  MAX_PLAN_DISTANCE_KM,
+  solvePlanRequest,
+} from '../src/workers/optimizer.worker';
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+export interface ApiPlanRequestBody {
+  requestType: 'polygon' | 'gap_fill' | 'navigate_ab';
+  mode: 'bike' | 'walk';
+  polygon?: LatLng[];
+  startPoint?: LatLng;
+  endPoint?: LatLng;
+  targetDistanceKm?: number;
+  bufferMeters?: number;
+  safety?: string;
+  avoidCompleted?: boolean;
+  closeLoop?: boolean;
+  penaltyMultiplier?: number;
+  activityPaths?: [number, number][][];
+}
+
+const MAX_POLYGON_DIAG_KM = 4.5;
+const MAX_NAVIGATE_STRAIGHT_KM = 16;
+
+function haversineKm(a: LatLng, b: LatLng): number {
+  const R = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const lat1 = (a.lat * Math.PI) / 180;
+  const lat2 = (b.lat * Math.PI) / 180;
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+
+function createCirclePolygon(center: LatLng, radiusKm: number, steps = 24): LatLng[] {
+  const latDeg = radiusKm / 111.32;
+  const lngDeg = radiusKm / (111.32 * Math.max(0.1, Math.cos((center.lat * Math.PI) / 180)));
+  const pts: LatLng[] = [];
+  for (let i = 0; i < steps; i++) {
+    const angle = (i / steps) * Math.PI * 2;
+    pts.push({
+      lat: center.lat + Math.sin(angle) * latDeg,
+      lng: center.lng + Math.cos(angle) * lngDeg,
+    });
+  }
+  return pts;
+}
+
+/**
+ * Validates request geometry and enforces the 20 km max path guard before hitting Overpass or the LP solver.
+ */
+export function validatePlanRequest(body: ApiPlanRequestBody): string | null {
+  if (!body || !['polygon', 'gap_fill', 'navigate_ab'].includes(body.requestType)) {
+    return 'Invalid requestType.';
+  }
+  if (body.mode !== 'walk' && body.mode !== 'bike') {
+    return 'Invalid mode (expected walk or bike).';
+  }
+
+  if (body.requestType === 'gap_fill') {
+    if (!body.startPoint) return 'Missing startPoint for gap_fill.';
+    const km = Number(body.targetDistanceKm);
+    if (!Number.isFinite(km) || km <= 0) return 'Invalid targetDistanceKm.';
+    if (km > MAX_PLAN_DISTANCE_KM) {
+      return `Maximum route length is ${MAX_PLAN_DISTANCE_KM} km (requested ${km} km).`;
+    }
+    return null;
+  }
+
+  if (body.requestType === 'navigate_ab') {
+    if (!body.startPoint || !body.endPoint) {
+      return 'Missing startPoint or endPoint for navigate_ab.';
+    }
+    const straightKm = haversineKm(body.startPoint, body.endPoint);
+    if (straightKm > MAX_NAVIGATE_STRAIGHT_KM) {
+      return `Destination is too far (${straightKm.toFixed(1)} km straight-line; max route is ${MAX_PLAN_DISTANCE_KM} km).`;
+    }
+    return null;
+  }
+
+  // polygon (Draw Area)
+  if (!Array.isArray(body.polygon) || body.polygon.length < 3) {
+    return 'At least 3 polygon points are required.';
+  }
+  let minLat = 90,
+    maxLat = -90,
+    minLng = 180,
+    maxLng = -180;
+  for (const p of body.polygon) {
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lng < minLng) minLng = p.lng;
+    if (p.lng > maxLng) maxLng = p.lng;
+  }
+  const diagKm = haversineKm({ lat: minLat, lng: minLng }, { lat: maxLat, lng: maxLng });
+  if (diagKm > MAX_POLYGON_DIAG_KM) {
+    return `Drawn area is too wide (${diagKm.toFixed(1)} km across; max route is ${MAX_PLAN_DISTANCE_KM} km). Please draw a smaller area.`;
+  }
+  return null;
+}
+
+function buildOverpassQueryForPlan(body: ApiPlanRequestBody, polygon: LatLng[]): string {
+  const highwayFilter =
+    body.mode === 'walk'
+      ? 'residential|living_street|pedestrian|footway|path|tertiary|secondary|unclassified|service|track|steps'
+      : 'residential|living_street|cycleway|tertiary|secondary|primary|unclassified|service|track|path';
+
+  if (body.requestType === 'navigate_ab' && body.startPoint && body.endPoint) {
+    const pad = 0.008;
+    const s = Math.min(body.startPoint.lat, body.endPoint.lat) - pad;
+    const n = Math.max(body.startPoint.lat, body.endPoint.lat) + pad;
+    const w = Math.min(body.startPoint.lng, body.endPoint.lng) - pad;
+    const e = Math.max(body.startPoint.lng, body.endPoint.lng) + pad;
+    return `[out:json][timeout:25];
+way["highway"~"^(${highwayFilter})$"]["access"!="private"](${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)});
+(._;>;);
+out body;`;
+  }
+
+  let minLat = 90,
+    maxLat = -90,
+    minLng = 180,
+    maxLng = -180;
+  for (const p of polygon) {
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lng < minLng) minLng = p.lng;
+    if (p.lng > maxLng) maxLng = p.lng;
+  }
+  const pad = 0.002;
+  return `[out:json][timeout:25];
+way["highway"~"^(${highwayFilter})$"]["access"!="private"](${(minLat - pad).toFixed(5)},${(minLng - pad).toFixed(5)},${(maxLat + pad).toFixed(5)},${(maxLng + pad).toFixed(5)});
+(._;>;);
+out body;`;
+}
+
+async function loadUserActivityPaths(
+  request: Request,
+  db: D1Database
+): Promise<[number, number][][]> {
+  const user = await getAuthenticatedUser(request, db);
+  if (!user) return [];
+  const { results } = await db
+    .prepare(`SELECT coordinates_json FROM activities WHERE user_id = ?`)
+    .bind(user.id)
+    .all<{ coordinates_json: string }>();
+
+  const paths: [number, number][][] = [];
+  for (const row of results || []) {
+    try {
+      const coords = JSON.parse(row.coordinates_json) as [number, number][];
+      if (Array.isArray(coords) && coords.length >= 2) paths.push(coords);
+    } catch {
+      // ignore corrupted row
+    }
+  }
+  return paths;
+}
+
+export async function handlePlanRequest(
+  request: Request,
+  db: D1Database,
+  ctx: ExecutionContext
+): Promise<Response> {
+  if (request.method !== 'POST') {
+    return Response.json({ error: 'Method not allowed' }, { status: 405 });
+  }
+
+  let body: ApiPlanRequestBody;
+  try {
+    body = (await request.json()) as ApiPlanRequestBody;
+  } catch {
+    return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  const validationError = validatePlanRequest(body);
+  if (validationError) {
+    return Response.json({ error: validationError, code: 'LIMIT_EXCEEDED' }, { status: 400 });
+  }
+
+  const polygon: LatLng[] =
+    body.requestType === 'gap_fill' && body.startPoint
+      ? createCirclePolygon(
+          body.startPoint,
+          Math.max(0.35, Math.min(3.5, (body.targetDistanceKm || 5) / 3.2))
+        )
+      : body.polygon || [];
+
+  const query = buildOverpassQueryForPlan(body, polygon);
+
+  // Fetch streets via the Worker's own edge-cached Overpass proxy + load D1 activities in parallel
+  const overpassReq = new Request(new URL('/api/overpass', request.url).toString(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'data=' + encodeURIComponent(query),
+  });
+
+  const [overpassRes, cloudPaths] = await Promise.all([
+    handleOverpassRequest(overpassReq, ctx),
+    loadUserActivityPaths(request, db),
+  ]);
+
+  if (!overpassRes.ok) {
+    return Response.json(
+      { error: `Failed to fetch street map data (HTTP ${overpassRes.status}).` },
+      { status: 502 }
+    );
+  }
+
+  const overpassData = await overpassRes.json();
+  const activityPaths =
+    cloudPaths.length > 0 ? cloudPaths : Array.isArray(body.activityPaths) ? body.activityPaths : [];
+
+  const solved = solvePlanRequest({
+    requestType: body.requestType,
+    polygon,
+    startPoint: body.startPoint,
+    endPoint: body.endPoint,
+    targetDistanceKm: body.targetDistanceKm,
+    mode: body.mode,
+    overpassData,
+    bufferMeters: body.bufferMeters ?? 20,
+    safety: body.safety ?? 'safe',
+    avoidCompleted: body.avoidCompleted ?? true,
+    closeLoop: body.closeLoop ?? true,
+    penaltyMultiplier: body.penaltyMultiplier ?? 5,
+    activityPaths,
+    maxDistanceKm: MAX_PLAN_DISTANCE_KM,
+  });
+
+  if (solved.type === 'error' || !solved.path || solved.path.length < 2) {
+    return Response.json(
+      { error: solved.message || 'Could not generate a route.', code: solved.code },
+      { status: solved.code === 'AREA_TOO_WIDE' || solved.code === 'TOO_LONG' ? 400 : 422 }
+    );
+  }
+
+  const distanceKm = solved.distance ?? 0;
+  const speedKmh = body.mode === 'bike' ? 16 : 5;
+  const estimatedMinutes = Math.max(1, Math.round((distanceKm / speedKmh) * 60));
+
+  const name =
+    body.requestType === 'gap_fill'
+      ? `${body.targetDistanceKm} km Gap Fill`
+      : body.requestType === 'navigate_ab'
+        ? 'Novelty Navigation'
+        : 'Area Exploration';
+
+  return Response.json({
+    name,
+    path: solved.path,
+    distanceKm,
+    newKm: solved.newDistance ?? 0,
+    repeatKm: solved.repeatedDistance ?? 0,
+    estimatedMinutes,
+  });
+}

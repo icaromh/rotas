@@ -1,0 +1,307 @@
+{
+  "nav": {
+    "planner": "Planner",
+    "live": "Live",
+    "analytics": "Analytics",
+    "settings": "Settings",
+    "about": "About"
+  },
+  "sidebar": {
+    "title": "Explore every inch",
+    "description": "Draw an area on the map and get an optimized GPX track to walk or ride through every single street inside it.",
+    "customRoute": "Custom route",
+    "distance": "Distance",
+    "estTime": "Est. time",
+    "newVsRepeated": "{{newKm}} km new · {{repeatKm}} km repeat",
+    "switchSport": "Switch sport and regenerate route",
+    "tune": {
+      "title": "Tune route",
+      "closeLoop": "Return to start (loop)",
+      "closeLoopHelp": "Finish back where you started. Turn off to skip the return walk and cover streets in fewer km."
+    },
+    "sport": {
+      "bike": "Ride",
+      "walk": "Walk"
+    },
+    "actions": {
+      "stop": "Stop",
+      "preview": "Preview",
+      "gpx": "GPX",
+      "share": "Share"
+    },
+    "alerts": {
+      "linkCopied": "Route link copied to clipboard!",
+      "linkFailed": "Failed to copy link.",
+      "shareSuccess": "Route shared successfully!",
+      "shareFailed": "Share cancelled or failed."
+    },
+    "sharedNotice": {
+      "text": "Viewing an external route.",
+      "link": "Start over"
+    }
+  },
+  "toolbar": {
+    "drawArea": "Draw",
+    "newPlan": "New plan",
+    "plan": "Plan",
+    "settings": "Settings"
+  },
+  "preferences": {
+    "title": "Route settings",
+    "routeBuffer": "Polygon expansion",
+    "bufferHelp": "Expand the generated area to include streets slightly outside your drawing.",
+    "meters": "m",
+    "safety": {
+      "title": "Cycling preference",
+      "help": "Filter which types of streets are acceptable for riding.",
+      "strict": "Cycleways only",
+      "balanced": "Safer (avoid busy avenues)",
+      "any": "Any roads (default)"
+    },
+    "sport": {
+      "title": "Sport",
+      "cycling": "Cycling",
+      "walking": "Walking"
+    },
+    "avoidCompleted": "Avoid completed streets",
+    "avoidCompletedHelp": "Skip streets you already walked or rode in your imported Strava/GPX activities, using them only as bridges when needed.",
+    "save": "Save settings"
+  },
+  "about": {
+    "title": "About Rotas",
+    "description": "Draw an area on the map and get an optimized GPX track to walk or ride through every single street inside it.",
+    "developedBy": "Developed by Icaro MH",
+    "openSource": "Open source path planner.",
+    "viewOnGithub": "View on GitHub",
+    "close": "Close",
+    "beta": "Beta"
+  },
+  "pwa": {
+    "title": "Update available",
+    "description": "A new version of Rotas is ready. Reload to apply.",
+    "reload": "Reload now",
+    "later": "Later"
+  },
+  "loader": {
+    "defaultTitle": "Loading...",
+    "defaultSubtitle": "Please wait."
+  },
+  "planner": {
+    "errorGeneration": "Failed to generate route:",
+    "errorNoArea": "Please draw an area on the map first or use Gap fill to generate an uncovered route.",
+    "generatingRoute": "Generating route",
+    "analyzingBike": "Analyzing street network...",
+    "analyzingWalk": "Generating pedestrian paths...",
+    "allCompleted": "You have already completed every street in this area!"
+  },
+  "draw": {
+    "finish": "Finish",
+    "deleteLastPoint": "Delete last point",
+    "cancel": "Cancel",
+    "drawPolygon": "Draw a polygon",
+    "deletePolygon": "Clear area",
+    "clickToStart": "Click to start drawing shape.",
+    "clickToContinue": "Click to continue drawing shape.",
+    "clickToEnd": "Click first point to close this shape."
+  },
+  "neighborhood": {
+    "searching": "Searching neighborhoods",
+    "fetching": "Fetching boundaries from OpenStreetMap..."
+  },
+  "map": {
+    "areaLimitTitle": "Area limit exceeded",
+    "toggle3d": "Toggle 2D / 3D",
+    "locateMe": "My location (GPS)",
+    "polygonTooLarge": "The polygon covers {{areaKm2}} km², exceeding the {{maxArea}} km² limit. Please draw a smaller area.",
+    "polygonEditedTooLarge": "The edited polygon exceeds the area limit. Selection cancelled."
+  },
+  "activities": {
+    "title": "My activities",
+    "description": "Import GPX, TCX, GeoJSON, or a Strava export ZIP to overlay past rides and runs. Everything stays locally in your browser.",
+    "importButton": "Import GPX / TCX / ZIP",
+    "importing": "Importing...",
+    "importSuccess": "Imported {{count}} activities.",
+    "importError": "Failed to import file. Please check the format.",
+    "noTracksFound": "No GPS tracks found in the selected file(s).",
+    "storedCount": "{{count}} saved",
+    "mapOverlay": "Map overlay",
+    "layersButton": "Layers",
+    "manageInSettings": "Manage activities & settings",
+    "showMyPaths": "Show my paths",
+    "color": "Color",
+    "opacity": "Opacity",
+    "resetColor": "Reset color",
+    "clearAll": "Clear imported activities",
+    "clearConfirmPrompt": "Delete all {{count}} imported activities? This cannot be undone.",
+    "clearConfirmAction": "Yes, delete",
+    "cleared": "All imported activities cleared.",
+    "fogOfWar": "Fog of war",
+    "fogOfWarHelp": "Dark veil cleared along your Strava paths",
+    "liveExplore": "Live GPS",
+    "liveExploreHelp": "Clears fog as you walk",
+    "liveExploreActive": "Live GPS clearing fog"
+  },
+  "timeline": {
+    "label": "Route timeline",
+    "scrubberLabel": "Route distance scrubber",
+    "play": "Play preview",
+    "pause": "Pause preview",
+    "speed": "Playback speed",
+    "traveled": "Traveled",
+    "remaining": "{{km}} km left",
+    "ariaValue": "{{current}} km of {{total}} km ({{percent}}%)"
+  },
+  "auth": {
+    "signInTitle": "Sign in",
+    "createAccountTitle": "Create account",
+    "subtitle": "Save your Strava / GPX activities in your account so they load automatically across devices.",
+    "nameLabel": "Name",
+    "namePlaceholder": "Your name",
+    "emailLabel": "Email",
+    "passwordLabel": "Password (min. 8 characters)",
+    "signInButton": "Sign in",
+    "createAccountButton": "Create account",
+    "submitting": "Please wait...",
+    "noAccount": "Don't have an account?",
+    "hasAccount": "Already have an account?",
+    "switchToRegister": "Create one",
+    "switchToLogin": "Sign in",
+    "signInShort": "Sign in",
+    "signOut": "Sign out",
+    "guestNotice": "Saved locally only",
+    "genericError": "Authentication failed. Please try again."
+  },
+  "coverage": {
+    "title": "City progress",
+    "subtitle": "Cities touched by your synced activities and the % of streets covered.",
+    "completedCitiesLabel": "Cities completed",
+    "completedThresholdHint": "≥ {{pct}}% covered",
+    "totalCoverageLabel": "Combined coverage",
+    "scanCitiesButton": "Analyze my cities",
+    "refreshCitiesButton": "Refresh city coverage",
+    "scanning": "Analyzing cities...",
+    "discoveringCities": "Finding cities from your synced activities...",
+    "scanningCity": "Analyzing {{current}}/{{total}}: {{name}}",
+    "scanningCityChunks": "Analyzing {{current}}/{{total}}: {{name}} ({{done}}/{{chunks}})",
+    "filterAll": "All ({{count}})",
+    "filterCompleted": "Completed ({{count}})",
+    "completedBadge": "Completed",
+    "sortHighest": "Sort: highest %",
+    "sortLowest": "Sort: lowest %",
+    "emptyHint": "Click Analyze my cities to discover every city from your synced activities and see your % covered.",
+    "noCompletedCitiesYet": "No cities have reached {{pct}}% coverage yet. Keep exploring!",
+    "noActivities": "Import your Strava / GPX activities first to see your city coverage.",
+    "noCitiesFound": "Could not identify any cities from your synced activities. Please try again.",
+    "noRoadsInCities": "Could not load street data for the discovered cities. Please try again.",
+    "scanFailed": "Failed to analyze city coverage.",
+    "completedStreets": "Covered",
+    "remainingStreets": "Remaining"
+  },
+  "gapFill": {
+    "toolbarButton": "Gap fill",
+    "title": "Auto gap-fill loop",
+    "subtitle": "Generate a loop of your chosen distance focusing on streets you haven't completed yet.",
+    "clickMapHint": "Click anywhere on the map to move the start point and see 2 / 5 / 8 km rings.",
+    "radiusLabel": "Radius",
+    "routeLabel": "Loop",
+    "targetDistance": "Target distance",
+    "customRange": "1–50 km",
+    "startLocation": "Start & finish location",
+    "useMapCenter": "Map center",
+    "useGps": "My GPS",
+    "locating": "Getting GPS location...",
+    "generateButton": "Generate {{km}} km loop",
+    "gpsUnavailable": "Geolocation is not supported in this browser.",
+    "gpsDenied": "Could not access your GPS location. Try using map center instead.",
+    "noMap": "Map is not ready yet."
+  },
+  "cloudDebug": {
+    "button": "Tune clouds",
+    "title": "Cloud fog tuner",
+    "reset": "Reset defaults",
+    "opacity": "Overall opacity",
+    "minAlpha": "Gap density (min alpha)",
+    "cloudScale": "Cloud size",
+    "contrast": "Puff contrast",
+    "lighting": "Sunlit relief",
+    "brushMeters": "Clear width",
+    "feather": "Edge softness",
+    "shadow": "Shadow",
+    "highlight": "Highlight",
+    "copyJson": "Copy config JSON",
+    "copied": "Copied!"
+  },
+  "mapTheme": {
+    "title": "Map style",
+    "classic": "Classic",
+    "pixel": "Pixel RPG",
+    "pokemon": "Adventure",
+    "parchment": "RPG atlas",
+    "dark": "Night"
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Manage your routing defaults, synced activities, overlay style, and app preferences.",
+    "routingSection": "Routing defaults",
+    "activitiesSection": "Activities & map overlay",
+    "appSection": "App",
+    "language": "Language"
+  },
+  "navigate": {
+    "toolbarButton": "Navigate",
+    "title": "Explore navigation (A → B)",
+    "routeName": "Explore route",
+    "pickStartHint": "Click on the map to set your starting point (A), or use My GPS.",
+    "pickEndHint": "Click anywhere on the map to choose your destination (B).",
+    "startLabel": "Start",
+    "endLabel": "Destination",
+    "pointSet": "Selected",
+    "clickMap": "Click on map",
+    "noveltyLabel": "New streets",
+    "detourDirect": "Balanced",
+    "detourExplore": "Explore",
+    "detourMax": "Max new",
+    "generateButton": "Route via new streets"
+  },
+  "live": {
+    "start": "Record",
+    "followRoute": "Navigate live",
+    "followShort": "Go live",
+    "offRoute": "Off route",
+    "left": "left",
+    "waitingGps": "Waiting for GPS...",
+    "clearRoute": "Clear route",
+    "recenter": "Re-center",
+    "voiceToggle": "Voice guidance",
+    "voiceInDistance": "In {{distance}}, {{cue}}",
+    "then": "Then",
+    "recording": "Recording",
+    "paused": "Paused",
+    "pause": "Pause",
+    "resume": "Resume",
+    "finishTitle": "Save activity",
+    "finishConfirmTitle": "Finish and save route?",
+    "finishConfirmSubtitle": "Review your recorded activity below before saving it to your map.",
+    "summaryDistance": "Distance (km)",
+    "summaryDuration": "Duration",
+    "summaryPace": "Avg pace",
+    "summarySpeed": "Avg speed",
+    "tooShortToSave": "Not enough GPS movement recorded yet to save a route.",
+    "activityNamePlaceholder": "Activity name",
+    "defaultActivityName": "Exploration · {{date}}",
+    "saveActivity": "Save activity",
+    "exportGpx": "Export GPX (Strava)",
+    "saveShort": "Save",
+    "saving": "Saving...",
+    "discard": "Discard",
+    "savedAndSynced": "Activity saved & synced",
+    "savedOffline": "Saved offline · Will sync when connected",
+    "recoverSession": "Unsaved session",
+    "unsavedWalkHint": "Tap Resume or Save",
+    "pendingSyncCount": "{{count}} saved offline · Waiting to sync",
+    "recordOfflineHint": "Records offline · Clears fog permanently on save"
+  },
+  "common": {
+    "close": "Close"
+  }
+}

@@ -1,0 +1,307 @@
+{
+  "nav": {
+    "planner": "Rutas",
+    "live": "En vivo",
+    "analytics": "Analíticas",
+    "settings": "Ajustes",
+    "about": "Acerca de"
+  },
+  "sidebar": {
+    "title": "Explora cada centímetro",
+    "description": "Dibuja un área en el mapa y obtén una ruta GPX optimizada para caminar o pedalear por todas las calles en su interior.",
+    "customRoute": "Ruta personalizada",
+    "distance": "Distancia",
+    "estTime": "Tiempo est.",
+    "newVsRepeated": "{{newKm}} km nuevos · {{repeatKm}} km repetidos",
+    "switchSport": "Cambiar deporte y regenerar ruta",
+    "tune": {
+      "title": "Ajustar ruta",
+      "closeLoop": "Volver al inicio (circuito)",
+      "closeLoopHelp": "Termina donde empezaste. Desactívalo para ahorrar km y no tener que regresar al inicio."
+    },
+    "sport": {
+      "bike": "Bici",
+      "walk": "Caminata"
+    },
+    "actions": {
+      "stop": "Detener",
+      "preview": "Previa",
+      "gpx": "GPX",
+      "share": "Compartir"
+    },
+    "alerts": {
+      "linkCopied": "¡Enlace de la ruta copiado al portapapeles!",
+      "linkFailed": "No se pudo copiar el enlace.",
+      "shareSuccess": "¡Ruta compartida con éxito!",
+      "shareFailed": "Compartir cancelado o fallido."
+    },
+    "sharedNotice": {
+      "text": "Viendo una ruta externa.",
+      "link": "Empezar de nuevo"
+    }
+  },
+  "toolbar": {
+    "drawArea": "Dibujar",
+    "newPlan": "Nueva ruta",
+    "plan": "Planear",
+    "settings": "Ajustes"
+  },
+  "preferences": {
+    "title": "Ajustes de ruta",
+    "routeBuffer": "Expansión del polígono",
+    "bufferHelp": "Expanda el área generada para incluir calles un poco fuera de su dibujo.",
+    "meters": "m",
+    "safety": {
+      "title": "Preferencia de ciclismo",
+      "help": "Filtre qué tipos de calles son aceptables para pedalear.",
+      "strict": "Solo ciclovías",
+      "balanced": "Más segura (evitar avenidas)",
+      "any": "Cualquier calle (predeterminado)"
+    },
+    "sport": {
+      "title": "Deporte",
+      "cycling": "Ciclismo",
+      "walking": "Caminata"
+    },
+    "avoidCompleted": "Evitar calles completadas",
+    "avoidCompletedHelp": "Omite calles que ya hayas recorrido en tus actividades de Strava/GPX, usándolas solo como puente cuando sea necesario.",
+    "save": "Guardar ajustes"
+  },
+  "about": {
+    "title": "Acerca de Rotas",
+    "description": "Dibuja un área en el mapa y obtén una ruta GPX optimizada para caminar o pedalear por todas las calles en su interior.",
+    "developedBy": "Desarrollado por Icaro MH",
+    "openSource": "Planificador de rutas de código abierto.",
+    "viewOnGithub": "Ver en GitHub",
+    "close": "Cerrar",
+    "beta": "Beta"
+  },
+  "pwa": {
+    "title": "Actualización disponible",
+    "description": "Una nueva versión de Rotas está lista. Recarga para aplicar.",
+    "reload": "Recargar ahora",
+    "later": "Más tarde"
+  },
+  "loader": {
+    "defaultTitle": "Cargando...",
+    "defaultSubtitle": "Por favor, espere."
+  },
+  "planner": {
+    "errorGeneration": "Fallo al generar la ruta:",
+    "errorNoArea": "Por favor, dibuja un área en el mapa primero o usa Completar mapa para generar una ruta inédita.",
+    "generatingRoute": "Generando ruta",
+    "analyzingBike": "Analizando la red de calles...",
+    "analyzingWalk": "Generando rutas peatonales...",
+    "allCompleted": "¡Ya has recorrido todas las calles en esta área!"
+  },
+  "draw": {
+    "finish": "Finalizar",
+    "deleteLastPoint": "Borrar último punto",
+    "cancel": "Cancelar",
+    "drawPolygon": "Dibujar polígono",
+    "deletePolygon": "Borrar área",
+    "clickToStart": "Haz clic para empezar a dibujar.",
+    "clickToContinue": "Haz clic para continuar dibujando.",
+    "clickToEnd": "Haz clic en el primer punto para cerrar la forma."
+  },
+  "neighborhood": {
+    "searching": "Buscando barrios",
+    "fetching": "Obteniendo límites de OpenStreetMap..."
+  },
+  "map": {
+    "areaLimitTitle": "Límite de área",
+    "toggle3d": "Alternar 2D / 3D",
+    "locateMe": "Mi ubicación (GPS)",
+    "polygonTooLarge": "El polígono cubre {{areaKm2}} km², superando el límite de {{maxArea}} km². Por favor, dibuja un área más pequeña.",
+    "polygonEditedTooLarge": "El polígono editado supera el límite de área. Selección cancelada."
+  },
+  "activities": {
+    "title": "Mis actividades",
+    "description": "Importa archivos GPX, TCX, GeoJSON o un ZIP exportado de Strava para superponer tus rutas anteriores. Todo se guarda localmente en tu navegador.",
+    "importButton": "Importar GPX / TCX / ZIP",
+    "importing": "Importando...",
+    "importSuccess": "{{count}} actividades importadas.",
+    "importError": "Error al importar el archivo. Verifica el formato.",
+    "noTracksFound": "No se encontraron recorridos GPS en los archivos seleccionados.",
+    "storedCount": "{{count}} guardadas",
+    "mapOverlay": "Superposición en el mapa",
+    "layersButton": "Capas",
+    "manageInSettings": "Gestionar actividades y ajustes",
+    "showMyPaths": "Mostrar mis rutas",
+    "color": "Color",
+    "opacity": "Opacidad",
+    "resetColor": "Restaurar color",
+    "clearAll": "Borrar actividades importadas",
+    "clearConfirmPrompt": "¿Eliminar las {{count}} actividades importadas? Esta acción no se puede deshacer.",
+    "clearConfirmAction": "Sí, eliminar",
+    "cleared": "Todas las actividades importadas fueron eliminadas.",
+    "fogOfWar": "Niebla",
+    "fogOfWarHelp": "Velo oscuro revelado en tus rutas de Strava",
+    "liveExplore": "GPS en vivo",
+    "liveExploreHelp": "Limpia la niebla al caminar",
+    "liveExploreActive": "GPS en vivo revelando mapa"
+  },
+  "timeline": {
+    "label": "Línea de tiempo de la ruta",
+    "scrubberLabel": "Control de distancia de la ruta",
+    "play": "Reproducir previa",
+    "pause": "Pausar previa",
+    "speed": "Velocidad de reproducción",
+    "traveled": "Recorrido",
+    "remaining": "Faltan {{km}} km",
+    "ariaValue": "{{current}} km de {{total}} km ({{percent}}%)"
+  },
+  "auth": {
+    "signInTitle": "Iniciar sesión",
+    "createAccountTitle": "Crear cuenta",
+    "subtitle": "Guarda tus actividades de Strava / GPX en tu cuenta para cargarlas automáticamente en cualquier dispositivo.",
+    "nameLabel": "Nombre",
+    "namePlaceholder": "Tu nombre",
+    "emailLabel": "Correo electrónico",
+    "passwordLabel": "Contraseña (mín. 8 caracteres)",
+    "signInButton": "Iniciar sesión",
+    "createAccountButton": "Crear cuenta",
+    "submitting": "Por favor, espere...",
+    "noAccount": "¿No tienes una cuenta?",
+    "hasAccount": "¿Ya tienes una cuenta?",
+    "switchToRegister": "Crear una",
+    "switchToLogin": "Iniciar sesión",
+    "signInShort": "Entrar",
+    "signOut": "Salir",
+    "guestNotice": "Guardado solo localmente",
+    "genericError": "Error de autenticación. Inténtalo de nuevo."
+  },
+  "coverage": {
+    "title": "Progreso por ciudad",
+    "subtitle": "Ciudades de tus actividades sincronizadas y el % de calles cubiertas.",
+    "completedCitiesLabel": "Ciudades completadas",
+    "completedThresholdHint": "≥ {{pct}}% cubierto",
+    "totalCoverageLabel": "Cobertura combinada",
+    "scanCitiesButton": "Analizar mis ciudades",
+    "refreshCitiesButton": "Actualizar ciudades",
+    "scanning": "Analizando ciudades...",
+    "discoveringCities": "Buscando ciudades en tus actividades sincronizadas...",
+    "scanningCity": "Analizando {{current}}/{{total}}: {{name}}",
+    "scanningCityChunks": "Analizando {{current}}/{{total}}: {{name}} ({{done}}/{{chunks}})",
+    "filterAll": "Todas ({{count}})",
+    "filterCompleted": "Completadas ({{count}})",
+    "completedBadge": "Completada",
+    "sortHighest": "Ordenar: mayor %",
+    "sortLowest": "Ordenar: menor %",
+    "emptyHint": "Haz clic en Analizar mis ciudades para descubrir todas las ciudades de tus actividades y ver el % cubierto.",
+    "noCompletedCitiesYet": "Ninguna ciudad ha alcanzado el {{pct}}% de cobertura todavía. ¡Sigue explorando!",
+    "noActivities": "Importa primero tus actividades de Strava / GPX para ver tu progreso por ciudad.",
+    "noCitiesFound": "No se pudieron identificar ciudades en tus actividades sincronizadas. Inténtalo de nuevo.",
+    "noRoadsInCities": "No se pudieron cargar las calles de las ciudades encontradas. Inténtalo de nuevo.",
+    "scanFailed": "Error al analizar la cobertura de las ciudades.",
+    "completedStreets": "Completadas",
+    "remainingStreets": "Restantes"
+  },
+  "gapFill": {
+    "toolbarButton": "Completar mapa",
+    "title": "Ruta automática para completar mapa",
+    "subtitle": "Genera un circuito de la distancia elegida enfocado en las calles que aún no has recorrido.",
+    "clickMapHint": "Haz clic en cualquier punto del mapa para mover el inicio y ver los radios de 2 / 5 / 8 km.",
+    "radiusLabel": "Radio",
+    "routeLabel": "Ruta",
+    "targetDistance": "Distancia objetivo",
+    "customRange": "1–50 km",
+    "startLocation": "Punto de inicio y fin",
+    "useMapCenter": "Centro del mapa",
+    "useGps": "Mi GPS",
+    "locating": "Obteniendo ubicación GPS...",
+    "generateButton": "Generar ruta de {{km}} km",
+    "gpsUnavailable": "La geolocalización no es compatible con este navegador.",
+    "gpsDenied": "No se pudo acceder a tu GPS. Intenta usar el centro del mapa.",
+    "noMap": "El mapa aún no está listo."
+  },
+  "cloudDebug": {
+    "button": "Ajustar nubes",
+    "title": "Ajuste de nubes",
+    "reset": "Restaurar valores",
+    "opacity": "Opacidad general",
+    "minAlpha": "Densidad (alpha mín.)",
+    "cloudScale": "Tamaño de nubes",
+    "contrast": "Contraste",
+    "lighting": "Relieve de luz",
+    "brushMeters": "Ancho limpio",
+    "feather": "Suavidad del borde",
+    "shadow": "Sombra",
+    "highlight": "Brillo",
+    "copyJson": "Copiar JSON",
+    "copied": "¡Copiado!"
+  },
+  "mapTheme": {
+    "title": "Estilo del mapa",
+    "classic": "Clásico",
+    "pixel": "Pixel RPG",
+    "pokemon": "Aventura",
+    "parchment": "Atlas RPG",
+    "dark": "Nocturno"
+  },
+  "settings": {
+    "title": "Ajustes",
+    "subtitle": "Gestiona tus preferencias de ruta, actividades sincronizadas, capas del mapa e idioma.",
+    "routingSection": "Preferencias de ruta",
+    "activitiesSection": "Actividades y capas del mapa",
+    "appSection": "Aplicación",
+    "language": "Idioma"
+  },
+  "navigate": {
+    "toolbarButton": "Navegar",
+    "title": "Navegación exploratoria (A → B)",
+    "routeName": "Ruta exploratoria",
+    "pickStartHint": "Haz clic en el mapa para fijar el inicio (A) o usa Mi GPS.",
+    "pickEndHint": "Haz clic en cualquier punto del mapa para elegir tu destino (B).",
+    "startLabel": "Inicio",
+    "endLabel": "Destino",
+    "pointSet": "Seleccionado",
+    "clickMap": "Clic en el mapa",
+    "noveltyLabel": "Calles nuevas",
+    "detourDirect": "Directa",
+    "detourExplore": "Explorar",
+    "detourMax": "Máx. nuevas",
+    "generateButton": "Trazar por calles nuevas"
+  },
+  "live": {
+    "start": "Grabar",
+    "followRoute": "Navegar en vivo",
+    "followShort": "En vivo",
+    "offRoute": "Fuera de ruta",
+    "left": "restantes",
+    "waitingGps": "Esperando GPS...",
+    "clearRoute": "Quitar ruta",
+    "recenter": "Centrar",
+    "voiceToggle": "Guía por voz",
+    "voiceInDistance": "En {{distance}}, {{cue}}",
+    "then": "Luego",
+    "recording": "Grabando",
+    "paused": "En pausa",
+    "pause": "Pausar",
+    "resume": "Reanudar",
+    "finishTitle": "Guardar actividad",
+    "finishConfirmTitle": "¿Finalizar y guardar ruta?",
+    "finishConfirmSubtitle": "Revisa el resumen de tu actividad antes de guardarla en tu mapa.",
+    "summaryDistance": "Distancia (km)",
+    "summaryDuration": "Duración",
+    "summaryPace": "Ritmo medio",
+    "summarySpeed": "Vel. media",
+    "tooShortToSave": "Aún no hay suficiente movimiento GPS registrado para guardar una ruta.",
+    "activityNamePlaceholder": "Nombre de la actividad",
+    "defaultActivityName": "Exploración · {{date}}",
+    "saveActivity": "Guardar actividad",
+    "exportGpx": "Exportar GPX (Strava)",
+    "saveShort": "Guardar",
+    "saving": "Guardando...",
+    "discard": "Descartar",
+    "savedAndSynced": "Actividad guardada y sincronizada",
+    "savedOffline": "Guardada sin conexión · Se sincronizará al conectar",
+    "recoverSession": "Sesión sin guardar",
+    "unsavedWalkHint": "Toca Reanudar o Guardar",
+    "pendingSyncCount": "{{count}} guardada(s) sin conexión · Pendiente",
+    "recordOfflineHint": "Graba sin conexión · Despeja la niebla al guardar"
+  },
+  "common": {
+    "close": "Cerrar"
+  }
+}

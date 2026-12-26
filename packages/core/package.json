@@ -1,0 +1,22 @@
+{
+  "name": "@rotas/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./locales/en-US.json": "./src/locales/en-US.json",
+    "./locales/pt-BR.json": "./src/locales/pt-BR.json",
+    "./locales/es-ES.json": "./src/locales/es-ES.json"
+  },
+  "dependencies": {
+    "@mapbox/polyline": "^1.2.1",
+    "fflate": "^0.8.3",
+    "lz-string": "^1.5.0"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.2"
+  }
+}

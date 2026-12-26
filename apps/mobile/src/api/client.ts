@@ -1,0 +1,181 @@
+import * as SecureStore from 'expo-secure-store';
+import type { BboxTuple, LocalActivity } from '@rotas/core';
+import {
+  loadPendingActivities,
+  markActivitiesSynced,
+  saveLocalActivities,
+} from '../storage/db';
+
+const TOKEN_KEY = 'rotas_bearer_token';
+const API_BASE = (process.env.EXPO_PUBLIC_API_BASE_URL || 'https://rotas.cc').replace(/\/$/, '');
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+}
+
+let cachedToken: string | null = null;
+
+export async function getAuthToken(): Promise<string | null> {
+  if (cachedToken) return cachedToken;
+  cachedToken = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
+  return cachedToken;
+}
+
+export async function setAuthToken(token: string | null): Promise<void> {
+  cachedToken = token;
+  if (token) {
+    await SecureStore.setItemAsync(TOKEN_KEY, token);
+  } else {
+    await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
+  }
+}
+
+async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const token = await getAuthToken();
+  const headers = new Headers(init.headers);
+  headers.set('X-Rotas-Client', 'mobile');
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return fetch(`${API_BASE}${path}`, { ...init, headers });
+}
+
+export async function fetchCurrentUser(): Promise<AuthUser | null> {
+  const token = await getAuthToken();
+  if (!token) return null;
+  const res = await apiFetch('/api/auth/me');
+  if (!res.ok) return null;
+  const data = (await res.json()) as { user: AuthUser | null };
+  return data.user;
+}
+
+export async function loginWithEmail(email: string, password: string): Promise<AuthUser> {
+  const res = await apiFetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = (await res.json()) as { user?: AuthUser; token?: string; error?: string };
+  if (!res.ok || !data.user) {
+    throw new Error(data.error || 'Login failed.');
+  }
+  if (data.token) await setAuthToken(data.token);
+  return data.user;
+}
+
+export async function registerWithEmail(
+  name: string,
+  email: string,
+  password: string
+): Promise<AuthUser> {
+  const res = await apiFetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, email, password }),
+  });
+  const data = (await res.json()) as { user?: AuthUser; token?: string; error?: string };
+  if (!res.ok || !data.user) {
+    throw new Error(data.error || 'Registration failed.');
+  }
+  if (data.token) await setAuthToken(data.token);
+  return data.user;
+}
+
+export async function logoutMobile(): Promise<void> {
+  await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  await setAuthToken(null);
+}
+
+export async function fetchCloudActivities(): Promise<LocalActivity[]> {
+  const res = await apiFetch('/api/activities');
+  if (!res.ok) throw new Error('Failed to load cloud activities.');
+  const data = (await res.json()) as { activities?: any[] };
+  return (data.activities || []).map((a) => ({
+    id: a.id,
+    name: a.name,
+    sport: a.sport,
+    importedAt: a.startedAt || new Date().toISOString(),
+    coordinates: a.coordinates,
+    syncStatus: 'synced' as const,
+  }));
+}
+
+export async function uploadActivities(activities: LocalActivity[]): Promise<number> {
+  if (activities.length === 0) return 0;
+  let saved = 0;
+  for (let i = 0; i < activities.length; i += 25) {
+    const chunk = activities.slice(i, i + 25).map((a) => ({
+      id: a.id,
+      name: a.name,
+      sport: a.sport || 'walk',
+      startedAt: a.importedAt,
+      coordinates: a.coordinates,
+    }));
+    const res = await apiFetch('/api/activities', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ activities: chunk }),
+    });
+    if (!res.ok) throw new Error('Failed to upload activities.');
+    const data = (await res.json()) as { savedCount?: number };
+    saved += data.savedCount ?? chunk.length;
+  }
+  return saved;
+}
+
+export async function syncPendingActivitiesToCloud(): Promise<{
+  syncedCount: number;
+  remainingCount: number;
+}> {
+  const pending = await loadPendingActivities();
+  if (pending.length === 0) return { syncedCount: 0, remainingCount: 0 };
+  const token = await getAuthToken();
+  if (!token) return { syncedCount: 0, remainingCount: pending.length };
+
+  try {
+    await uploadActivities(pending);
+    await markActivitiesSynced(pending.map((a) => a.id));
+    return { syncedCount: pending.length, remainingCount: 0 };
+  } catch {
+    return { syncedCount: 0, remainingCount: pending.length };
+  }
+}
+
+export async function refreshAndCacheActivities(): Promise<LocalActivity[]> {
+  await syncPendingActivitiesToCloud();
+  const cloud = await fetchCloudActivities();
+  await saveLocalActivities(cloud, 'synced');
+  return cloud;
+}
+
+export async function fetchRoadNetworkBbox(
+  bbox: BboxTuple,
+  mode: 'bike' | 'walk',
+  safety: 'any' | 'safe' | 'strict' = 'any'
+): Promise<{ elements: any[] }> {
+  const res = await apiFetch('/api/roads', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bbox, mode, safety }),
+  });
+  if (!res.ok) return { elements: [] };
+  return (await res.json()) as { elements: any[] };
+}
+
+export async function fetchCloudCoverage(): Promise<any[]> {
+  const res = await apiFetch('/api/coverage');
+  if (!res.ok) return [];
+  const data = (await res.json()) as { progress?: any[] };
+  return data.progress || [];
+}
+
+export async function saveCloudCoverage(items: any[]): Promise<void> {
+  if (items.length === 0) return;
+  await apiFetch('/api/coverage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items }),
+  });
+}

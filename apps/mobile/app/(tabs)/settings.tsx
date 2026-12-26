@@ -1,0 +1,531 @@
+import React, { useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import * as DocumentPicker from 'expo-document-picker';
+import * as Haptics from 'expo-haptics';
+import { File } from 'expo-file-system';
+import { useTranslation } from 'react-i18next';
+import { parseActivityBytes } from '@rotas/core';
+import { useMobileStore } from '../../src/store/useMobileStore';
+import {
+  loginWithEmail,
+  logoutMobile,
+  refreshAndCacheActivities,
+  registerWithEmail,
+  syncPendingActivitiesToCloud,
+  uploadActivities,
+} from '../../src/api/client';
+import { clearLocalActivities, saveLocalActivities } from '../../src/storage/db';
+
+const LANGUAGES = [
+  { code: 'en-US', label: 'English' },
+  { code: 'pt-BR', label: 'Português' },
+  { code: 'es-ES', label: 'Español' },
+];
+
+const TRACK_COLORS = ['#f97316', '#ef4444', '#2563eb', '#16a34a', '#8b5cf6'];
+
+export default function SettingsScreen() {
+  const { t, i18n } = useTranslation();
+  const user = useMobileStore((s) => s.user);
+  const setUser = useMobileStore((s) => s.setUser);
+  const sportMode = useMobileStore((s) => s.sportMode);
+  const setSportMode = useMobileStore((s) => s.setSportMode);
+  const bufferMeters = useMobileStore((s) => s.bufferMeters);
+  const setBufferMeters = useMobileStore((s) => s.setBufferMeters);
+  const safetyPreference = useMobileStore((s) => s.safetyPreference);
+  const setSafetyPreference = useMobileStore((s) => s.setSafetyPreference);
+  const avoidCompleted = useMobileStore((s) => s.avoidCompleted);
+  const setAvoidCompleted = useMobileStore((s) => s.setAvoidCompleted);
+  const closeLoop = useMobileStore((s) => s.closeLoop);
+  const setCloseLoop = useMobileStore((s) => s.setCloseLoop);
+  const fogMode = useMobileStore((s) => s.fogMode);
+  const setFogMode = useMobileStore((s) => s.setFogMode);
+  const voiceGuidance = useMobileStore((s) => s.voiceGuidance);
+  const setVoiceGuidance = useMobileStore((s) => s.setVoiceGuidance);
+  const stravaColor = useMobileStore((s) => s.stravaColor);
+  const setStravaColor = useMobileStore((s) => s.setStravaColor);
+  const activities = useMobileStore((s) => s.activities);
+  const setActivities = useMobileStore((s) => s.setActivities);
+  const pendingSyncCount = useMobileStore((s) => s.pendingSyncCount);
+  const setPendingSyncCount = useMobileStore((s) => s.setPendingSyncCount);
+
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
+
+  const passwordRef = useRef<any>(null);
+
+  const handleAuthSubmit = async () => {
+    Keyboard.dismiss();
+    if (!email.trim() || !password) {
+      Alert.alert(t('auth.signInTitle'), 'Please enter your email and password.');
+      return;
+    }
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setAuthBusy(true);
+    try {
+      const u =
+        authMode === 'register'
+          ? await registerWithEmail(email.trim(), password, name.trim())
+          : await loginWithEmail(email.trim(), password);
+      setUser(u);
+      await syncPendingActivitiesToCloud().catch(() => {});
+      const cloud = await refreshAndCacheActivities().catch(() => activities);
+      setActivities(cloud);
+      setPendingSyncCount(0);
+      setPassword('');
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (err: any) {
+      Alert.alert(t('auth.signInTitle'), err?.message || t('auth.genericError'));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSyncNow = async () => {
+    if (!user || syncBusy) return;
+    setSyncBusy(true);
+    try {
+      const { remainingCount } = await syncPendingActivitiesToCloud();
+      const cloud = await refreshAndCacheActivities();
+      setActivities(cloud);
+      setPendingSyncCount(remainingCount);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (err: any) {
+      Alert.alert('Sync', err?.message || 'Sync failed.');
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleImport = async () => {
+    const res = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
+    if (res.canceled || !res.assets?.length) return;
+    setImportBusy(true);
+    try {
+      const imported = [];
+      for (const asset of res.assets) {
+        const file = new File(asset.uri);
+        const bytes = await file.bytes();
+        imported.push(...parseActivityBytes(bytes, asset.name));
+      }
+      if (imported.length > 0) {
+        await saveLocalActivities(imported, user ? 'pending' : 'synced');
+        if (user) {
+          await uploadActivities(imported).catch(() => {});
+        }
+        setActivities([...imported, ...activities]);
+        Alert.alert(t('activities.title'), t('activities.importSuccess', { count: imported.length }));
+      } else {
+        Alert.alert(t('activities.title'), t('activities.noTracksFound'));
+      }
+    } catch (err: any) {
+      Alert.alert(t('activities.title'), err?.message || t('activities.importError'));
+    } finally {
+      setImportBusy(false);
+    }
+  };
+
+  const handleConfirmClear = () => {
+    Alert.alert(t('activities.clearAll'), 'Remove all locally cached activities from this device?', [
+      { text: t('draw.cancel'), style: 'cancel' },
+      {
+        text: t('activities.clearAll'),
+        style: 'destructive',
+        onPress: async () => {
+          await clearLocalActivities();
+          setActivities([]);
+        },
+      },
+    ]);
+  };
+
+  return (
+    <SafeAreaView style={styles.root} edges={['top']}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={styles.h1}>{t('settings.title')}</Text>
+        <Text style={styles.sub}>{t('settings.subtitle')}</Text>
+
+        {/* 1. Account & Cloud Sync */}
+        <View style={styles.card}>
+          <Text style={styles.section}>{t('auth.signInTitle')}</Text>
+          {user ? (
+            <>
+              <View style={styles.accountRow}>
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarText}>
+                    {(user.name || user.email || 'R').slice(0, 2).toUpperCase()}
+                  </Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.bold}>{user.name || user.email}</Text>
+                  <Text style={styles.muted}>{user.email}</Text>
+                </View>
+              </View>
+              {pendingSyncCount > 0 && (
+                <Text style={styles.pending}>
+                  {t('live.pendingSyncCount', { count: pendingSyncCount })}
+                </Text>
+              )}
+              <View style={styles.row}>
+                <Pressable
+                  onPress={handleSyncNow}
+                  disabled={syncBusy}
+                  style={[styles.primaryBtn, { flex: 1 }, syncBusy && { opacity: 0.7 }]}
+                >
+                  {syncBusy ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <Text style={styles.primaryText}>Sync cloud</Text>
+                  )}
+                </Pressable>
+                <Pressable
+                  onPress={async () => {
+                    await logoutMobile();
+                    setUser(null);
+                  }}
+                  style={[styles.dangerBtn, { flex: 1 }]}
+                >
+                  <Text style={styles.dangerText}>{t('auth.signOut')}</Text>
+                </Pressable>
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={styles.row}>
+                <Pressable
+                  onPress={() => setAuthMode('login')}
+                  style={[styles.choiceBtn, authMode === 'login' && styles.choiceActive]}
+                >
+                  <Text style={styles.choiceText}>{t('auth.signInButton')}</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setAuthMode('register')}
+                  style={[styles.choiceBtn, authMode === 'register' && styles.choiceActive]}
+                >
+                  <Text style={styles.choiceText}>{t('auth.createAccount')}</Text>
+                </Pressable>
+              </View>
+              {authMode === 'register' && (
+                <TextInput
+                  value={name}
+                  onChangeText={setName}
+                  placeholder={t('auth.nameLabel')}
+                  style={styles.input}
+                  returnKeyType="next"
+                />
+              )}
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                placeholder={t('auth.emailLabel')}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                returnKeyType="next"
+                onSubmitEditing={() => passwordRef.current?.focus()}
+                style={styles.input}
+              />
+              <TextInput
+                ref={passwordRef}
+                value={password}
+                onChangeText={setPassword}
+                placeholder={t('auth.passwordLabel')}
+                secureTextEntry
+                returnKeyType="go"
+                onSubmitEditing={() => void handleAuthSubmit()}
+                style={styles.input}
+              />
+              <Pressable
+                onPress={() => void handleAuthSubmit()}
+                disabled={authBusy}
+                style={[styles.primaryBtn, authBusy && { opacity: 0.75 }]}
+              >
+                {authBusy ? (
+                  <View style={styles.loadingRow}>
+                    <ActivityIndicator size="small" color="#ffffff" />
+                    <Text style={styles.primaryText}>
+                      {authMode === 'register' ? 'Creating account...' : 'Signing in...'}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={styles.primaryText}>
+                    {authMode === 'register' ? t('auth.createAccount') : t('auth.signInButton')}
+                  </Text>
+                )}
+              </Pressable>
+            </>
+          )}
+        </View>
+
+        {/* 2. Routing Defaults (Full Parity with Web) */}
+        <View style={styles.card}>
+          <Text style={styles.section}>{t('settings.routingSection')}</Text>
+
+          <Text style={styles.fieldLabel}>{t('preferences.sport.title')}</Text>
+          <View style={styles.row}>
+            <Pressable
+              onPress={() => setSportMode('walk')}
+              style={[styles.choiceBtn, sportMode === 'walk' && styles.choiceActive]}
+            >
+              <Text style={styles.choiceText}>{t('preferences.sport.walking')}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setSportMode('bike')}
+              style={[styles.choiceBtn, sportMode === 'bike' && styles.choiceActive]}
+            >
+              <Text style={styles.choiceText}>{t('preferences.sport.cycling')}</Text>
+            </Pressable>
+          </View>
+
+          {/* Route Buffer Stepper */}
+          <View style={styles.divider} />
+          <View style={styles.switchRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabel}>{t('preferences.routeBuffer')}</Text>
+              <Text style={styles.helpText}>{t('preferences.bufferHelp')}</Text>
+            </View>
+            <View style={styles.stepper}>
+              <Pressable
+                onPress={() => setBufferMeters(Math.max(0, bufferMeters - 5))}
+                style={styles.stepBtn}
+              >
+                <Ionicons name="remove" size={16} color="#111827" />
+              </Pressable>
+              <Text style={styles.stepVal}>{bufferMeters} m</Text>
+              <Pressable
+                onPress={() => setBufferMeters(Math.min(100, bufferMeters + 5))}
+                style={styles.stepBtn}
+              >
+                <Ionicons name="add" size={16} color="#111827" />
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Cycling Safety Preference */}
+          {sportMode === 'bike' && (
+            <>
+              <View style={styles.divider} />
+              <Text style={styles.fieldLabel}>{t('preferences.safety.title')}</Text>
+              <View style={styles.row}>
+                {(['any', 'safe', 'strict'] as const).map((pref) => (
+                  <Pressable
+                    key={pref}
+                    onPress={() => setSafetyPreference(pref)}
+                    style={[styles.choiceBtn, safetyPreference === pref && styles.choiceActive]}
+                  >
+                    <Text style={styles.choiceText} numberOfLines={1}>
+                      {pref === 'any' ? 'Any' : pref === 'safe' ? 'Balanced' : 'Strict'}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          )}
+
+          {/* Avoid Completed Streets */}
+          <View style={styles.divider} />
+          <View style={styles.switchRow}>
+            <Text style={[styles.fieldLabel, { flex: 1 }]}>{t('preferences.avoidCompleted')}</Text>
+            <Switch
+              value={avoidCompleted}
+              onValueChange={setAvoidCompleted}
+              trackColor={{ true: '#4a6b46' }}
+            />
+          </View>
+
+          {/* Return to Start (Loop) */}
+          <View style={styles.divider} />
+          <View style={styles.switchRow}>
+            <Text style={[styles.fieldLabel, { flex: 1 }]}>{t('preferences.closeLoop')}</Text>
+            <Switch
+              value={closeLoop}
+              onValueChange={setCloseLoop}
+              trackColor={{ true: '#4a6b46' }}
+            />
+          </View>
+        </View>
+
+        {/* 3. Map, Fog of War & Voice */}
+        <View style={styles.card}>
+          <Text style={styles.section}>Map & Navigation</Text>
+
+          <View style={styles.switchRow}>
+            <Text style={[styles.fieldLabel, { flex: 1 }]}>{t('activities.fogOfWar')}</Text>
+            <Switch
+              value={fogMode}
+              onValueChange={setFogMode}
+              trackColor={{ true: '#4a6b46' }}
+            />
+          </View>
+
+          <View style={styles.divider} />
+          <View style={styles.switchRow}>
+            <Text style={[styles.fieldLabel, { flex: 1 }]}>Voice turn-by-turn cues</Text>
+            <Switch
+              value={voiceGuidance}
+              onValueChange={setVoiceGuidance}
+              trackColor={{ true: '#4a6b46' }}
+            />
+          </View>
+
+          <View style={styles.divider} />
+          <Text style={styles.fieldLabel}>Activity track color</Text>
+          <View style={styles.swatchRow}>
+            {TRACK_COLORS.map((hex) => (
+              <Pressable
+                key={hex}
+                onPress={() => setStravaColor(hex)}
+                style={[
+                  styles.swatch,
+                  { backgroundColor: hex },
+                  stravaColor === hex && styles.swatchActive,
+                ]}
+              />
+            ))}
+          </View>
+        </View>
+
+        {/* 4. Activities Import & Storage */}
+        <View style={styles.card}>
+          <Text style={styles.section}>
+            {t('activities.title')} ({activities.length})
+          </Text>
+          <Pressable
+            onPress={() => void handleImport()}
+            disabled={importBusy}
+            style={[styles.primaryBtn, importBusy && { opacity: 0.7 }]}
+          >
+            {importBusy ? (
+              <ActivityIndicator size="small" color="#ffffff" />
+            ) : (
+              <Text style={styles.primaryText}>{t('activities.importButton')}</Text>
+            )}
+          </Pressable>
+          <Pressable onPress={handleConfirmClear} style={styles.dangerBtn}>
+            <Text style={styles.dangerText}>{t('activities.clearAll')}</Text>
+          </Pressable>
+        </View>
+
+        {/* 5. Language */}
+        <View style={styles.card}>
+          <Text style={styles.section}>{t('settings.language')}</Text>
+          <View style={styles.row}>
+            {LANGUAGES.map((l) => (
+              <Pressable
+                key={l.code}
+                onPress={() => void i18n.changeLanguage(l.code)}
+                style={[styles.choiceBtn, i18n.language === l.code && styles.choiceActive]}
+              >
+                <Text style={styles.choiceText}>{l.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#f8f7f5' },
+  content: { padding: 16, gap: 14, paddingBottom: 40 },
+  h1: { fontSize: 24, fontWeight: '800', color: '#111827' },
+  sub: { fontSize: 13, color: '#6b7280', marginBottom: 4 },
+  card: { backgroundColor: '#ffffff', borderRadius: 20, padding: 16, gap: 10 },
+  section: { fontSize: 11, fontWeight: '800', color: '#6b7280', textTransform: 'uppercase' },
+  accountRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#4a6b46',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { color: '#ffffff', fontWeight: '800', fontSize: 14 },
+  bold: { fontSize: 15, fontWeight: '700', color: '#111827' },
+  muted: { fontSize: 13, color: '#6b7280' },
+  pending: { fontSize: 12, fontWeight: '700', color: '#d97706' },
+  fieldLabel: { fontSize: 14, fontWeight: '700', color: '#1f2937' },
+  helpText: { fontSize: 11, color: '#6b7280', marginTop: 2 },
+  divider: { height: 1, backgroundColor: '#f3f4f6', marginVertical: 2 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f3f4f6',
+    borderRadius: 12,
+    padding: 4,
+    gap: 8,
+  },
+  stepBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepVal: { fontSize: 13, fontWeight: '800', color: '#4a6b46', minWidth: 40, textAlign: 'center' },
+  swatchRow: { flexDirection: 'row', gap: 10, paddingTop: 2 },
+  swatch: { width: 32, height: 32, borderRadius: 16 },
+  swatchActive: { borderWidth: 3, borderColor: '#111827' },
+  input: {
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    paddingHorizontal: 12,
+    fontSize: 14,
+  },
+  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  primaryBtn: {
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#4a6b46',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryText: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
+  dangerBtn: {
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: '#fef2f2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dangerText: { color: '#b91c1c', fontSize: 13, fontWeight: '700' },
+  row: { flexDirection: 'row', gap: 8 },
+  choiceBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: '#f3f4f6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  choiceActive: { backgroundColor: '#e5efe4', borderWidth: 1, borderColor: '#4a6b46' },
+  choiceText: { fontSize: 13, fontWeight: '700', color: '#111827' },
+});

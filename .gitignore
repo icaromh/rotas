@@ -28,3 +28,9 @@ test-results/
 .env.local
 .env
 .wrangler
+
+# Expo / React Native generated native directories
+apps/mobile/.expo/
+apps/mobile/ios/
+apps/mobile/android/
+apps/mobile/dist/
