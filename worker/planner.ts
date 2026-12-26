@@ -1,9 +1,6 @@
 import { getAuthenticatedUser } from './auth';
 import { handleOverpassRequest } from './overpass';
-import {
-  MAX_PLAN_DISTANCE_KM,
-  solvePlanRequest,
-} from '../src/workers/optimizer.worker';
+import { MAX_PLAN_DISTANCE_KM, solvePlanRequest } from '../src/workers/optimizer.worker';
 
 export interface LatLng {
   lat: number;
@@ -34,9 +31,7 @@ function haversineKm(a: LatLng, b: LatLng): number {
   const dLng = ((b.lng - a.lng) * Math.PI) / 180;
   const lat1 = (a.lat * Math.PI) / 180;
   const lat2 = (b.lat * Math.PI) / 180;
-  const s =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
 }
 
@@ -108,43 +103,79 @@ export function validatePlanRequest(body: ApiPlanRequestBody): string | null {
 }
 
 function buildOverpassQueryForPlan(body: ApiPlanRequestBody, polygon: LatLng[]): string {
-  const highwayFilter =
-    body.mode === 'walk'
-      ? 'residential|living_street|pedestrian|footway|path|tertiary|secondary|unclassified|service|track|steps'
-      : 'residential|living_street|cycleway|tertiary|secondary|primary|unclassified|service|track|path';
+  let s: number;
+  let w: number;
+  let n: number;
+  let e: number;
 
   if (body.requestType === 'navigate_ab' && body.startPoint && body.endPoint) {
     const pad = 0.008;
-    const s = Math.min(body.startPoint.lat, body.endPoint.lat) - pad;
-    const n = Math.max(body.startPoint.lat, body.endPoint.lat) + pad;
-    const w = Math.min(body.startPoint.lng, body.endPoint.lng) - pad;
-    const e = Math.max(body.startPoint.lng, body.endPoint.lng) + pad;
-    return `[out:json][timeout:25];
-way["highway"~"^(${highwayFilter})$"]["access"!="private"](${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)});
-(._;>;);
-out body;`;
+    s = Math.min(body.startPoint.lat, body.endPoint.lat) - pad;
+    n = Math.max(body.startPoint.lat, body.endPoint.lat) + pad;
+    w = Math.min(body.startPoint.lng, body.endPoint.lng) - pad;
+    e = Math.max(body.startPoint.lng, body.endPoint.lng) + pad;
+  } else {
+    let minLat = 90;
+    let maxLat = -90;
+    let minLng = 180;
+    let maxLng = -180;
+    for (const p of polygon) {
+      if (p.lat < minLat) minLat = p.lat;
+      if (p.lat > maxLat) maxLat = p.lat;
+      if (p.lng < minLng) minLng = p.lng;
+      if (p.lng > maxLng) maxLng = p.lng;
+    }
+    const pad = 0.002;
+    s = minLat - pad;
+    w = minLng - pad;
+    n = maxLat + pad;
+    e = maxLng + pad;
   }
 
-  let minLat = 90,
-    maxLat = -90,
-    minLng = 180,
-    maxLng = -180;
-  for (const p of polygon) {
-    if (p.lat < minLat) minLat = p.lat;
-    if (p.lat > maxLat) maxLat = p.lat;
-    if (p.lng < minLng) minLng = p.lng;
-    if (p.lng > maxLng) maxLng = p.lng;
+  const bbox = `${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)}`;
+
+  // Respect bike safety modes matching src/api/overpass.ts
+  if (body.mode === 'bike') {
+    if (body.safety === 'safe') {
+      return `[out:json][timeout:25];
+(
+  way["highway"~"^(secondary|tertiary|unclassified|residential|living_street|pedestrian|cycleway)$"]["access"!="private"]["area"!="yes"](${bbox});
+  way["cycleway"]["access"!="private"]["area"!="yes"](${bbox});
+  way["highway"="primary"]["cycleway"]["access"!="private"]["area"!="yes"](${bbox});
+);
+(._;>;);
+out body;`;
+    }
+    if (body.safety === 'strict') {
+      return `[out:json][timeout:25];
+(
+  way["highway"="cycleway"]["access"!="private"]["area"!="yes"](${bbox});
+  way["cycleway"]["access"!="private"]["area"!="yes"](${bbox});
+  way["bicycle_road"="yes"]["access"!="private"]["area"!="yes"](${bbox});
+);
+(._;>;);
+out body;`;
+    }
   }
-  const pad = 0.002;
+
+  // Street centerlines only — excludes footway (sidewalks/crosswalks), service (driveways/parking),
+  // path, track, and steps so walking routes cover every street once instead of both sidewalks.
+  const highwayFilter =
+    body.mode === 'walk'
+      ? 'primary|secondary|tertiary|unclassified|residential|living_street|pedestrian'
+      : 'primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|cycleway';
+
+  const modeAccessGuard = body.mode === 'walk' ? '["foot"!="no"]' : '["bicycle"!="no"]';
+
   return `[out:json][timeout:25];
-way["highway"~"^(${highwayFilter})$"]["access"!="private"](${(minLat - pad).toFixed(5)},${(minLng - pad).toFixed(5)},${(maxLat + pad).toFixed(5)},${(maxLng + pad).toFixed(5)});
+way["highway"~"^(${highwayFilter})$"]["access"!="private"]["area"!="yes"]${modeAccessGuard}(${bbox});
 (._;>;);
 out body;`;
 }
 
 async function loadUserActivityPaths(
   request: Request,
-  db: D1Database
+  db: D1Database,
 ): Promise<[number, number][][]> {
   const user = await getAuthenticatedUser(request, db);
   if (!user) return [];
@@ -168,7 +199,7 @@ async function loadUserActivityPaths(
 export async function handlePlanRequest(
   request: Request,
   db: D1Database,
-  ctx: ExecutionContext
+  ctx: ExecutionContext,
 ): Promise<Response> {
   if (request.method !== 'POST') {
     return Response.json({ error: 'Method not allowed' }, { status: 405 });
@@ -190,7 +221,7 @@ export async function handlePlanRequest(
     body.requestType === 'gap_fill' && body.startPoint
       ? createCirclePolygon(
           body.startPoint,
-          Math.max(0.35, Math.min(3.5, (body.targetDistanceKm || 5) / 3.2))
+          Math.max(0.35, Math.min(3.5, (body.targetDistanceKm || 5) / 3.2)),
         )
       : body.polygon || [];
 
@@ -211,13 +242,17 @@ export async function handlePlanRequest(
   if (!overpassRes.ok) {
     return Response.json(
       { error: `Failed to fetch street map data (HTTP ${overpassRes.status}).` },
-      { status: 502 }
+      { status: 502 },
     );
   }
 
   const overpassData = await overpassRes.json();
   const activityPaths =
-    cloudPaths.length > 0 ? cloudPaths : Array.isArray(body.activityPaths) ? body.activityPaths : [];
+    cloudPaths.length > 0
+      ? cloudPaths
+      : Array.isArray(body.activityPaths)
+        ? body.activityPaths
+        : [];
 
   const solved = solvePlanRequest({
     requestType: body.requestType,
@@ -239,7 +274,7 @@ export async function handlePlanRequest(
   if (solved.type === 'error' || !solved.path || solved.path.length < 2) {
     return Response.json(
       { error: solved.message || 'Could not generate a route.', code: solved.code },
-      { status: solved.code === 'AREA_TOO_WIDE' || solved.code === 'TOO_LONG' ? 400 : 422 }
+      { status: solved.code === 'AREA_TOO_WIDE' || solved.code === 'TOO_LONG' ? 400 : 422 },
     );
   }
 
