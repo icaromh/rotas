@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { buildCumulativeDistances, decodeRoute } from '@rotas/core';
 import { RotasMap, type FocusTarget } from '../src/map/RotasMap';
 import { RoutePreviewPlayer } from '../src/components/RoutePreviewPlayer';
@@ -11,6 +12,7 @@ import { shareRecordedGpx } from '../src/utils/stravaGpx';
 import { AsyncButton } from '../src/components/AsyncButton';
 
 export default function SharedPreviewScreen() {
+  const { t } = useTranslation();
   const { r } = useLocalSearchParams<{ r?: string }>();
   const router = useRouter();
   const sportMode = useMobileStore((s) => s.sportMode);
@@ -32,7 +34,7 @@ export default function SharedPreviewScreen() {
 
   const handleNavigate = () => {
     if (path.length < 2) return;
-    setActiveLiveRoute({ name: 'Shared Route', path, distanceKm: totalKm });
+    setActiveLiveRoute({ name: t('mobile.sharedRouteTitle'), path, distanceKm: totalKm });
     router.replace('/(tabs)/live');
   };
 
@@ -43,9 +45,9 @@ export default function SharedPreviewScreen() {
       const now = Date.now();
       await shareRecordedGpx(
         path.map((p, i) => ({ lat: p.lat, lng: p.lng, ts: now + i * 5000 })),
-        { name: 'Shared Route', sport: sportMode }
+        { name: t('mobile.sharedRouteTitle'), sport: sportMode }
       );
-      showToast('GPX ready to share.', 'success');
+      showToast(t('mobile.gpxReady'), 'success');
     } finally {
       setIsExporting(false);
     }
@@ -63,7 +65,7 @@ export default function SharedPreviewScreen() {
       <SafeAreaView style={styles.topBar} edges={['top']}>
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={18} color="#111827" />
-          <Text style={styles.backLabel}>Planner</Text>
+          <Text style={styles.backLabel}>{t('nav.planner')}</Text>
         </Pressable>
         <View style={styles.actionsRow}>
           <AsyncButton
@@ -75,14 +77,14 @@ export default function SharedPreviewScreen() {
           />
           <Pressable onPress={handleNavigate} style={styles.navBtn}>
             <Ionicons name="navigate" size={15} color="#ffffff" />
-            <Text style={styles.navLabel}>Go Live</Text>
+            <Text style={styles.navLabel}>{t('results.navigateLive')}</Text>
           </Pressable>
         </View>
       </SafeAreaView>
 
       {path.length >= 2 ? (
         <RoutePreviewPlayer
-          routeName="Shared Route"
+          routeName={t('mobile.sharedRouteTitle')}
           path={path}
           sport={sportMode}
           onPositionChange={(pos, follow) => {
@@ -95,7 +97,7 @@ export default function SharedPreviewScreen() {
         />
       ) : (
         <View style={styles.emptyCard}>
-          <Text style={styles.emptyText}>Invalid or empty shared route link.</Text>
+          <Text style={styles.emptyText}>{t('mobile.invalidSharedLink')}</Text>
         </View>
       )}
     </View>

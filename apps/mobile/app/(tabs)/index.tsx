@@ -102,7 +102,7 @@ export default function PlannerScreen() {
     try {
       const fix = await getCurrentFix();
       if (!fix) {
-        showToast('Location permission denied or GPS unavailable.', 'error');
+        showToast(t('mobile.gpsDenied'), 'error');
         return;
       }
       setLivePosition(fix);
@@ -142,7 +142,7 @@ export default function PlannerScreen() {
         });
       } else if (mode === 'navigate') {
         if (!destination) {
-          Alert.alert(t('navigate.toolbarButton'), 'Tap anywhere on the map to choose a destination first.');
+          Alert.alert(t('navigate.toolbarButton'), t('mobile.tapDestinationFirst'));
           return;
         }
         result = await generateNavigationRoute({
@@ -168,7 +168,7 @@ export default function PlannerScreen() {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
       if (err instanceof PlanCancelledError) {
-        showToast('Route planning cancelled.', 'info');
+        showToast(t('mobile.planningCancelled'), 'info');
         return;
       }
       const msg = err instanceof Error ? err.message : 'Failed to generate route.';
@@ -203,9 +203,9 @@ export default function PlannerScreen() {
         plannedRoute.path.map((p, idx) => ({ lat: p.lat, lng: p.lng, ts: now + idx * 5000 })),
         { name: plannedRoute.name, sport: sportMode }
       );
-      showToast('GPX ready to share.', 'success');
+      showToast(t('mobile.gpxReady'), 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to export GPX.', 'error');
+      showToast(err instanceof Error ? err.message : t('mobile.gpxError'), 'error');
     } finally {
       setIsExporting(false);
     }
@@ -233,7 +233,7 @@ export default function PlannerScreen() {
         url,
       });
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to share route.', 'error');
+      showToast(err instanceof Error ? err.message : t('mobile.shareError'), 'error');
     } finally {
       setIsSharing(false);
     }
@@ -353,7 +353,7 @@ export default function PlannerScreen() {
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Ionicons name="options-outline" size={15} color="#374151" />
-              <Text style={styles.tuneLabel}>Tune route</Text>
+              <Text style={styles.tuneLabel}>{t('mobile.tuneRoute')}</Text>
             </View>
             <Ionicons
               name={isTuneOpen ? 'chevron-up' : 'chevron-down'}
@@ -400,7 +400,7 @@ export default function PlannerScreen() {
                 </View>
               </View>
               <AsyncButton
-                label="Re-plan with changes"
+                label={t('mobile.replanWithChanges')}
                 loading={isPlanning}
                 onPress={handlePlanRoute}
                 style={styles.replanBtn}
@@ -420,7 +420,7 @@ export default function PlannerScreen() {
               style={[styles.regenBtn, { backgroundColor: '#e5efe4' }]}
             >
               <Ionicons name="play-circle-outline" size={16} color="#2f4c2c" />
-              <Text style={[styles.regenLabel, { color: '#2f4c2c' }]}>Preview</Text>
+              <Text style={[styles.regenLabel, { color: '#2f4c2c' }]}>{t('mobile.preview')}</Text>
             </Pressable>
             <AsyncButton
               label="GPX"
@@ -430,7 +430,7 @@ export default function PlannerScreen() {
               icon={<Ionicons name="download-outline" size={16} color="#ffffff" />}
             />
             <AsyncButton
-              label="Share"
+              label={t('mobile.share')}
               loading={isSharing}
               onPress={handleShareRoute}
               style={[styles.gpxBtn, { backgroundColor: '#4a6b46' }]}
@@ -520,7 +520,7 @@ export default function PlannerScreen() {
                 ))}
               </View>
               <Text style={styles.hintText}>
-                Tap anywhere on the map to move the green search circle
+                {t('mobile.tapCircleMoveHint')}
               </Text>
             </>
           )}
@@ -529,8 +529,8 @@ export default function PlannerScreen() {
             <View style={styles.hintRow}>
               <Text style={styles.hintText}>
                 {drawPoints.length < 3
-                  ? `Tap map to add area points (${drawPoints.length}/3+)`
-                  : `${drawPoints.length} points selected — ready to plan`}
+                  ? t('mobile.tapAreaPoints', { count: drawPoints.length })
+                  : t('mobile.areaPointsReady', { count: drawPoints.length })}
               </Text>
               {drawPoints.length > 0 && (
                 <Pressable onPress={() => setDrawPoints((p) => p.slice(0, -1))}>
@@ -545,15 +545,18 @@ export default function PlannerScreen() {
               <View style={styles.hintRow}>
                 <Text style={styles.hintText}>
                   {destination
-                    ? `Destination pinned (${destination.lat.toFixed(4)}, ${destination.lng.toFixed(4)})`
-                    : 'Tap anywhere on the map to pin a destination'}
+                    ? t('mobile.destPinned', {
+                        lat: destination.lat.toFixed(4),
+                        lng: destination.lng.toFixed(4),
+                      })
+                    : t('mobile.tapToPinDest')}
                 </Text>
               </View>
               <View style={styles.chipRow}>
                 {([
-                  { val: 2 as const, label: 'Direct' },
-                  { val: 5 as const, label: 'Balanced' },
-                  { val: 10 as const, label: 'Explore' },
+                  { val: 2 as const, label: t('mobile.detourDirect') },
+                  { val: 5 as const, label: t('mobile.detourBalanced') },
+                  { val: 10 as const, label: t('mobile.detourExplore') },
                 ]).map((opt) => (
                   <Pressable
                     key={opt.val}
@@ -618,6 +621,7 @@ export default function PlannerScreen() {
 
       <PlanningOverlay
         visible={isPlanning}
+        message={t('mobile.planningMessage')}
         cancelLabel={t('draw.cancel')}
         onCancel={handleCancelPlan}
       />

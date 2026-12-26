@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { useTranslation } from 'react-i18next';
 import {
   buildCumulativeDistances,
   slicePathAtDistance,
@@ -30,6 +31,7 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
   onPositionChange,
   onClose,
 }) => {
+  const { t } = useTranslation();
   const cumulativeKm = useMemo(() => buildCumulativeDistances(path), [path]);
   const totalKm = cumulativeKm.length > 0 ? cumulativeKm[cumulativeKm.length - 1] : 0;
 
@@ -146,7 +148,7 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
           style={styles.playBtn}
         >
           <Ionicons name={isPlaying ? 'pause' : 'play'} size={18} color="#ffffff" />
-          <Text style={styles.playLabel}>{isPlaying ? 'Pause' : 'Play'}</Text>
+          <Text style={styles.playLabel}>{isPlaying ? t('mobile.pause') : t('mobile.play')}</Text>
         </Pressable>
 
         <Pressable

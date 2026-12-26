@@ -170,10 +170,10 @@ export default function AnalyticsScreen() {
           setFocusTarget({ lat: (s + n) / 2, lng: (w + e) / 2, zoom: 11.8, nonce: Date.now() });
         }
         if (manual) {
-          showToast('Analytics updated.', 'success');
+          showToast(t('mobile.analyticsUpdated'), 'success');
         }
       } catch {
-        if (manual) showToast('Failed to refresh analytics.', 'error');
+        if (manual) showToast(t('mobile.analyticsRefreshError'), 'error');
       } finally {
         setIsRefreshing(false);
       }
@@ -402,7 +402,9 @@ export default function AnalyticsScreen() {
       {loadingCityName && (
         <View style={styles.loadingPill}>
           <ActivityIndicator size="small" color="#4a6b46" />
-          <Text style={styles.loadingText}>Loading {loadingCityName}...</Text>
+          <Text style={styles.loadingText}>
+            {t('mobile.loadingCity', { city: loadingCityName })}
+          </Text>
         </View>
       )}
 
@@ -438,7 +440,11 @@ export default function AnalyticsScreen() {
               style={[styles.filterChip, sportFilter === sf && styles.filterChipActive]}
             >
               <Text style={[styles.filterText, sportFilter === sf && styles.filterTextActive]}>
-                {sf === 'all' ? 'All' : sf === 'walk' ? 'Walk' : 'Bike'}
+                {sf === 'all'
+                  ? t('mobile.filterAll')
+                  : sf === 'walk'
+                    ? t('mobile.filterWalk')
+                    : t('mobile.filterBike')}
               </Text>
             </Pressable>
           ))}

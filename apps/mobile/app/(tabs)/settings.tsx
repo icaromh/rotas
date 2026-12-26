@@ -81,7 +81,7 @@ export default function SettingsScreen() {
   const handleAuthSubmit = async () => {
     Keyboard.dismiss();
     if (!email.trim() || !password) {
-      Alert.alert(t('auth.signInTitle'), 'Please enter your email and password.');
+      Alert.alert(t('auth.signInTitle'), t('mobile.enterEmailPassword'));
       return;
     }
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -98,7 +98,7 @@ export default function SettingsScreen() {
       setPendingSyncCount(0);
       setPassword('');
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showToast(`Signed in as ${u.name || u.email}.`, 'success');
+      showToast(t('mobile.signedInAs', { name: u.name || u.email }), 'success');
     } catch (err: any) {
       Alert.alert(t('auth.signInTitle'), err?.message || t('auth.genericError'));
     } finally {
@@ -115,9 +115,9 @@ export default function SettingsScreen() {
       setActivities(cloud);
       setPendingSyncCount(remainingCount);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showToast(`Synced ${cloud.length} activities.`, 'success');
+      showToast(t('mobile.syncedCount', { count: cloud.length }), 'success');
     } catch (err: any) {
-      Alert.alert('Sync', err?.message || 'Sync failed.');
+      Alert.alert(t('mobile.syncCloud'), err?.message || t('mobile.syncFailed'));
     } finally {
       setSyncBusy(false);
     }
@@ -152,7 +152,7 @@ export default function SettingsScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert(t('auth.signOut'), 'Sign out of your Rotas account on this device?', [
+    Alert.alert(t('auth.signOut'), t('mobile.signOutConfirm'), [
       { text: t('draw.cancel'), style: 'cancel' },
       {
         text: t('auth.signOut'),
@@ -162,7 +162,7 @@ export default function SettingsScreen() {
           try {
             await logoutMobile();
             setUser(null);
-            showToast('Signed out.', 'info');
+            showToast(t('mobile.signedOut'), 'info');
           } finally {
             setLogoutBusy(false);
           }
@@ -172,7 +172,7 @@ export default function SettingsScreen() {
   };
 
   const handleConfirmClear = () => {
-    Alert.alert(t('activities.clearAll'), 'Remove all locally cached activities from this device?', [
+    Alert.alert(t('activities.clearAll'), t('mobile.clearConfirm'), [
       { text: t('draw.cancel'), style: 'cancel' },
       {
         text: t('activities.clearAll'),
@@ -182,7 +182,7 @@ export default function SettingsScreen() {
           try {
             await clearLocalActivities();
             setActivities([]);
-            showToast('Local activities cleared.', 'info');
+            showToast(t('mobile.localCleared'), 'info');
           } finally {
             setClearBusy(false);
           }
@@ -373,7 +373,11 @@ export default function SettingsScreen() {
                     style={[styles.choiceBtn, safetyPreference === pref && styles.choiceActive]}
                   >
                     <Text style={styles.choiceText} numberOfLines={1}>
-                      {pref === 'any' ? 'Any' : pref === 'safe' ? 'Balanced' : 'Strict'}
+                      {pref === 'any'
+                        ? t('mobile.safetyAny')
+                        : pref === 'safe'
+                          ? t('mobile.safetyBalanced')
+                          : t('mobile.safetyStrict')}
                     </Text>
                   </Pressable>
                 ))}

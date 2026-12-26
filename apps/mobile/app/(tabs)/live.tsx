@@ -113,7 +113,7 @@ export default function LiveScreen() {
     try {
       const fix = await getCurrentFix();
       if (!fix) {
-        showToast('Unable to get current GPS location.', 'error');
+        showToast(t('mobile.gpsDenied'), 'error');
         return;
       }
       setLivePosition(fix);
@@ -212,7 +212,7 @@ export default function LiveScreen() {
       setIsFinishOpen(false);
       const ok = await startBackgroundGps();
       if (!ok) {
-        showToast('Location permission is required to record.', 'error');
+        showToast(t('mobile.gpsRequiredToRecord'), 'error');
         return;
       }
       setLiveExplore(true);
@@ -239,7 +239,7 @@ export default function LiveScreen() {
   };
 
   const handleDiscard = () => {
-    Alert.alert(t('live.discard'), 'Discard this recorded activity?', [
+    Alert.alert(t('live.discard'), t('mobile.discardConfirm'), [
       { text: t('draw.cancel'), style: 'cancel' },
       {
         text: t('live.discard'),
@@ -253,7 +253,7 @@ export default function LiveScreen() {
             await stopBackgroundGps();
             await endLiveActivity();
             await clearActiveSession().catch(() => {});
-            showToast('Recording discarded.', 'info');
+            showToast(t('mobile.discarded'), 'info');
           } finally {
             setIsDiscarding(false);
           }
@@ -290,16 +290,16 @@ export default function LiveScreen() {
         const { remainingCount } = await syncPendingActivitiesToCloud();
         setPendingSyncCount(remainingCount);
         showToast(
-          remainingCount === 0 ? 'Activity saved & synced to cloud.' : 'Activity saved offline.',
+          remainingCount === 0 ? t('mobile.savedAndSynced') : t('mobile.savedOffline'),
           'success'
         );
       } else {
         const pending = await loadPendingActivities();
         setPendingSyncCount(pending.length);
-        showToast('Activity saved offline.', 'success');
+        showToast(t('mobile.savedOffline'), 'success');
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to save activity.', 'error');
+      showToast(err instanceof Error ? err.message : t('mobile.saveError'), 'error');
     } finally {
       setIsSaving(false);
     }
@@ -314,9 +314,9 @@ export default function LiveScreen() {
         sport: saveSport,
         startedAt: liveStartedAt || undefined,
       });
-      showToast('GPX ready to share.', 'success');
+      showToast(t('mobile.gpxReady'), 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to export GPX.', 'error');
+      showToast(err instanceof Error ? err.message : t('mobile.gpxError'), 'error');
     } finally {
       setIsExporting(false);
     }
