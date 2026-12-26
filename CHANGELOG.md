@@ -1,7 +1,17 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.24.0] - 2026-12-26
+### Added
+- **Completed City-Block (*Quadra*) Fog Clearing (`blockCompletion.ts`, `MapLibreFogLayer.ts`, `streetCompletion.ts`, `MapContainer.tsx`)**: Extracts minimal closed planar faces from the Overture road graph, verifies that ≥ 95% of the block perimeter is completed with no uncompleted interior streets/paths (capped at 8 ha), and triangulates completed block polygons directly into the WebGL2 Fog of War reveal mask so enclosed city blocks clear completely. Unit-tested in `tests/blockCompletion.test.ts`.
+- **Hybrid Fog of War & Wide-Boulevard Street Matching (`streetCompletion.ts`, `coverageMatcher.ts`, `divisionCoverage.ts`, `MapLibreFogLayer.ts`, `MapContainer.tsx`)**: Combines spatially deduplicated GPS tracks (~6 m GPU grid deduplication, eliminating any visual gaps on sidewalks, plazas, beaches, and roundabouts) with matched Overture street segments and completed city-block polygons. Increased default street-matching tolerance to `24 m` (`0.0003°` grid, `70%` coverage ratio) so sidewalks along wide boulevards like Avinguda Diagonal properly register as completed. Unit-tested in `tests/streetCompletion.test.ts`.
+
 ### Changed
+- **Clean Classic Vector Basemap & Redesigned Atmospheric Fog (`styles.ts`, `MapLibreFogLayer.ts`, `MapContainer.tsx`)**:
+  - Switched the `classic` map theme from CARTO raster PNG tiles to an OpenFreeMap vector style (`CLASSIC_PALETTE` with flat 2D building footprints), removing street house numbers and noisy POI clutter while keeping street, water, and place labels crisp.
+  - Inserted `rotas-gpu-fog` beneath the vector label layers (`water-name`, `road-name`, `place-name`) so street and neighborhood names remain readable above the fog, and automatically hides distracting basemap layers (`cycleway`, `landuse`, `landcover`, `park-lowzoom`, `building-flat`, `rail`) while Fog of War is active.
+  - Redesigned the `clouds` fog shader with high-contrast twilight slate mist (`#354259`–`#536582` at `78–86%` opacity) and tighter path sampling (`10m` step, `30m` radius) so cleared bright streets and completed blocks stand out unmistakably against unexplored areas.
 - **City-Only Analytics & Automatic Activity Discovery (`Analytics.tsx`, `overpass.ts`, `divisionCoverage.ts`, `style.css`)**: Replaced the manual neighborhood viewport scanner on `/analytics` with automatic **city-only coverage analysis** driven directly by the user's synced Strava/GPX activities. Samples representative points across all synced activities, discovers every visited city (`admin_level=8` with `admin_level=6|7` fallback), splits large city boundaries into cached Overture road chunks with cross-chunk coordinate deduplication and MultiPolygon/hole support, and presents **Cities Completed (≥ 90%)**, combined coverage %, an **All / Completed** filter, sport-scoped lists (eliminating duplicate Bike/Walk rows), unobstructed city boundary polygons + street-level overlays on the map, and accessible native `<progress>` bars. Localized in `en-US`, `pt-BR`, and `es-ES` with unit tests in `tests/divisionCoverage.test.ts`.
 
 ## [2.23.2] - 2026-12-25

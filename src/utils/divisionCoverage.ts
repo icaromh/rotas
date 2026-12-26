@@ -319,7 +319,7 @@ export interface DivisionCoverageAccumulator {
 export function createDivisionCoverageAccumulator(
   target: LatLng[] | PolygonGeometry,
   activityGrid: ActivitySegmentGrid,
-  toleranceMeters = 15
+  toleranceMeters = 24
 ): DivisionCoverageAccumulator {
   const seenUndirected = new Set<string>();
   let totalMeters = 0;
@@ -412,7 +412,7 @@ export function computeDivisionCoverage(
   polygon: LatLng[] | PolygonGeometry,
   roadData: { elements?: any[] },
   activityGrid: ActivitySegmentGrid,
-  toleranceMeters = 15
+  toleranceMeters = 24
 ): DivisionCoverageResult {
   const acc = createDivisionCoverageAccumulator(polygon, activityGrid, toleranceMeters);
   acc.addRoadData(roadData);

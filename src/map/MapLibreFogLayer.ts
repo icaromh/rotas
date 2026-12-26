@@ -4,8 +4,8 @@ import { haversineMeters } from '../utils/routeTimeline';
 export type WebGLFogMode = 'pixel' | 'clouds';
 
 const MAX_SEGMENT_JUMP_METERS = 150;
-const SAMPLE_STEP_METERS = 20;
-const BLOB_RADIUS_METERS = 38;
+const SAMPLE_STEP_METERS = 10;
+const BLOB_RADIUS_METERS = 30;
 const EARTH_CIRCUMFERENCE_M = 40_075_016.686;
 
 const BLOB_VS = `#version 300 es
@@ -27,8 +27,23 @@ out vec4 o;
 void main() {
   float d = length(v_uv);
   if (d > 1.0) discard;
-  float a = 1.0 - smoothstep(0.38, 1.0, d);
+  float a = 1.0 - smoothstep(0.42, 1.0, d);
   o = vec4(a, a, a, a);
+}`;
+
+const POLY_VS = `#version 300 es
+precision highp float;
+uniform mat4 u_matrix;
+in vec2 a_pos;
+void main() {
+  gl_Position = u_matrix * vec4(a_pos, 0.0, 1.0);
+}`;
+
+const POLY_FS = `#version 300 es
+precision highp float;
+out vec4 o;
+void main() {
+  o = vec4(1.0, 1.0, 1.0, 1.0);
 }`;
 
 const FOG_VS = `#version 300 es
@@ -83,7 +98,7 @@ float bayer4(vec2 p) {
 void main() {
   vec2 uv = gl_FragCoord.xy / u_viewport;
   float reveal = texture(u_mask, uv).r;
-  float fogAmt = clamp((0.92 - reveal) / 0.75, 0.0, 1.0);
+  float fogAmt = smoothstep(0.08, 0.84, 1.0 - reveal);
   vec2 w = v_world + u_seed;
 
   if (u_mode < 0.5) {
@@ -119,15 +134,26 @@ void main() {
     float a = alpha + glow * (1.0 - alpha);
     o = vec4(rgb, a);
   } else {
-    // Soft sunlit procedural clouds (matching tuned cloud preset)
-    float n = fbm(w / 220.0 + vec2(u_time * 0.008, u_time * 0.004));
-    float nShift = fbm((w - vec2(18.0, 18.0)) / 220.0 + vec2(u_time * 0.008, u_time * 0.004));
-    float light = clamp((n - nShift) * 1.9, -0.25, 0.25);
-    float puff = clamp((n - 0.25) / 0.55 + light, 0.0, 1.0);
-    vec3 shadow = vec3(0.686, 0.745, 0.816); // #afbed0
-    vec3 highlight = vec3(1.0, 1.0, 1.0);    // #ffffff
-    vec3 col = mix(shadow, highlight, puff);
-    float alpha = smoothstep(0.0, 1.0, fogAmt) * mix(0.92, 0.98, n);
+    // High-contrast atmospheric Fog of War: deep slate mist over unexplored areas
+    // so cleared bright streets/blocks stand out unmistakably at a glance.
+    vec2 drift = vec2(u_time * 0.008, u_time * 0.004);
+    vec2 warp = vec2(
+      fbm(w / 320.0 + drift),
+      fbm(w / 320.0 + vec2(5.2, 1.3) - drift * 0.6)
+    );
+    float n = fbm(w / 240.0 + warp * 0.65 + drift);
+    float detail = fbm(w / 95.0 - warp * 0.35);
+    float mist = clamp(n * 0.72 + detail * 0.28, 0.0, 1.0);
+
+    vec3 deepMist = vec3(0.208, 0.259, 0.349);   // #354259 (deep twilight slate)
+    vec3 lightMist = vec3(0.325, 0.396, 0.510);  // #536582 (soft slate-blue mist)
+    vec3 col = mix(deepMist, lightMist, smoothstep(0.25, 0.75, mist));
+
+    // Crisp subtle frontier highlight where cleared territory meets the fog
+    float edgeBand = smoothstep(0.02, 0.22, fogAmt) * (1.0 - smoothstep(0.22, 0.68, fogAmt));
+    col = mix(col, vec3(0.88, 0.92, 0.98), edgeBand * 0.32);
+
+    float alpha = fogAmt * mix(0.78, 0.86, mist);
     o = vec4(col * alpha, alpha);
   }
 }`;
@@ -177,6 +203,86 @@ function translatedMatrix(m: ArrayLike<number>, ox: number, oy: number): Float32
 
 const STRIDE = 3;
 
+/**
+ * Simple ear-clipping triangulation for a 2D polygon ring `[lng, lat][]`.
+ * Returns flat `[x0, y0, x1, y1, x2, y2, ...]` triangle vertices in Mercator space.
+ */
+function triangulateMercatorRing(
+  ring: [number, number][],
+  origin: { x: number; y: number }
+): number[] {
+  if (ring.length < 3) return [];
+  const pts: { x: number; y: number }[] = [];
+  const last = ring[ring.length - 1];
+  const first = ring[0];
+  const limit =
+    ring.length > 3 && last[0] === first[0] && last[1] === first[1]
+      ? ring.length - 1
+      : ring.length;
+
+  for (let i = 0; i < limit; i++) {
+    const m = lngLatToMerc(ring[i][0], ring[i][1]);
+    pts.push({ x: m.x - origin.x, y: m.y - origin.y });
+  }
+  if (pts.length < 3) return [];
+
+  // Ensure CCW orientation in Mercator (note: Mercator y increases southward, so check signed area)
+  let area2 = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    area2 += pts[j].x * pts[i].y - pts[i].x * pts[j].y;
+  }
+  if (area2 < 0) pts.reverse();
+
+  const cross = (a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }) =>
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+
+  const ptInTri = (
+    p: { x: number; y: number },
+    a: { x: number; y: number },
+    b: { x: number; y: number },
+    c: { x: number; y: number }
+  ) =>
+    cross(a, b, p) >= -1e-12 && cross(b, c, p) >= -1e-12 && cross(c, a, p) >= -1e-12;
+
+  const indices = pts.map((_, i) => i);
+  const out: number[] = [];
+  let guard = pts.length * pts.length;
+
+  while (indices.length > 3 && guard-- > 0) {
+    let clipped = false;
+    for (let i = 0; i < indices.length; i++) {
+      const i0 = indices[(i - 1 + indices.length) % indices.length];
+      const i1 = indices[i];
+      const i2 = indices[(i + 1) % indices.length];
+      const a = pts[i0], b = pts[i1], c = pts[i2];
+      if (cross(a, b, c) <= 1e-12) continue;
+
+      let hasInside = false;
+      for (let j = 0; j < indices.length; j++) {
+        const idx = indices[j];
+        if (idx === i0 || idx === i1 || idx === i2) continue;
+        if (ptInTri(pts[idx], a, b, c)) {
+          hasInside = true;
+          break;
+        }
+      }
+      if (hasInside) continue;
+
+      out.push(a.x, a.y, b.x, b.y, c.x, c.y);
+      indices.splice(i, 1);
+      clipped = true;
+      break;
+    }
+    if (!clipped) break;
+  }
+
+  if (indices.length === 3) {
+    const a = pts[indices[0]], b = pts[indices[1]], c = pts[indices[2]];
+    out.push(a.x, a.y, b.x, b.y, c.x, c.y);
+  }
+  return out;
+}
+
 export class MapLibreFogLayer implements CustomLayerInterface {
   readonly id = 'rotas-gpu-fog';
   readonly type = 'custom' as const;
@@ -189,11 +295,14 @@ export class MapLibreFogLayer implements CustomLayerInterface {
   private map: MLMap | null = null;
   private gl: WebGL2RenderingContext | null = null;
   private blobProg: WebGLProgram | null = null;
+  private polyProg: WebGLProgram | null = null;
   private fogProg: WebGLProgram | null = null;
   private u: Record<string, WebGLUniformLocation | null> = {};
   private blobVao: WebGLVertexArrayObject | null = null;
+  private polyVao: WebGLVertexArrayObject | null = null;
   private fogVao: WebGLVertexArrayObject | null = null;
   private instBuf: WebGLBuffer | null = null;
+  private polyBuf: WebGLBuffer | null = null;
   private fogBuf: WebGLBuffer | null = null;
   private fbo: WebGLFramebuffer | null = null;
   private tex: WebGLTexture | null = null;
@@ -204,6 +313,9 @@ export class MapLibreFogLayer implements CustomLayerInterface {
   private count = 0;
   private uploaded = 0;
   private capacityOnGpu = 0;
+  private polyData = new Float32Array(0);
+  private polyVertCount = 0;
+  private polyDirty = false;
   private origin: { x: number; y: number } | null = null;
   private originLat = 41.3874;
   private geojsonData: any = null;
@@ -231,7 +343,18 @@ export class MapLibreFogLayer implements CustomLayerInterface {
     this.map?.triggerRepaint();
   }
 
-  private pushBlob(lng: number, lat: number, radiusMeters = BLOB_RADIUS_METERS): void {
+  private pushBlob(
+    lng: number,
+    lat: number,
+    radiusMeters = BLOB_RADIUS_METERS,
+    dedupeSet?: Set<string>
+  ): void {
+    if (dedupeSet) {
+      // ~6 m spatial grid deduplication so repeated walks over the same street stamp once
+      const cellKey = `${Math.round(lat * 18_000)},${Math.round(lng * 18_000)}`;
+      if (dedupeSet.has(cellKey)) return;
+      dedupeSet.add(cellKey);
+    }
     const m = lngLatToMerc(lng, lat);
     if (!this.origin) {
       this.origin = { x: m.x, y: m.y };
@@ -250,21 +373,26 @@ export class MapLibreFogLayer implements CustomLayerInterface {
     this.count++;
   }
 
-  private samplePolyline(coords: [number, number][]): void {
+  private samplePolyline(coords: [number, number][], dedupeSet?: Set<string>): void {
     if (coords.length === 0) return;
-    this.pushBlob(coords[0][0], coords[0][1]);
+    this.pushBlob(coords[0][0], coords[0][1], BLOB_RADIUS_METERS, dedupeSet);
     for (let i = 1; i < coords.length; i++) {
       const [lng1, lat1] = coords[i - 1];
       const [lng2, lat2] = coords[i];
       const dist = haversineMeters({ lat: lat1, lng: lng1 }, { lat: lat2, lng: lng2 });
       if (dist > MAX_SEGMENT_JUMP_METERS) {
-        this.pushBlob(lng2, lat2);
+        this.pushBlob(lng2, lat2, BLOB_RADIUS_METERS, dedupeSet);
         continue;
       }
       const steps = Math.max(1, Math.ceil(dist / SAMPLE_STEP_METERS));
       for (let s = 1; s <= steps; s++) {
         const t = s / steps;
-        this.pushBlob(lng1 + (lng2 - lng1) * t, lat1 + (lat2 - lat1) * t);
+        this.pushBlob(
+          lng1 + (lng2 - lng1) * t,
+          lat1 + (lat2 - lat1) * t,
+          BLOB_RADIUS_METERS,
+          dedupeSet
+        );
       }
     }
   }
@@ -273,6 +401,9 @@ export class MapLibreFogLayer implements CustomLayerInterface {
     this.count = 0;
     this.uploaded = 0;
     this.origin = null;
+    this.polyVertCount = 0;
+    const polyCoords: number[] = [];
+    const seenBlobCells = new Set<string>();
 
     const features = this.geojsonData?.features;
     if (Array.isArray(features)) {
@@ -280,14 +411,39 @@ export class MapLibreFogLayer implements CustomLayerInterface {
         const geom = f?.geometry;
         if (!geom) continue;
         if (geom.type === 'LineString' && Array.isArray(geom.coordinates)) {
-          this.samplePolyline(geom.coordinates);
+          this.samplePolyline(geom.coordinates, seenBlobCells);
         } else if (geom.type === 'MultiLineString' && Array.isArray(geom.coordinates)) {
           for (const line of geom.coordinates) {
-            if (Array.isArray(line)) this.samplePolyline(line);
+            if (Array.isArray(line)) this.samplePolyline(line, seenBlobCells);
+          }
+        } else if (geom.type === 'Polygon' && Array.isArray(geom.coordinates?.[0])) {
+          const ring = geom.coordinates[0] as [number, number][];
+          if (!this.origin && ring.length > 0) {
+            this.origin = lngLatToMerc(ring[0][0], ring[0][1]);
+            this.originLat = ring[0][1];
+          }
+          if (this.origin) {
+            polyCoords.push(...triangulateMercatorRing(ring, this.origin));
+          }
+        } else if (geom.type === 'MultiPolygon' && Array.isArray(geom.coordinates)) {
+          for (const poly of geom.coordinates) {
+            const ring = poly?.[0] as [number, number][] | undefined;
+            if (!ring || ring.length === 0) continue;
+            if (!this.origin) {
+              this.origin = lngLatToMerc(ring[0][0], ring[0][1]);
+              this.originLat = ring[0][1];
+            }
+            if (this.origin) {
+              polyCoords.push(...triangulateMercatorRing(ring, this.origin));
+            }
           }
         }
       }
     }
+
+    this.polyData = new Float32Array(polyCoords);
+    this.polyVertCount = Math.floor(polyCoords.length / 2);
+    this.polyDirty = true;
 
     if (this.liveTrail.length > 0) {
       this.samplePolyline(this.liveTrail.map((p) => [p.lng, p.lat]));
@@ -312,10 +468,12 @@ export class MapLibreFogLayer implements CustomLayerInterface {
     this.gl = gl;
 
     this.blobProg = compileProgram(gl, BLOB_VS, BLOB_FS);
+    this.polyProg = compileProgram(gl, POLY_VS, POLY_FS);
     this.fogProg = compileProgram(gl, FOG_VS, FOG_FS);
 
     this.u = {
       'blob.u_matrix': gl.getUniformLocation(this.blobProg, 'u_matrix'),
+      'poly.u_matrix': gl.getUniformLocation(this.polyProg, 'u_matrix'),
       'fog.u_matrix': gl.getUniformLocation(this.fogProg, 'u_matrix'),
       'fog.u_mpu': gl.getUniformLocation(this.fogProg, 'u_mpu'),
       'fog.u_mask': gl.getUniformLocation(this.fogProg, 'u_mask'),
@@ -349,6 +507,15 @@ export class MapLibreFogLayer implements CustomLayerInterface {
     gl.vertexAttribPointer(aInst, STRIDE, gl.FLOAT, false, STRIDE * 4, 0);
     gl.vertexAttribDivisor(aInst, 1);
 
+    // Poly VAO (completed block triangles)
+    this.polyVao = gl.createVertexArray()!;
+    gl.bindVertexArray(this.polyVao);
+    this.polyBuf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.polyBuf);
+    const aPolyPos = gl.getAttribLocation(this.polyProg, 'a_pos');
+    gl.enableVertexAttribArray(aPolyPos);
+    gl.vertexAttribPointer(aPolyPos, 2, gl.FLOAT, false, 0, 0);
+
     // Fog VAO
     this.fogVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.fogVao);
@@ -373,8 +540,10 @@ export class MapLibreFogLayer implements CustomLayerInterface {
 
   onRemove(_map: MLMap, gl: WebGLRenderingContext | WebGL2RenderingContext): void {
     if (this.blobProg) gl.deleteProgram(this.blobProg);
+    if (this.polyProg) gl.deleteProgram(this.polyProg);
     if (this.fogProg) gl.deleteProgram(this.fogProg);
     if (this.instBuf) gl.deleteBuffer(this.instBuf);
+    if (this.polyBuf) gl.deleteBuffer(this.polyBuf);
     if (this.fogBuf) gl.deleteBuffer(this.fogBuf);
     if (this.tex) gl.deleteTexture(this.tex);
     if (this.fbo) gl.deleteFramebuffer(this.fbo);
@@ -440,15 +609,32 @@ export class MapLibreFogLayer implements CustomLayerInterface {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    if (this.count > 0) {
+    if (this.count > 0 || this.polyVertCount > 0) {
       gl.enable(gl.BLEND);
       gl.blendEquation(gl.MAX);
-      gl.useProgram(this.blobProg);
       const m = translatedMatrix(args.defaultProjectionData.mainMatrix, this.origin.x, this.origin.y);
-      gl.uniformMatrix4fv(this.u['blob.u_matrix'], false, m);
-      gl.bindVertexArray(this.blobVao);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.count);
-      gl.bindVertexArray(null);
+
+      if (this.count > 0) {
+        gl.useProgram(this.blobProg);
+        gl.uniformMatrix4fv(this.u['blob.u_matrix'], false, m);
+        gl.bindVertexArray(this.blobVao);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.count);
+        gl.bindVertexArray(null);
+      }
+
+      if (this.polyVertCount > 0 && this.polyProg && this.polyVao && this.polyBuf) {
+        if (this.polyDirty) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.polyBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, this.polyData, gl.DYNAMIC_DRAW);
+          this.polyDirty = false;
+        }
+        gl.useProgram(this.polyProg);
+        gl.uniformMatrix4fv(this.u['poly.u_matrix'], false, m);
+        gl.bindVertexArray(this.polyVao);
+        gl.drawArrays(gl.TRIANGLES, 0, this.polyVertCount);
+        gl.bindVertexArray(null);
+      }
+
       gl.blendEquation(gl.FUNC_ADD);
     }
 

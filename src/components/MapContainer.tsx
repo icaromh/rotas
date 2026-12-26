@@ -24,6 +24,10 @@ import {
   createProbeRunners,
   stepProbeRunners,
 } from '../utils/planningAnimation';
+import {
+  computeActivitySignature,
+  resolveCompletedStreets,
+} from '../utils/streetCompletion';
 
 const MAX_AREA_KM2 = 4;
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -294,6 +298,9 @@ export const MapContainer: React.FC<Props> = ({
   const closedPolygonRef = useRef<LatLng[] | null>(null);
   const cumulativeKmRef = useRef<number[]>([]);
   const fogLayerRef = useRef<MapLibreFogLayer | null>(null);
+  const completedStreetsRef = useRef<GeoJSON.FeatureCollection | null>(null);
+  const completedStreetsSigRef = useRef<string>('');
+  const streetResolveAbortRef = useRef<{ cancelled: boolean } | null>(null);
   const timelineMarkerRef = useRef<maplibregl.Marker | null>(null);
   const liveMarkerRef = useRef<maplibregl.Marker | null>(null);
   const locateMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -308,6 +315,26 @@ export const MapContainer: React.FC<Props> = ({
       'draw-polygon',
       buildPolygonFC(draftVerticesRef.current, closedPolygonRef.current, isDrawingRef.current)
     );
+  }, []);
+
+  const getHybridFogData = useCallback((): GeoJSON.FeatureCollection => {
+    const rawFeatures = Array.isArray(stravaPathsRef.current?.features)
+      ? stravaPathsRef.current.features
+      : [];
+    const matchedFeatures =
+      completedStreetsRef.current &&
+      completedStreetsRef.current.features.length > 0 &&
+      completedStreetsSigRef.current === computeActivitySignature(stravaPathsRef.current)
+        ? completedStreetsRef.current.features
+        : [];
+
+    if (matchedFeatures.length === 0) {
+      return rawFeatures.length > 0 ? stravaPathsRef.current : EMPTY_FC;
+    }
+    return {
+      type: 'FeatureCollection',
+      features: [...rawFeatures, ...matchedFeatures],
+    };
   }, []);
 
   const syncStravaLayer = useCallback((map: maplibregl.Map) => {
@@ -327,32 +354,98 @@ export const MapContainer: React.FC<Props> = ({
     }
   }, []);
 
-  const syncFogLayer = useCallback((map: maplibregl.Map) => {
-    const shouldShowFog = fogModeRef.current && (showStravaRef.current || liveExploreRef.current);
-    if (!shouldShowFog) {
-      if (map.getLayer('rotas-gpu-fog')) {
-        map.removeLayer('rotas-gpu-fog');
+  const FOG_HIDDEN_LAYERS = [
+    'landuse',
+    'park-lowzoom',
+    'landcover',
+    'building-flat',
+    'building-3d',
+    'cycleway-case',
+    'cycleway',
+    'rail',
+    'water-edge',
+  ];
+
+  const syncFogLayer = useCallback(
+    (map: maplibregl.Map) => {
+      const shouldShowFog = fogModeRef.current && (showStravaRef.current || liveExploreRef.current);
+
+      // Simplify basemap to clean streets + labels when Fog of War is active
+      for (const layerId of FOG_HIDDEN_LAYERS) {
+        if (map.getLayer(layerId)) {
+          map.setLayoutProperty(layerId, 'visibility', shouldShowFog ? 'none' : 'visible');
+        }
       }
-      return;
-    }
 
-    const mode = currentThemeRef.current === 'pixel' ? 'pixel' : 'clouds';
-    if (!fogLayerRef.current) {
-      fogLayerRef.current = new MapLibreFogLayer(mode);
-    } else {
-      fogLayerRef.current.setMode(mode);
-    }
+      if (!shouldShowFog) {
+        if (map.getLayer('rotas-gpu-fog')) {
+          map.removeLayer('rotas-gpu-fog');
+        }
+        return;
+      }
 
-    fogLayerRef.current.setData(
-      stravaPathsRef.current || EMPTY_FC,
-      liveExploreRef.current ? liveTrailRef.current : []
-    );
+      const mode = currentThemeRef.current === 'pixel' ? 'pixel' : 'clouds';
+      if (!fogLayerRef.current) {
+        fogLayerRef.current = new MapLibreFogLayer(mode);
+      } else {
+        fogLayerRef.current.setMode(mode);
+      }
 
-    if (!map.getLayer('rotas-gpu-fog')) {
-      const beforeId = map.getLayer('draw-polygon-fill') ? 'draw-polygon-fill' : undefined;
-      map.addLayer(fogLayerRef.current, beforeId);
-    }
-  }, []);
+      fogLayerRef.current.setData(
+        getHybridFogData(),
+        liveExploreRef.current ? liveTrailRef.current : []
+      );
+
+      if (!map.getLayer('rotas-gpu-fog')) {
+        const beforeId = ['water-name', 'road-name', 'place-name', 'draw-polygon-fill'].find((id) =>
+          map.getLayer(id)
+        );
+        map.addLayer(fogLayerRef.current, beforeId);
+      }
+    },
+    [getHybridFogData]
+  );
+
+  const refreshCompletedStreets = useCallback(
+    (map: maplibregl.Map) => {
+      const paths = stravaPathsRef.current;
+      if (!paths?.features?.length || (!showStravaRef.current && !fogModeRef.current)) {
+        return;
+      }
+      if (map.getZoom() < 11.5) return;
+
+      const sig = computeActivitySignature(paths);
+      if (completedStreetsSigRef.current !== sig) {
+        completedStreetsRef.current = null;
+        completedStreetsSigRef.current = sig;
+      }
+
+      if (streetResolveAbortRef.current) {
+        streetResolveAbortRef.current.cancelled = true;
+      }
+      const signal = { cancelled: false };
+      streetResolveAbortRef.current = signal;
+
+      const b = map.getBounds();
+      const padLat = (b.getNorth() - b.getSouth()) * 0.25;
+      const padLng = (b.getEast() - b.getWest()) * 0.25;
+      const viewportBbox: [number, number, number, number] = [
+        b.getSouth() - padLat,
+        b.getWest() - padLng,
+        b.getNorth() + padLat,
+        b.getEast() + padLng,
+      ];
+
+      void resolveCompletedStreets(paths, viewportBbox, signal).then((fc) => {
+        if (signal.cancelled || !styleLoadedRef.current) return;
+        completedStreetsRef.current = fc;
+        completedStreetsSigRef.current = sig;
+        syncStravaLayer(map);
+        syncFogLayer(map);
+      });
+    },
+    [syncFogLayer, syncStravaLayer]
+  );
 
   const syncRouteAndTimeline = useCallback((map: maplibregl.Map) => {
     const pts = polylineRef.current;
@@ -553,6 +646,7 @@ export const MapContainer: React.FC<Props> = ({
           id: 'strava-paths-line',
           type: 'line',
           source: 'strava-paths',
+          filter: ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]],
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
             'line-color': stravaColorRef.current,
@@ -777,11 +871,19 @@ export const MapContainer: React.FC<Props> = ({
 
       syncStravaLayer(map);
       syncFogLayer(map);
+      refreshCompletedStreets(map);
       syncDrawSource(map);
       syncGapFillRings(map, false);
       syncRouteAndTimeline(map);
     },
-    [syncDrawSource, syncFogLayer, syncGapFillRings, syncRouteAndTimeline, syncStravaLayer]
+    [
+      refreshCompletedStreets,
+      syncDrawSource,
+      syncFogLayer,
+      syncGapFillRings,
+      syncRouteAndTimeline,
+      syncStravaLayer,
+    ]
   );
 
   const commitDraftPolygon = useCallback(() => {
@@ -839,6 +941,12 @@ export const MapContainer: React.FC<Props> = ({
       setIs3D(map.getPitch() > 5);
     });
 
+    map.on('moveend', () => {
+      if (styleLoadedRef.current) {
+        refreshCompletedStreets(map);
+      }
+    });
+
     map.on('dragstart', () => {
       if (liveExploreRef.current && isFollowingLiveRef.current) {
         isFollowingLiveRef.current = false;
@@ -893,12 +1001,15 @@ export const MapContainer: React.FC<Props> = ({
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
+      if (streetResolveAbortRef.current) {
+        streetResolveAbortRef.current.cancelled = true;
+      }
       styleLoadedRef.current = false;
       map.remove();
       mapInstance.current = null;
       if ((window as any).map === map) delete (window as any).map;
     };
-  }, [commitDraftPolygon, ensureOverlayLayers, syncDrawSource]);
+  }, [commitDraftPolygon, ensureOverlayLayers, refreshCompletedStreets, syncDrawSource]);
 
   // Switch MapLibre style & 3D pitch when mapTheme changes
   useEffect(() => {
@@ -1004,6 +1115,7 @@ export const MapContainer: React.FC<Props> = ({
     if (map && styleLoadedRef.current) {
       syncStravaLayer(map);
       syncFogLayer(map);
+      refreshCompletedStreets(map);
     }
   }, [
     stravaPaths,
@@ -1017,6 +1129,7 @@ export const MapContainer: React.FC<Props> = ({
     currentPolylineData,
     syncStravaLayer,
     syncFogLayer,
+    refreshCompletedStreets,
   ]);
 
   // Sync live GPS trail into fog, marker & smooth Auto-Follow centering

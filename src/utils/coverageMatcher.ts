@@ -20,7 +20,7 @@ export interface ActivitySegmentGrid {
   segmentCount: number;
 }
 
-const DEFAULT_CELL_DEG = 0.00025; // ~27m in latitude
+const DEFAULT_CELL_DEG = 0.0003; // ~33m in latitude (ensures 3x3 cell search covers 24m boulevard tolerance)
 const METERS_PER_DEG_LAT = 111_320;
 const MAX_ACTIVITY_SEGMENT_METERS = 150; // Ignore GPS pauses / metro jumps / teleport lines
 
@@ -201,8 +201,8 @@ export function isSegmentCompleted(
   vLat: number,
   vLng: number,
   grid: ActivitySegmentGrid,
-  toleranceMeters = 15,
-  minCoverageRatio = 0.75,
+  toleranceMeters = 24,
+  minCoverageRatio = 0.7,
   maxAxisDiffDeg = 45
 ): boolean {
   if (grid.segmentCount === 0) return false;

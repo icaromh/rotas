@@ -45,6 +45,48 @@ interface VectorPalette {
   lightColor: string;
 }
 
+const CLASSIC_PALETTE: VectorPalette = {
+  name: 'Rotas Classic',
+  land: '#f4f3ef',
+  residential: '#f0efe9',
+  commercial: '#f5ece6',
+  industrial: '#ebe9e4',
+  school: '#f7f1de',
+  hospital: '#fbe8e8',
+  cemetery: '#dce6d5',
+  pitch: '#c9e4b5',
+  grass: '#d8ecc7',
+  park: '#cbe6b8',
+  forest: '#b8dba1',
+  sand: '#f5ebd1',
+  wetland: '#d2e8e0',
+  farmland: '#eef2d8',
+  water: '#aadaff',
+  waterEdge: '#80c0f0',
+  roadMinor: '#ffffff',
+  roadMinorCase: '#d8d5ce',
+  roadMid: '#fff6d6',
+  roadMidCase: '#d8c59a',
+  roadMajor: '#ffe0a3',
+  roadMajorCase: '#cfa261',
+  roadMotor: '#ffc299',
+  roadMotorCase: '#c47b50',
+  path: '#d6cfc2',
+  cycle: '#34d399',
+  cycleCase: '#059669',
+  rail: '#b0b5be',
+  label: '#334155',
+  labelHalo: '#ffffff',
+  place: '#1e293b',
+  waterLabel: '#2b6cb0',
+  buildingOutline: '#dcd8cf',
+  buildings: ['#eae6de', '#e5e1d8', '#ece8e0', '#e8e4db', '#e2ded5', '#eeeae2', '#e6e2da'],
+  skyColor: '#dbeafe',
+  horizonColor: '#f8fafc',
+  fogColor: '#e2e8f0',
+  lightColor: '#ffffff',
+};
+
 const PIXEL_RPG_PALETTE: VectorPalette = {
   name: 'Rotas Pixel RPG Toytown',
   land: '#ece4c6',
@@ -229,7 +271,11 @@ function roadPair(
   ];
 }
 
-function buildOpenFreeMapVectorStyle(p: VectorPalette): StyleSpecification {
+function buildOpenFreeMapVectorStyle(
+  p: VectorPalette,
+  options: { extrudeBuildings?: boolean } = {}
+): StyleSpecification {
+  const extrudeBuildings = options.extrudeBuildings ?? true;
   const b = p.buildings;
   const buildingColor: ExpressionSpecification = [
     'match',
@@ -509,36 +555,40 @@ function buildOpenFreeMapVectorStyle(p: VectorPalette): StyleSpecification {
         source: OFM_SOURCE,
         'source-layer': 'building',
         minzoom: 13,
-        maxzoom: 15,
+        ...(extrudeBuildings ? { maxzoom: 15 } : {}),
         paint: { 'fill-color': buildingColor, 'fill-outline-color': p.buildingOutline },
       },
-      {
-        id: 'building-3d',
-        type: 'fill-extrusion',
-        source: OFM_SOURCE,
-        'source-layer': 'building',
-        minzoom: 14.5,
-        filter: ['!=', ['get', 'hide_3d'], true],
-        paint: {
-          'fill-extrusion-color': buildingColor,
-          'fill-extrusion-height': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            14.5,
-            0,
-            15.5,
-            ['max', 3, ['min', 40, ['*', 0.8, ['coalesce', ['get', 'render_height'], 6]]]],
-          ],
-          'fill-extrusion-base': [
-            'min',
-            30,
-            ['*', 0.8, ['coalesce', ['get', 'render_min_height'], 0]],
-          ],
-          'fill-extrusion-opacity': 1,
-          'fill-extrusion-vertical-gradient': true,
-        },
-      },
+      ...(extrudeBuildings
+        ? [
+            {
+              id: 'building-3d',
+              type: 'fill-extrusion' as const,
+              source: OFM_SOURCE,
+              'source-layer': 'building',
+              minzoom: 14.5,
+              filter: ['!=', ['get', 'hide_3d'], true] as ExpressionSpecification,
+              paint: {
+                'fill-extrusion-color': buildingColor,
+                'fill-extrusion-height': [
+                  'interpolate',
+                  ['linear'],
+                  ['zoom'],
+                  14.5,
+                  0,
+                  15.5,
+                  ['max', 3, ['min', 40, ['*', 0.8, ['coalesce', ['get', 'render_height'], 6]]]],
+                ] as ExpressionSpecification,
+                'fill-extrusion-base': [
+                  'min',
+                  30,
+                  ['*', 0.8, ['coalesce', ['get', 'render_min_height'], 0]],
+                ] as ExpressionSpecification,
+                'fill-extrusion-opacity': 1,
+                'fill-extrusion-vertical-gradient': true,
+              },
+            },
+          ]
+        : []),
       {
         id: 'water-name',
         type: 'symbol',
@@ -661,7 +711,7 @@ export function getMapLibreStyle(theme: MapTheme): StyleSpecification {
       return buildCartoRasterStyle('dark');
     case 'classic':
     default:
-      return buildCartoRasterStyle('voyager');
+      return buildOpenFreeMapVectorStyle(CLASSIC_PALETTE, { extrudeBuildings: false });
   }
 }
 
