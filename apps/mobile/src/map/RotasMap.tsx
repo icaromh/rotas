@@ -575,6 +575,25 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
+          {showActivityTracks && (
+            <GeoJSONSource id="activity-tracks" data={activityTracksGeoJson}>
+              <Layer
+                id="activity-tracks-line"
+                type="line"
+                beforeId="water-name"
+                paint={{
+                  'line-color': stravaColor,
+                  'line-width': 3,
+                  'line-opacity': stravaOpacity,
+                }}
+                layout={{
+                  'line-cap': 'round',
+                  'line-join': 'round',
+                }}
+              />
+            </GeoJSONSource>
+          )}
+
           {fogEnabled && isNativeFogTilesAvailable && fogTileUrl && (
             <RasterSource
               key={fogTileUrl}
@@ -596,25 +615,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </RasterSource>
           )}
 
-          {showActivityTracks && activities.length > 0 && (
-            <GeoJSONSource id="activity-tracks" data={activityTracksGeoJson}>
-              <Layer
-                id="activity-tracks-line"
-                type="line"
-                paint={{
-                  'line-color': stravaColor,
-                  'line-width': 3,
-                  'line-opacity': stravaOpacity,
-                }}
-                layout={{
-                  'line-cap': 'round',
-                  'line-join': 'round',
-                }}
-              />
-            </GeoJSONSource>
-          )}
-
-          {!useSkiaFog && gapFill && (
+          {!useSkiaFog && (
             <GeoJSONSource id="gapfill-rings" data={gapFillGeoJson}>
               <Layer
                 id="gapfill-rings-fill"
@@ -682,7 +683,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!useSkiaFog && drawnPolygon.length > 0 && (
+          {!useSkiaFog && (
             <GeoJSONSource id="drawn-area" data={drawnGeoJson}>
               <Layer
                 id="drawn-area-fill"
@@ -714,7 +715,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!useSkiaFog && completedRoute.length >= 2 && (
+          {!useSkiaFog && (
             <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
               <Layer
                 id="completed-route-line"
@@ -732,7 +733,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!useSkiaFog && activeRoute.length >= 2 && (
+          {!useSkiaFog && (
             <GeoJSONSource id="active-route" data={routeGeoJson}>
               <Layer
                 id="active-route-casing"
@@ -762,7 +763,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!useSkiaFog && activeRoute.length >= 2 && (
+          {!useSkiaFog && (
             <GeoJSONSource id="active-route-arrows" data={routeArrowsGeoJson}>
               <Layer
                 id="active-route-arrows-symbol"
@@ -784,7 +785,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!useSkiaFog && activeRoute.length >= 2 && (
+          {!useSkiaFog && (
             <GeoJSONSource id="active-route-ends" data={routeEndsGeoJson}>
               <Layer
                 id="active-route-ends-circle"
@@ -812,7 +813,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!useSkiaFog && destinationPoint && (
+          {!useSkiaFog && (
             <GeoJSONSource id="nav-dest" data={destinationGeoJson}>
               <Layer
                 id="nav-dest-dot"
@@ -827,7 +828,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!useSkiaFog && livePosition && (
+          {!useSkiaFog && (
             <GeoJSONSource id="user-pos" data={userGeoJson}>
               {isLiveRecording && activeRoute.length >= 2 ? (
                 <>
