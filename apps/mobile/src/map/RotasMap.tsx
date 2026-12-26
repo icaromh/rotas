@@ -11,12 +11,18 @@ import {
   Map,
   Camera,
   GeoJSONSource,
+  RasterSource,
   Layer,
   Marker,
   type CameraRef,
   type StyleSpecification,
 } from '@maplibre/maplibre-react-native';
 import { CLASSIC_VECTOR_STYLE, type LocalActivity } from '@rotas/core';
+import {
+  isNativeFogTilesAvailable,
+  setFogActivities,
+  setFogLiveState,
+} from '../../modules/rotas-fog-tiles';
 import { useMobileStore } from '../store/useMobileStore';
 import {
   SkiaFogOverlay,
@@ -135,6 +141,40 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       width: 0,
       height: 0,
     });
+    const [fogTileUrl, setFogTileUrl] = useState<string | null>(null);
+    const useSkiaFog = fogEnabled && !isNativeFogTilesAvailable;
+
+    // Sync historical activities to native iOS Swift Fog Tile engine (120fps MapLibre RasterSource)
+    useEffect(() => {
+      if (!isNativeFogTilesAvailable) return;
+      let cancelled = false;
+      const tracks = activities.map((a) => a.coordinates);
+      void setFogActivities(tracks).then((url) => {
+        if (!cancelled && url) setFogTileUrl(url);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [activities]);
+
+    // Sync live recording trail & initial GPS fix to native Fog Tile engine
+    const liveTrailLen = liveTrail.length;
+    const liveLat = isLiveRecording ? (livePosition?.lat ?? null) : null;
+    const liveLng = isLiveRecording ? (livePosition?.lng ?? null) : null;
+    useEffect(() => {
+      if (!isNativeFogTilesAvailable) return;
+      if (liveTrailLen === 0 && liveLat === null) return;
+      let cancelled = false;
+      const trailCoords = liveTrail.map((p) => [p.lng, p.lat]);
+      const posCoord = liveLat !== null && liveLng !== null ? [liveLng, liveLat] : null;
+      void setFogLiveState(trailCoords, posCoord, []).then((url) => {
+        if (!cancelled && url) setFogTileUrl(url);
+      });
+      return () => {
+        cancelled = true;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [liveTrailLen, liveLat, liveLng]);
     const initialViewState = useMemo<MapViewState>(
       () => ({
         center: centerCoord,
@@ -535,6 +575,27 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
+          {fogEnabled && isNativeFogTilesAvailable && fogTileUrl && (
+            <RasterSource
+              key={fogTileUrl}
+              id="fog-tiles"
+              tiles={[fogTileUrl]}
+              tileSize={256}
+              minzoom={0}
+              maxzoom={18}
+            >
+              <Layer
+                id="fog-tiles-layer"
+                type="raster"
+                beforeId="water-name"
+                paint={{
+                  'raster-opacity': 1,
+                  'raster-fade-duration': 0,
+                }}
+              />
+            </RasterSource>
+          )}
+
           {showActivityTracks && activities.length > 0 && (
             <GeoJSONSource id="activity-tracks" data={activityTracksGeoJson}>
               <Layer
@@ -553,7 +614,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!fogEnabled && gapFill && (
+          {!useSkiaFog && gapFill && (
             <GeoJSONSource id="gapfill-rings" data={gapFillGeoJson}>
               <Layer
                 id="gapfill-rings-fill"
@@ -621,7 +682,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!fogEnabled && drawnPolygon.length > 0 && (
+          {!useSkiaFog && drawnPolygon.length > 0 && (
             <GeoJSONSource id="drawn-area" data={drawnGeoJson}>
               <Layer
                 id="drawn-area-fill"
@@ -653,7 +714,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!fogEnabled && completedRoute.length >= 2 && (
+          {!useSkiaFog && completedRoute.length >= 2 && (
             <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
               <Layer
                 id="completed-route-line"
@@ -671,7 +732,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!fogEnabled && activeRoute.length >= 2 && (
+          {!useSkiaFog && activeRoute.length >= 2 && (
             <GeoJSONSource id="active-route" data={routeGeoJson}>
               <Layer
                 id="active-route-casing"
@@ -701,7 +762,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!fogEnabled && activeRoute.length >= 2 && (
+          {!useSkiaFog && activeRoute.length >= 2 && (
             <GeoJSONSource id="active-route-arrows" data={routeArrowsGeoJson}>
               <Layer
                 id="active-route-arrows-symbol"
@@ -723,7 +784,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!fogEnabled && activeRoute.length >= 2 && (
+          {!useSkiaFog && activeRoute.length >= 2 && (
             <GeoJSONSource id="active-route-ends" data={routeEndsGeoJson}>
               <Layer
                 id="active-route-ends-circle"
@@ -751,7 +812,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!fogEnabled && destinationPoint && (
+          {!useSkiaFog && destinationPoint && (
             <GeoJSONSource id="nav-dest" data={destinationGeoJson}>
               <Layer
                 id="nav-dest-dot"
@@ -766,7 +827,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {!fogEnabled && livePosition && (
+          {!useSkiaFog && livePosition && (
             <GeoJSONSource id="user-pos" data={userGeoJson}>
               {isLiveRecording && activeRoute.length >= 2 ? (
                 <>
@@ -822,23 +883,25 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
           )}
         </Map>
 
-        <SkiaFogOverlay
-          ref={fogRef}
-          visible={fogEnabled}
-          width={mapSize.width}
-          height={mapSize.height}
-          initialViewState={initialViewState}
-          padding={activePadding}
-          activities={activities}
-          liveTrail={liveTrail}
-          livePosition={livePosition}
-          activeRoute={activeRoute}
-          completedRoute={completedRoute}
-          drawnPolygon={drawnPolygon}
-          destinationPoint={destinationPoint}
-          isLiveRecording={isLiveRecording}
-          gapFill={gapFill}
-        />
+        {!isNativeFogTilesAvailable && (
+          <SkiaFogOverlay
+            ref={fogRef}
+            visible={fogEnabled}
+            width={mapSize.width}
+            height={mapSize.height}
+            initialViewState={initialViewState}
+            padding={activePadding}
+            activities={activities}
+            liveTrail={liveTrail}
+            livePosition={livePosition}
+            activeRoute={activeRoute}
+            completedRoute={completedRoute}
+            drawnPolygon={drawnPolygon}
+            destinationPoint={destinationPoint}
+            isLiveRecording={isLiveRecording}
+            gapFill={gapFill}
+          />
+        )}
 
         <SkiaPreviewDot
           ref={previewDotRef}
