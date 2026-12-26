@@ -841,6 +841,12 @@ export const RotasMap: React.FC<Props> = ({
         activities={activities}
         liveTrail={liveTrail}
         livePosition={livePosition}
+        activeRoute={activeRoute}
+        completedRoute={completedRoute}
+        drawnPolygon={drawnPolygon}
+        destinationPoint={destinationPoint}
+        previewPosition={previewPosition}
+        isLiveRecording={isLiveRecording}
         gapFill={gapFill}
       />
     </View>
