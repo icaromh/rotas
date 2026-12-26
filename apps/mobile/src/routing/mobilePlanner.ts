@@ -157,7 +157,7 @@ export async function generateNavigationRoute(options: {
       mode: sport,
       startPoint: start,
       endPoint: destination,
-      penaltyMultiplier: 5,
+      penaltyMultiplier: prefs.noveltyPenalty,
       activityPaths: token ? undefined : prefs.activities.map((a) => a.coordinates),
     },
     signal

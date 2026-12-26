@@ -23,6 +23,7 @@ import {
 import { RotasMap, type FocusTarget } from '../../src/map/RotasMap';
 import { useMobileStore } from '../../src/store/useMobileStore';
 import { AsyncButton } from '../../src/components/AsyncButton';
+import { LayersSheet } from '../../src/components/LayersSheet';
 import {
   getCurrentFix,
   speakTurnCueNative,
@@ -89,6 +90,7 @@ export default function LiveScreen() {
   const [isLocating, setIsLocating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isDiscarding, setIsDiscarding] = useState(false);
+  const [isLayersOpen, setIsLayersOpen] = useState(false);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
 
   // Immediately center map on GPS when entering the Live tab
@@ -376,6 +378,13 @@ export default function LiveScreen() {
             </Pressable>
           )}
           <Pressable
+            onPress={() => setIsLayersOpen(true)}
+            style={styles.roundBtn}
+            accessibilityLabel="Layers"
+          >
+            <Ionicons name="layers-outline" size={18} color="#374151" />
+          </Pressable>
+          <Pressable
             onPress={() => setFogMode(!fogMode)}
             style={[styles.pillBtn, fogMode && { backgroundColor: '#4a6b46' }]}
           >
@@ -548,6 +557,8 @@ export default function LiveScreen() {
           </View>
         </View>
       </Modal>
+
+      <LayersSheet visible={isLayersOpen} onClose={() => setIsLayersOpen(false)} />
     </View>
   );
 }

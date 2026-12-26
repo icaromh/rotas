@@ -40,6 +40,10 @@ interface MobileStore {
   closeLoop: boolean;
   stravaColor: string;
   stravaOpacity: number;
+  mapTheme: 'classic' | 'minimal' | 'dark';
+  showActivityTracks: boolean;
+  clearCompletedBlocks: boolean;
+  noveltyPenalty: 2 | 5 | 10;
   language: string | null;
   activities: LocalActivity[];
   pendingSyncCount: number;
@@ -63,6 +67,10 @@ interface MobileStore {
   setCloseLoop: (loop: boolean) => void;
   setStravaColor: (color: string) => void;
   setStravaOpacity: (opacity: number) => void;
+  setMapTheme: (theme: 'classic' | 'minimal' | 'dark') => void;
+  setShowActivityTracks: (show: boolean) => void;
+  setClearCompletedBlocks: (clear: boolean) => void;
+  setNoveltyPenalty: (penalty: 2 | 5 | 10) => void;
   setLanguage: (lang: string) => void;
   hydratePrefs: (prefs: Record<string, string>) => void;
   setActivities: (activities: LocalActivity[]) => void;
@@ -98,6 +106,10 @@ export const useMobileStore = create<MobileStore>((set) => ({
   closeLoop: true,
   stravaColor: '#f97316',
   stravaOpacity: 0.8,
+  mapTheme: 'classic',
+  showActivityTracks: false,
+  clearCompletedBlocks: true,
+  noveltyPenalty: 5,
   language: null,
   activities: [],
   pendingSyncCount: 0,
@@ -149,6 +161,22 @@ export const useMobileStore = create<MobileStore>((set) => ({
     set({ stravaOpacity });
     void savePref('stravaOpacity', String(stravaOpacity)).catch(() => {});
   },
+  setMapTheme: (mapTheme) => {
+    set({ mapTheme });
+    void savePref('mapTheme', mapTheme).catch(() => {});
+  },
+  setShowActivityTracks: (showActivityTracks) => {
+    set({ showActivityTracks });
+    void savePref('showActivityTracks', String(showActivityTracks)).catch(() => {});
+  },
+  setClearCompletedBlocks: (clearCompletedBlocks) => {
+    set({ clearCompletedBlocks });
+    void savePref('clearCompletedBlocks', String(clearCompletedBlocks)).catch(() => {});
+  },
+  setNoveltyPenalty: (noveltyPenalty) => {
+    set({ noveltyPenalty });
+    void savePref('noveltyPenalty', String(noveltyPenalty)).catch(() => {});
+  },
   setLanguage: (language) => {
     set({ language });
     void savePref('language', language).catch(() => {});
@@ -176,6 +204,22 @@ export const useMobileStore = create<MobileStore>((set) => ({
         prefs.stravaOpacity !== undefined && Number.isFinite(Number(prefs.stravaOpacity))
           ? Number(prefs.stravaOpacity)
           : s.stravaOpacity,
+      mapTheme:
+        prefs.mapTheme === 'classic' || prefs.mapTheme === 'minimal' || prefs.mapTheme === 'dark'
+          ? prefs.mapTheme
+          : s.mapTheme,
+      showActivityTracks:
+        prefs.showActivityTracks !== undefined
+          ? prefs.showActivityTracks === 'true'
+          : s.showActivityTracks,
+      clearCompletedBlocks:
+        prefs.clearCompletedBlocks !== undefined
+          ? prefs.clearCompletedBlocks === 'true'
+          : s.clearCompletedBlocks,
+      noveltyPenalty:
+        prefs.noveltyPenalty === '2' || prefs.noveltyPenalty === '5' || prefs.noveltyPenalty === '10'
+          ? (Number(prefs.noveltyPenalty) as 2 | 5 | 10)
+          : s.noveltyPenalty,
       language: prefs.language || s.language,
     })),
   setActivities: (activities) => set({ activities }),

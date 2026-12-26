@@ -9,6 +9,7 @@ import {
   type StyleSpecification,
 } from '@maplibre/maplibre-react-native';
 import { CLASSIC_VECTOR_STYLE, type LocalActivity } from '@rotas/core';
+import { useMobileStore } from '../store/useMobileStore';
 import {
   SkiaFogOverlay,
   type MapPadding,
@@ -93,6 +94,10 @@ export const RotasMap: React.FC<Props> = ({
 }) => {
   const cameraRef = useRef<CameraRef>(null);
   const fogRef = useRef<SkiaFogOverlayRef>(null);
+  const mapTheme = useMobileStore((s) => s.mapTheme);
+  const showActivityTracks = useMobileStore((s) => s.showActivityTracks);
+  const stravaColor = useMobileStore((s) => s.stravaColor);
+  const stravaOpacity = useMobileStore((s) => s.stravaOpacity);
   const [mapSize, setMapSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
   const initialViewState = useMemo<MapViewState>(
     () => ({
@@ -124,24 +129,62 @@ export const RotasMap: React.FC<Props> = ({
     });
   }, [focusTarget]);
 
-  // Filter out noisy layers when Fog of War or Analytics clean mode is active
+  // Apply mapTheme (Classic / Minimal / Dark) & filter noisy layers when Fog or Analytics is active
   const mapStyleObject = useMemo(() => {
     const hiddenIds = new Set<string>();
-    if (fogEnabled) {
+    if (fogEnabled || mapTheme === 'minimal') {
       ['landuse', 'park-lowzoom', 'landcover', 'building-flat'].forEach((id) => hiddenIds.add(id));
     }
     if (isAnalyticsMode) {
       hiddenIds.add('place-name');
     }
+
+    const isDark = mapTheme === 'dark';
+
     return {
       ...CLASSIC_VECTOR_STYLE,
-      layers: CLASSIC_VECTOR_STYLE.layers.map((layer) =>
-        hiddenIds.has(layer.id)
-          ? { ...layer, layout: { ...(layer as any).layout, visibility: 'none' } }
-          : layer
-      ),
+      layers: CLASSIC_VECTOR_STYLE.layers.map((layer) => {
+        if (hiddenIds.has(layer.id)) {
+          return { ...layer, layout: { ...(layer as any).layout, visibility: 'none' } };
+        }
+        if (!isDark) return layer;
+
+        const paint = { ...(layer as any).paint };
+        if (layer.id === 'background') {
+          paint['background-color'] = '#0f172a';
+        } else if (layer.id === 'water') {
+          paint['fill-color'] = '#0c1b2e';
+        } else if (layer.type === 'line') {
+          paint['line-color'] = layer.id.includes('motorway') || layer.id.includes('primary')
+            ? '#334155'
+            : '#1e293b';
+        } else if (layer.type === 'symbol') {
+          paint['text-color'] = '#cbd5e1';
+          paint['text-halo-color'] = '#0f172a';
+        }
+        return { ...layer, paint };
+      }),
     };
-  }, [fogEnabled, isAnalyticsMode]);
+  }, [fogEnabled, isAnalyticsMode, mapTheme]);
+
+  const activityTracksGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+    if (!showActivityTracks || activities.length === 0) {
+      return { type: 'FeatureCollection', features: [] };
+    }
+    return {
+      type: 'FeatureCollection',
+      features: activities
+        .filter((a) => a.coordinates.length >= 2)
+        .map((a) => ({
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'LineString',
+            coordinates: a.coordinates,
+          },
+        })),
+    };
+  }, [showActivityTracks, activities]);
 
   const routeGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
     if (activeRoute.length < 2) return { type: 'FeatureCollection', features: [] };
@@ -417,6 +460,24 @@ export const RotasMap: React.FC<Props> = ({
               id="analytics-covered-line"
               type="line"
               paint={{ 'line-color': '#16a34a', 'line-width': 3.2, 'line-opacity': 0.95 }}
+            />
+          </GeoJSONSource>
+        )}
+
+        {showActivityTracks && activities.length > 0 && (
+          <GeoJSONSource id="activity-tracks" data={activityTracksGeoJson}>
+            <Layer
+              id="activity-tracks-line"
+              type="line"
+              paint={{
+                'line-color': stravaColor,
+                'line-width': 3,
+                'line-opacity': stravaOpacity,
+              }}
+              layout={{
+                'line-cap': 'round',
+                'line-join': 'round',
+              }}
             />
           </GeoJSONSource>
         )}

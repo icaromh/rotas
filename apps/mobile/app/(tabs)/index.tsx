@@ -3,7 +3,9 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
+  Share,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -12,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { encodeRoute } from '@rotas/core';
 import { RotasMap, type FocusTarget } from '../../src/map/RotasMap';
 import { useMobileStore } from '../../src/store/useMobileStore';
 import { getCurrentFix } from '../../src/location/backgroundGps';
@@ -27,6 +30,7 @@ import { shareRecordedGpx } from '../../src/utils/stravaGpx';
 import { AsyncButton } from '../../src/components/AsyncButton';
 import { PlanningOverlay } from '../../src/components/PlanningOverlay';
 import { RoutePreviewPlayer } from '../../src/components/RoutePreviewPlayer';
+import { LayersSheet } from '../../src/components/LayersSheet';
 
 type PlannerMode = 'gapFill' | 'draw' | 'navigate';
 
@@ -51,6 +55,14 @@ export default function PlannerScreen() {
   const setLivePosition = useMobileStore((s) => s.setLivePosition);
   const activeLiveRoute = useMobileStore((s) => s.activeLiveRoute);
   const setActiveLiveRoute = useMobileStore((s) => s.setActiveLiveRoute);
+  const avoidCompleted = useMobileStore((s) => s.avoidCompleted);
+  const setAvoidCompleted = useMobileStore((s) => s.setAvoidCompleted);
+  const closeLoop = useMobileStore((s) => s.closeLoop);
+  const setCloseLoop = useMobileStore((s) => s.setCloseLoop);
+  const bufferMeters = useMobileStore((s) => s.bufferMeters);
+  const setBufferMeters = useMobileStore((s) => s.setBufferMeters);
+  const noveltyPenalty = useMobileStore((s) => s.noveltyPenalty);
+  const setNoveltyPenalty = useMobileStore((s) => s.setNoveltyPenalty);
   const showToast = useMobileStore((s) => s.showToast);
 
   const [mode, setMode] = useState<PlannerMode>('gapFill');
@@ -63,9 +75,12 @@ export default function PlannerScreen() {
   const [plannedRoute, setPlannedRoute] = useState<PlannedRouteResult | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [previewPosition, setPreviewPosition] = useState<LatLngPoint | null>(null);
+  const [isLayersOpen, setIsLayersOpen] = useState(false);
+  const [isTuneOpen, setIsTuneOpen] = useState(false);
   const [isPlanning, setIsPlanning] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
   const planAbortRef = useRef<AbortController | null>(null);
 
   // Fetch initial GPS fix quietly on mount so blue dot & Gap Fill circle center immediately
@@ -198,11 +213,30 @@ export default function PlannerScreen() {
 
   const handleClearPlan = () => {
     setIsPreviewing(false);
+    setIsTuneOpen(false);
     setPreviewPosition(null);
     setPlannedRoute(null);
     setActiveLiveRoute(null);
     setDrawPoints([]);
     setDestination(null);
+  };
+
+  const handleShareRoute = async () => {
+    if (!plannedRoute || plannedRoute.path.length < 2 || isSharing) return;
+    setIsSharing(true);
+    try {
+      const encoded = encodeRoute(plannedRoute.path);
+      const url = `https://www.rotas.cc/preview?r=${encoded}`;
+      await Share.share({
+        title: plannedRoute.name,
+        message: `${plannedRoute.name} (${plannedRoute.distanceKm.toFixed(2)} km) — ${url}`,
+        url,
+      });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to share route.', 'error');
+    } finally {
+      setIsSharing(false);
+    }
   };
 
   const displayedRoute = plannedRoute?.path || activeLiveRoute?.path || [];
@@ -237,18 +271,30 @@ export default function PlannerScreen() {
 
       {/* Top-Right Floating Controls (Safe-Area Aware) */}
       <SafeAreaView style={styles.topRight} edges={['top']}>
-        <Pressable
-          onPress={() => {
-            void Haptics.selectionAsync();
-            setFogMode(!fogMode);
-          }}
-          style={[styles.pillBtn, fogMode && styles.pillBtnActive]}
-        >
-          <Ionicons name="cloud-outline" size={18} color={fogMode ? '#ffffff' : '#374151'} />
-          <Text style={[styles.pillLabel, fogMode && styles.pillLabelActive]}>
-            {t('activities.fogOfWar')}
-          </Text>
-        </Pressable>
+        <View style={styles.topRow}>
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setIsLayersOpen(true);
+            }}
+            style={styles.roundBtn}
+            accessibilityLabel="Layers"
+          >
+            <Ionicons name="layers-outline" size={20} color="#374151" />
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setFogMode(!fogMode);
+            }}
+            style={[styles.pillBtn, fogMode && styles.pillBtnActive]}
+          >
+            <Ionicons name="cloud-outline" size={18} color={fogMode ? '#ffffff' : '#374151'} />
+            <Text style={[styles.pillLabel, fogMode && styles.pillLabelActive]}>
+              {t('activities.fogOfWar')}
+            </Text>
+          </Pressable>
+        </View>
       </SafeAreaView>
 
       {/* GPS Locate Button above bottom dock */}
@@ -300,6 +346,69 @@ export default function PlannerScreen() {
             </Pressable>
           </View>
 
+          {/* Inline Route Tuning Accordion */}
+          <Pressable
+            onPress={() => setIsTuneOpen((v) => !v)}
+            style={styles.tuneToggle}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="options-outline" size={15} color="#374151" />
+              <Text style={styles.tuneLabel}>Tune route</Text>
+            </View>
+            <Ionicons
+              name={isTuneOpen ? 'chevron-up' : 'chevron-down'}
+              size={16}
+              color="#6b7280"
+            />
+          </Pressable>
+
+          {isTuneOpen && (
+            <View style={styles.tuneBox}>
+              <View style={styles.tuneRow}>
+                <Text style={styles.tuneItemLabel}>{t('preferences.avoidCompleted')}</Text>
+                <Switch
+                  value={avoidCompleted}
+                  onValueChange={setAvoidCompleted}
+                  trackColor={{ true: '#4a6b46' }}
+                />
+              </View>
+              <View style={styles.tuneRow}>
+                <Text style={styles.tuneItemLabel}>{t('preferences.closeLoop')}</Text>
+                <Switch
+                  value={closeLoop}
+                  onValueChange={setCloseLoop}
+                  trackColor={{ true: '#4a6b46' }}
+                />
+              </View>
+              <View style={styles.tuneRow}>
+                <Text style={styles.tuneItemLabel}>
+                  {t('preferences.routeBuffer')} ({bufferMeters} m)
+                </Text>
+                <View style={styles.tuneStepper}>
+                  <Pressable
+                    onPress={() => setBufferMeters(Math.max(0, bufferMeters - 5))}
+                    style={styles.tuneStepBtn}
+                  >
+                    <Ionicons name="remove" size={14} color="#111827" />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setBufferMeters(Math.min(100, bufferMeters + 5))}
+                    style={styles.tuneStepBtn}
+                  >
+                    <Ionicons name="add" size={14} color="#111827" />
+                  </Pressable>
+                </View>
+              </View>
+              <AsyncButton
+                label="Re-plan with changes"
+                loading={isPlanning}
+                onPress={handlePlanRoute}
+                style={styles.replanBtn}
+                textStyle={{ fontSize: 13 }}
+              />
+            </View>
+          )}
+
           <Pressable onPress={handleGoLive} style={styles.goLiveBtn}>
             <Ionicons name="navigate" size={17} color="#ffffff" />
             <Text style={styles.goLiveLabel}>{t('results.navigateLive')}</Text>
@@ -321,13 +430,11 @@ export default function PlannerScreen() {
               icon={<Ionicons name="download-outline" size={16} color="#ffffff" />}
             />
             <AsyncButton
-              label={t('toolbar.plan')}
-              loading={isPlanning}
-              onPress={handlePlanRoute}
-              style={styles.regenBtn}
-              textStyle={styles.regenLabel}
-              spinnerColor="#111827"
-              icon={<Ionicons name="sparkles-outline" size={16} color="#111827" />}
+              label="Share"
+              loading={isSharing}
+              onPress={handleShareRoute}
+              style={[styles.gpxBtn, { backgroundColor: '#4a6b46' }]}
+              icon={<Ionicons name="share-outline" size={16} color="#ffffff" />}
             />
           </View>
         </View>
@@ -434,13 +541,37 @@ export default function PlannerScreen() {
           )}
 
           {mode === 'navigate' && (
-            <View style={styles.hintRow}>
-              <Text style={styles.hintText}>
-                {destination
-                  ? `Destination pinned (${destination.lat.toFixed(4)}, ${destination.lng.toFixed(4)})`
-                  : 'Tap anywhere on the map to pin a destination'}
-              </Text>
-            </View>
+            <>
+              <View style={styles.hintRow}>
+                <Text style={styles.hintText}>
+                  {destination
+                    ? `Destination pinned (${destination.lat.toFixed(4)}, ${destination.lng.toFixed(4)})`
+                    : 'Tap anywhere on the map to pin a destination'}
+                </Text>
+              </View>
+              <View style={styles.chipRow}>
+                {([
+                  { val: 2 as const, label: 'Direct' },
+                  { val: 5 as const, label: 'Balanced' },
+                  { val: 10 as const, label: 'Explore' },
+                ]).map((opt) => (
+                  <Pressable
+                    key={opt.val}
+                    onPress={() => setNoveltyPenalty(opt.val)}
+                    style={[styles.distChip, noveltyPenalty === opt.val && styles.distChipActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.distChipLabel,
+                        noveltyPenalty === opt.val && styles.distChipLabelActive,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </>
           )}
 
           <View style={styles.actionRow}>
@@ -490,6 +621,8 @@ export default function PlannerScreen() {
         cancelLabel={t('draw.cancel')}
         onCancel={handleCancelPlan}
       />
+
+      <LayersSheet visible={isLayersOpen} onClose={() => setIsLayersOpen(false)} />
     </View>
   );
 }
@@ -497,6 +630,19 @@ export default function PlannerScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#f4f3ef' },
   topRight: { position: 'absolute', top: 8, right: 12, zIndex: 10 },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  roundBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 4,
+  },
   pillBtn: {
     minHeight: 44,
     paddingHorizontal: 14,
@@ -652,4 +798,44 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   regenLabel: { fontSize: 13, fontWeight: '800', color: '#111827' },
+  tuneToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#f3f4f6',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  tuneLabel: { fontSize: 12, fontWeight: '700', color: '#374151' },
+  tuneBox: {
+    backgroundColor: '#f9fafb',
+    borderRadius: 14,
+    padding: 10,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  tuneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  tuneItemLabel: { fontSize: 12, fontWeight: '700', color: '#1f2937' },
+  tuneStepper: { flexDirection: 'row', gap: 6 },
+  tuneStepBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  replanBtn: {
+    minHeight: 38,
+    borderRadius: 10,
+    backgroundColor: '#111827',
+  },
 });
