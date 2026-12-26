@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Map,
   Camera,
   GeoJSONSource,
   Layer,
+  Marker,
   type CameraRef,
   type StyleSpecification,
 } from '@maplibre/maplibre-react-native';
@@ -29,6 +30,13 @@ export interface GapFillConfig {
   targetKm: number;
 }
 
+export interface CityBadgeMarker {
+  id: string;
+  label: string;
+  coord: [number, number]; // [lng, lat]
+  color: string;
+}
+
 interface Props {
   fogEnabled?: boolean;
   activities?: LocalActivity[];
@@ -44,6 +52,8 @@ interface Props {
   isLiveRecording?: boolean;
   isAnalyticsMode?: boolean;
   cityPolygons?: GeoJSON.FeatureCollection | null;
+  cityBadges?: CityBadgeMarker[];
+  onCityBadgePress?: (id: string) => void;
   coveredStreets?: GeoJSON.FeatureCollection | null;
   uncoveredStreets?: GeoJSON.FeatureCollection | null;
   onMapPress?: (coord: { lat: number; lng: number }) => void;
@@ -88,6 +98,8 @@ export const RotasMap: React.FC<Props> = ({
   isLiveRecording = false,
   isAnalyticsMode = false,
   cityPolygons = null,
+  cityBadges = [],
+  onCityBadgePress,
   coveredStreets = null,
   uncoveredStreets = null,
   onMapPress,
@@ -463,6 +475,17 @@ export const RotasMap: React.FC<Props> = ({
           </GeoJSONSource>
         )}
 
+        {cityBadges.map((b) => (
+          <Marker key={b.id} id={`badge-${b.id}`} lngLat={b.coord} anchor="center">
+            <Pressable
+              onPress={() => onCityBadgePress?.(b.id)}
+              style={[styles.cityBadge, { backgroundColor: b.color }]}
+            >
+              <Text style={styles.cityBadgeText}>{b.label}</Text>
+            </Pressable>
+          </Marker>
+        ))}
+
         {uncoveredStreets && (
           <GeoJSONSource id="analytics-uncovered" data={uncoveredStreets}>
             <Layer
@@ -827,4 +850,20 @@ export const RotasMap: React.FC<Props> = ({
 const styles = StyleSheet.create({
   container: { flex: 1 },
   map: { flex: 1 },
+  cityBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  cityBadgeText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '800',
+  },
 });

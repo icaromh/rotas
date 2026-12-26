@@ -13,17 +13,23 @@ import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import {
   buildActivitySegmentGrid,
+  computeDivisionCoverage,
+  computeGeometryBbox,
   isSegmentCompleted,
+  pointInGeometry,
 } from '@rotas/core';
-import { RotasMap, type FocusTarget } from '../../src/map/RotasMap';
+import { RotasMap, type CityBadgeMarker, type FocusTarget } from '../../src/map/RotasMap';
 import {
   loadCachedCities,
   saveCachedCities,
   type CachedCityAnalyticsRow,
 } from '../../src/storage/db';
-import { fetchCloudCoverage } from '../../src/api/client';
+import { fetchCloudCoverage, saveCloudCoverage } from '../../src/api/client';
 import { API_BASE } from '../../src/api/config';
 import { useMobileStore } from '../../src/store/useMobileStore';
+
+type SportFilter = 'all' | 'walk' | 'bike';
+type SortMode = 'pct' | 'distance' | 'name';
 
 function getPct(c: CachedCityAnalyticsRow): number {
   return c.totalMeters > 0 ? (c.coveredMeters / c.totalMeters) * 100 : 0;
@@ -31,7 +37,7 @@ function getPct(c: CachedCityAnalyticsRow): number {
 
 function colorForPct(pct: number): string {
   if (pct >= 90) return '#15803d';
-  if (pct >= 50) return '#22c55e';
+  if (pct >= 50) return '#22c58e';
   if (pct >= 25) return '#84cc16';
   if (pct >= 5) return '#f59e0b';
   return '#64748b';
@@ -46,47 +52,137 @@ export default function AnalyticsScreen() {
   const [cities, setCities] = useState<CachedCityAnalyticsRow[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sheetState, setSheetState] = useState<'peek' | 'half'>('half');
+  const [sportFilter, setSportFilter] = useState<SportFilter>('all');
+  const [sortMode, setSortMode] = useState<SortMode>('pct');
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [loadingCityName, setLoadingCityName] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const hydrate = useCallback(async (manual = false) => {
-    setIsRefreshing(true);
-    try {
-      const local = await loadCachedCities().catch(() => []);
-      if (local.length > 0) {
-        setCities(local);
+  const discoverCitiesFromActivities = useCallback(async (): Promise<CachedCityAnalyticsRow[]> => {
+    if (activities.length === 0) return [];
+    // Compute overall bbox of recent activities
+    let minLat = 90,
+      maxLat = -90,
+      minLng = 180,
+      maxLng = -180;
+    for (const act of activities.slice(0, 60)) {
+      for (const [lng, lat] of act.coordinates) {
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
       }
+    }
+    if (minLat > maxLat) return [];
+    const bboxParam = `${(minLat - 0.01).toFixed(4)},${(minLng - 0.01).toFixed(4)},${(maxLat + 0.01).toFixed(4)},${(maxLng + 0.01).toFixed(4)}`;
+
+    const divRes = await fetch(`${API_BASE}/api/neighborhoods?bbox=${encodeURIComponent(bboxParam)}`);
+    if (!divRes.ok) return [];
+    const divJson = (await divRes.json()) as { features?: any[] };
+    const features = (divJson.features || []).filter(
+      (f) => f?.geometry && (f.properties?.subtype === 'city' || f.properties?.admin_level === '8')
+    );
+
+    const grid = buildActivitySegmentGrid(activities.map((a) => a.coordinates));
+    const discovered: CachedCityAnalyticsRow[] = [];
+    for (const feat of features.slice(0, 6)) {
+      const bbox = computeGeometryBbox(feat.geometry);
+      if (!bbox) continue;
+      const [s, w, n, e] = bbox;
+      const roadsRes = await fetch(
+        `${API_BASE}/api/roads?bbox=${encodeURIComponent(`${s},${w},${n},${e}`)}&sport=all`
+      );
+      if (!roadsRes.ok) continue;
+      const roadsJson = (await roadsRes.json()) as { elements?: any[]; features?: any[] };
+      const divId = String(feat.id || feat.properties?.id || feat.properties?.name);
+      const divName = String(feat.properties?.name || 'City');
+      const result = computeDivisionCoverage(
+        feat.geometry,
+        { elements: roadsJson.elements || [] },
+        grid
+      );
+      if (result.totalMeters > 0) {
+        discovered.push({
+          divisionId: divId,
+          divisionName: divName,
+          subtype: 'city',
+          sport: 'all',
+          totalMeters: result.totalMeters,
+          coveredMeters: result.coveredMeters,
+          geometry: feat.geometry,
+          bbox: [w, s, e, n],
+          coveredSegments: result.coveredSegments,
+          uncoveredSegments: result.uncoveredSegments,
+        });
+      }
+    }
+
+    if (discovered.length > 0) {
+      await saveCachedCities(discovered).catch(() => {});
       if (user) {
-        const cloud = await fetchCloudCoverage().catch(() => []);
-        if (cloud.length > 0) {
-          const byKey = new Map(local.map((l) => [`${l.divisionId}:${l.sport}`, l]));
-          const merged: CachedCityAnalyticsRow[] = cloud
-            .filter((r) => r.subtype === 'city')
-            .map((r) => ({
-              ...r,
-              ...(byKey.get(`${r.divisionId}:${r.sport}`) || {}),
-            }));
-          setCities(merged);
-          // Fly to first city automatically if none focused yet
-          if (merged[0]?.bbox && !selectedId) {
-            const [w, s, e, n] = merged[0].bbox;
-            setFocusTarget({ lat: (s + n) / 2, lng: (w + e) / 2, zoom: 11.8, nonce: Date.now() });
+        await saveCloudCoverage(
+          discovered.map((d) => ({
+            divisionId: d.divisionId,
+            divisionName: d.divisionName,
+            subtype: d.subtype,
+            sport: d.sport,
+            totalMeters: d.totalMeters,
+            coveredMeters: d.coveredMeters,
+            bbox: d.bbox,
+          }))
+        ).catch(() => {});
+      }
+    }
+    return discovered;
+  }, [activities, user]);
+
+  const hydrate = useCallback(
+    async (manual = false) => {
+      setIsRefreshing(true);
+      try {
+        const local = await loadCachedCities().catch(() => []);
+        if (local.length > 0) {
+          setCities(local);
+        }
+        let latestRows = local;
+        if (user) {
+          const cloud = await fetchCloudCoverage().catch(() => []);
+          if (cloud.length > 0) {
+            const byKey = new Map(local.map((l) => [`${l.divisionId}:${l.sport}`, l]));
+            latestRows = cloud
+              .filter((r) => r.subtype === 'city')
+              .map((r) => ({
+                ...r,
+                ...(byKey.get(`${r.divisionId}:${r.sport}`) || {}),
+              }));
+            setCities(latestRows);
           }
         }
+        if ((manual || latestRows.length === 0) && activities.length > 0) {
+          const discovered = await discoverCitiesFromActivities();
+          if (discovered.length > 0) {
+            latestRows = discovered;
+            setCities(discovered);
+          }
+        }
+        if (latestRows[0]?.bbox && !selectedId) {
+          const [w, s, e, n] = latestRows[0].bbox;
+          setFocusTarget({ lat: (s + n) / 2, lng: (w + e) / 2, zoom: 11.8, nonce: Date.now() });
+        }
+        if (manual) {
+          showToast('Analytics updated.', 'success');
+        }
+      } catch {
+        if (manual) showToast('Failed to refresh analytics.', 'error');
+      } finally {
+        setIsRefreshing(false);
       }
-      if (manual) {
-        showToast('Analytics updated.', 'success');
-      }
-    } catch {
-      if (manual) showToast('Failed to refresh analytics.', 'error');
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [user, selectedId, showToast]);
+    },
+    [user, selectedId, activities.length, discoverCitiesFromActivities, showToast]
+  );
 
   useEffect(() => {
-    void hydrate();
+    void hydrate(false);
   }, [hydrate]);
 
   const handleSelectCity = async (city: CachedCityAnalyticsRow) => {
@@ -95,7 +191,6 @@ export default function AnalyticsScreen() {
     setSelectedId(key);
     setSheetState('peek');
 
-    // Immediately fly camera to the city's bbox
     if (Array.isArray(city.bbox) && city.bbox.length === 4) {
       const [w, s, e, n] = city.bbox;
       setFocusTarget({
@@ -106,7 +201,6 @@ export default function AnalyticsScreen() {
       });
     }
 
-    // If streets & polygon are already cached locally, we're done!
     if (
       city.geometry &&
       ((city.coveredSegments && city.coveredSegments.length > 0) ||
@@ -115,17 +209,17 @@ export default function AnalyticsScreen() {
       return;
     }
 
-    // Otherwise fetch boundary + roads on demand from Worker API and cache in SQLite
     if (!Array.isArray(city.bbox) || city.bbox.length !== 4) return;
     setLoadingCityName(city.divisionName);
     try {
       const [w, s, e, n] = city.bbox;
       const bboxParam = `${s},${w},${n},${e}`;
 
-      // 1. Fetch city boundary polygon
       let geometry = city.geometry;
       if (!geometry) {
-        const divRes = await fetch(`${API_BASE}/api/neighborhoods?bbox=${encodeURIComponent(bboxParam)}`);
+        const divRes = await fetch(
+          `${API_BASE}/api/neighborhoods?bbox=${encodeURIComponent(bboxParam)}`
+        );
         if (divRes.ok) {
           const divJson = (await divRes.json()) as { features?: any[] };
           const match = (divJson.features || []).find(
@@ -139,7 +233,6 @@ export default function AnalyticsScreen() {
         }
       }
 
-      // 2. Fetch roads in city bbox and classify covered vs uncovered against user's activities
       const roadsRes = await fetch(
         `${API_BASE}/api/roads?bbox=${encodeURIComponent(bboxParam)}&sport=${city.sport}`
       );
@@ -165,6 +258,9 @@ export default function AnalyticsScreen() {
             for (let i = 0; i < line.length - 1; i++) {
               const [lng1, lat1] = line[i];
               const [lng2, lat2] = line[i + 1];
+              if (geometry && !pointInGeometry((lat1 + lat2) / 2, (lng1 + lng2) / 2, geometry)) {
+                continue;
+              }
               const seg: [[number, number], [number, number]] = [
                 [lat1, lng1],
                 [lat2, lng2],
@@ -198,28 +294,40 @@ export default function AnalyticsScreen() {
     }
   };
 
+  const filteredCities = useMemo(() => {
+    const base =
+      sportFilter === 'all'
+        ? cities
+        : cities.filter((c) => c.sport === sportFilter || c.sport === 'all');
+    return [...base].sort((a, b) => {
+      if (sortMode === 'name') return a.divisionName.localeCompare(b.divisionName);
+      if (sortMode === 'distance') return b.coveredMeters - a.coveredMeters;
+      return getPct(b) - getPct(a);
+    });
+  }, [cities, sportFilter, sortMode]);
+
   const summary = useMemo(() => {
     let total = 0;
     let covered = 0;
     let completed = 0;
-    for (const c of cities) {
+    for (const c of filteredCities) {
       total += c.totalMeters;
       covered += c.coveredMeters;
       if (getPct(c) >= 90) completed++;
     }
     return {
-      count: cities.length,
+      count: filteredCities.length,
       completed,
       pct: total > 0 ? (covered / total) * 100 : 0,
       coveredKm: covered / 1000,
       totalKm: total / 1000,
     };
-  }, [cities]);
+  }, [filteredCities]);
 
   const cityPolygons = useMemo<GeoJSON.FeatureCollection>(() => {
     return {
       type: 'FeatureCollection',
-      features: cities
+      features: filteredCities
         .filter((c) => c.geometry)
         .map((c) => ({
           type: 'Feature',
@@ -227,11 +335,26 @@ export default function AnalyticsScreen() {
           geometry: c.geometry,
         })),
     };
-  }, [cities]);
+  }, [filteredCities]);
+
+  const cityBadges = useMemo<CityBadgeMarker[]>(() => {
+    return filteredCities
+      .filter((c) => Array.isArray(c.bbox) && c.bbox.length === 4)
+      .map((c) => {
+        const [w, s, e, n] = c.bbox!;
+        const pct = getPct(c);
+        return {
+          id: `${c.divisionId}:${c.sport}`,
+          label: `${c.divisionName} · ${pct.toFixed(1)}%`,
+          coord: [(w + e) / 2, (s + n) / 2],
+          color: colorForPct(pct),
+        };
+      });
+  }, [filteredCities]);
 
   const coveredStreets = useMemo<GeoJSON.FeatureCollection>(() => {
     const segs: [[number, number], [number, number]][] = [];
-    for (const c of cities) {
+    for (const c of filteredCities) {
       if (c.coveredSegments) segs.push(...c.coveredSegments);
     }
     return {
@@ -242,10 +365,10 @@ export default function AnalyticsScreen() {
         geometry: { type: 'LineString', coordinates: [[a[1], a[0]], [b[1], b[0]]] },
       })),
     };
-  }, [cities]);
+  }, [filteredCities]);
 
   const uncoveredStreets = useMemo<GeoJSON.FeatureCollection>(() => {
-    const selected = cities.find((c) => `${c.divisionId}:${c.sport}` === selectedId);
+    const selected = filteredCities.find((c) => `${c.divisionId}:${c.sport}` === selectedId);
     const segs = selected?.uncoveredSegments || [];
     return {
       type: 'FeatureCollection',
@@ -255,13 +378,22 @@ export default function AnalyticsScreen() {
         geometry: { type: 'LineString', coordinates: [[a[1], a[0]], [b[1], b[0]]] },
       })),
     };
-  }, [cities, selectedId]);
+  }, [filteredCities, selectedId]);
+
+  const cycleSort = () => {
+    setSortMode((m) => (m === 'pct' ? 'distance' : m === 'distance' ? 'name' : 'pct'));
+  };
 
   return (
     <View style={styles.root}>
       <RotasMap
         isAnalyticsMode={true}
         cityPolygons={cityPolygons}
+        cityBadges={cityBadges}
+        onCityBadgePress={(key) => {
+          const found = filteredCities.find((c) => `${c.divisionId}:${c.sport}` === key);
+          if (found) void handleSelectCity(found);
+        }}
         coveredStreets={coveredStreets}
         uncoveredStreets={uncoveredStreets}
         focusTarget={focusTarget}
@@ -274,7 +406,7 @@ export default function AnalyticsScreen() {
         </View>
       )}
 
-      <View style={[styles.sheet, sheetState === 'peek' ? { height: 132 } : { height: '48%' }]}>
+      <View style={[styles.sheet, sheetState === 'peek' ? { height: 142 } : { height: '50%' }]}>
         <Pressable
           onPress={() => setSheetState((s) => (s === 'half' ? 'peek' : 'half'))}
           style={styles.handleWrap}
@@ -298,8 +430,28 @@ export default function AnalyticsScreen() {
           </Pressable>
         </View>
 
+        <View style={styles.filterRow}>
+          {(['all', 'walk', 'bike'] as SportFilter[]).map((sf) => (
+            <Pressable
+              key={sf}
+              onPress={() => setSportFilter(sf)}
+              style={[styles.filterChip, sportFilter === sf && styles.filterChipActive]}
+            >
+              <Text style={[styles.filterText, sportFilter === sf && styles.filterTextActive]}>
+                {sf === 'all' ? 'All' : sf === 'walk' ? 'Walk' : 'Bike'}
+              </Text>
+            </Pressable>
+          ))}
+          <Pressable onPress={cycleSort} style={[styles.filterChip, { marginLeft: 'auto' }]}>
+            <Ionicons name="swap-vertical" size={12} color="#4b5563" />
+            <Text style={styles.filterText}>
+              {sortMode === 'pct' ? '%' : sortMode === 'distance' ? 'km' : 'A–Z'}
+            </Text>
+          </Pressable>
+        </View>
+
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 16 }}>
-          {cities.map((c) => {
+          {filteredCities.map((c) => {
             const key = `${c.divisionId}:${c.sport}`;
             const pct = getPct(c);
             const active = key === selectedId;
@@ -366,7 +518,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 8,
     gap: 8,
   },
   title: { fontSize: 16, fontWeight: '800', color: '#111827' },
@@ -379,6 +531,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  filterRow: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+  filterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#f3f4f6',
+  },
+  filterChipActive: { backgroundColor: '#e5efe4', borderWidth: 1, borderColor: '#4a6b46' },
+  filterText: { fontSize: 11, fontWeight: '700', color: '#4b5563' },
+  filterTextActive: { color: '#2f4c2c' },
   card: {
     padding: 12,
     borderRadius: 14,
