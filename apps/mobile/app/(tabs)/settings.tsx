@@ -62,14 +62,17 @@ export default function SettingsScreen() {
   const setActivities = useMobileStore((s) => s.setActivities);
   const pendingSyncCount = useMobileStore((s) => s.pendingSyncCount);
   const setPendingSyncCount = useMobileStore((s) => s.setPendingSyncCount);
+  const showToast = useMobileStore((s) => s.showToast);
 
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
+  const [clearBusy, setClearBusy] = useState(false);
 
   const passwordRef = useRef<any>(null);
 
@@ -93,6 +96,7 @@ export default function SettingsScreen() {
       setPendingSyncCount(0);
       setPassword('');
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showToast(`Signed in as ${u.name || u.email}.`, 'success');
     } catch (err: any) {
       Alert.alert(t('auth.signInTitle'), err?.message || t('auth.genericError'));
     } finally {
@@ -109,6 +113,7 @@ export default function SettingsScreen() {
       setActivities(cloud);
       setPendingSyncCount(remainingCount);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showToast(`Synced ${cloud.length} activities.`, 'success');
     } catch (err: any) {
       Alert.alert('Sync', err?.message || 'Sync failed.');
     } finally {
@@ -144,6 +149,26 @@ export default function SettingsScreen() {
     }
   };
 
+  const handleLogout = () => {
+    Alert.alert(t('auth.signOut'), 'Sign out of your Rotas account on this device?', [
+      { text: t('draw.cancel'), style: 'cancel' },
+      {
+        text: t('auth.signOut'),
+        style: 'destructive',
+        onPress: async () => {
+          setLogoutBusy(true);
+          try {
+            await logoutMobile();
+            setUser(null);
+            showToast('Signed out.', 'info');
+          } finally {
+            setLogoutBusy(false);
+          }
+        },
+      },
+    ]);
+  };
+
   const handleConfirmClear = () => {
     Alert.alert(t('activities.clearAll'), 'Remove all locally cached activities from this device?', [
       { text: t('draw.cancel'), style: 'cancel' },
@@ -151,8 +176,14 @@ export default function SettingsScreen() {
         text: t('activities.clearAll'),
         style: 'destructive',
         onPress: async () => {
-          await clearLocalActivities();
-          setActivities([]);
+          setClearBusy(true);
+          try {
+            await clearLocalActivities();
+            setActivities([]);
+            showToast('Local activities cleared.', 'info');
+          } finally {
+            setClearBusy(false);
+          }
         },
       },
     ]);
@@ -201,13 +232,15 @@ export default function SettingsScreen() {
                   )}
                 </Pressable>
                 <Pressable
-                  onPress={async () => {
-                    await logoutMobile();
-                    setUser(null);
-                  }}
-                  style={[styles.dangerBtn, { flex: 1 }]}
+                  onPress={handleLogout}
+                  disabled={logoutBusy}
+                  style={[styles.dangerBtn, { flex: 1 }, logoutBusy && { opacity: 0.7 }]}
                 >
-                  <Text style={styles.dangerText}>{t('auth.signOut')}</Text>
+                  {logoutBusy ? (
+                    <ActivityIndicator size="small" color="#b91c1c" />
+                  ) : (
+                    <Text style={styles.dangerText}>{t('auth.signOut')}</Text>
+                  )}
                 </Pressable>
               </View>
             </>
@@ -423,8 +456,16 @@ export default function SettingsScreen() {
               <Text style={styles.primaryText}>{t('activities.importButton')}</Text>
             )}
           </Pressable>
-          <Pressable onPress={handleConfirmClear} style={styles.dangerBtn}>
-            <Text style={styles.dangerText}>{t('activities.clearAll')}</Text>
+          <Pressable
+            onPress={handleConfirmClear}
+            disabled={clearBusy}
+            style={[styles.dangerBtn, clearBusy && { opacity: 0.7 }]}
+          >
+            {clearBusy ? (
+              <ActivityIndicator size="small" color="#b91c1c" />
+            ) : (
+              <Text style={styles.dangerText}>{t('activities.clearAll')}</Text>
+            )}
           </Pressable>
         </View>
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Modal,
   Pressable,
@@ -21,6 +22,7 @@ import {
 } from '@rotas/core';
 import { RotasMap, type FocusTarget } from '../../src/map/RotasMap';
 import { useMobileStore } from '../../src/store/useMobileStore';
+import { AsyncButton } from '../../src/components/AsyncButton';
 import {
   getCurrentFix,
   speakTurnCueNative,
@@ -76,12 +78,17 @@ export default function LiveScreen() {
   const clearLiveSession = useMobileStore((s) => s.clearLiveSession);
   const activeLiveRoute = useMobileStore((s) => s.activeLiveRoute);
   const setActiveLiveRoute = useMobileStore((s) => s.setActiveLiveRoute);
+  const showToast = useMobileStore((s) => s.showToast);
 
   const [elapsedSec, setElapsedSec] = useState(0);
   const [isFinishOpen, setIsFinishOpen] = useState(false);
   const [saveTitle, setSaveTitle] = useState('');
   const [saveSport, setSaveSport] = useState<'bike' | 'walk'>(sportMode);
   const [isSaving, setIsSaving] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+  const [isLocating, setIsLocating] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [isDiscarding, setIsDiscarding] = useState(false);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
 
   // Immediately center map on GPS when entering the Live tab
@@ -98,19 +105,25 @@ export default function LiveScreen() {
   }, [setLivePosition]);
 
   const handleLocateMe = async () => {
+    if (isLocating) return;
     await Haptics.selectionAsync();
-    const fix = await getCurrentFix();
-    if (!fix) {
-      Alert.alert(t('map.locateMe'), 'Unable to get current GPS location.');
-      return;
+    setIsLocating(true);
+    try {
+      const fix = await getCurrentFix();
+      if (!fix) {
+        showToast('Unable to get current GPS location.', 'error');
+        return;
+      }
+      setLivePosition(fix);
+      setFocusTarget({
+        lat: fix.lat,
+        lng: fix.lng,
+        zoom: liveExplore ? 17 : 16.5,
+        nonce: Date.now(),
+      });
+    } finally {
+      setIsLocating(false);
     }
-    setLivePosition(fix);
-    setFocusTarget({
-      lat: fix.lat,
-      lng: fix.lng,
-      zoom: liveExplore ? 17 : 16.5,
-      nonce: Date.now(),
-    });
   };
 
   const lastProgressIdxRef = useRef<number | undefined>(undefined);
@@ -188,14 +201,23 @@ export default function LiveScreen() {
   }, [voiceGuidance, liveExplore, livePaused, navStatus, i18n.language, t]);
 
   const handleRecord = async () => {
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setFogMode(true);
-    setLivePaused(false);
-    setIsFinishOpen(false);
-    const ok = await startBackgroundGps();
-    if (!ok) return;
-    setLiveExplore(true);
-    await startLiveActivity(activeLiveRoute?.name || t('activities.liveExplore'));
+    if (isStarting) return;
+    setIsStarting(true);
+    try {
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      setFogMode(true);
+      setLivePaused(false);
+      setIsFinishOpen(false);
+      const ok = await startBackgroundGps();
+      if (!ok) {
+        showToast('Location permission is required to record.', 'error');
+        return;
+      }
+      setLiveExplore(true);
+      await startLiveActivity(activeLiveRoute?.name || t('activities.liveExplore'));
+    } finally {
+      setIsStarting(false);
+    }
   };
 
   const handleRequestStop = () => {
@@ -214,13 +236,28 @@ export default function LiveScreen() {
     if (liveExplore) setLivePaused(false);
   };
 
-  const handleDiscard = async () => {
-    setIsFinishOpen(false);
-    clearLiveSession();
-    setElapsedSec(0);
-    await stopBackgroundGps();
-    await endLiveActivity();
-    await clearActiveSession().catch(() => {});
+  const handleDiscard = () => {
+    Alert.alert(t('live.discard'), 'Discard this recorded activity?', [
+      { text: t('draw.cancel'), style: 'cancel' },
+      {
+        text: t('live.discard'),
+        style: 'destructive',
+        onPress: async () => {
+          setIsDiscarding(true);
+          try {
+            setIsFinishOpen(false);
+            clearLiveSession();
+            setElapsedSec(0);
+            await stopBackgroundGps();
+            await endLiveActivity();
+            await clearActiveSession().catch(() => {});
+            showToast('Recording discarded.', 'info');
+          } finally {
+            setIsDiscarding(false);
+          }
+        },
+      },
+    ]);
   };
 
   const handleSave = async () => {
@@ -250,12 +287,36 @@ export default function LiveScreen() {
       if (user) {
         const { remainingCount } = await syncPendingActivitiesToCloud();
         setPendingSyncCount(remainingCount);
+        showToast(
+          remainingCount === 0 ? 'Activity saved & synced to cloud.' : 'Activity saved offline.',
+          'success'
+        );
       } else {
         const pending = await loadPendingActivities();
         setPendingSyncCount(pending.length);
+        showToast('Activity saved offline.', 'success');
       }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save activity.', 'error');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleExportGpx = async () => {
+    if (liveTrail.length < 2 || isExporting) return;
+    setIsExporting(true);
+    try {
+      await shareRecordedGpx(liveTrail, {
+        name: saveTitle.trim() || 'Rotas Activity',
+        sport: saveSport,
+        startedAt: liveStartedAt || undefined,
+      });
+      showToast('GPX ready to share.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to export GPX.', 'error');
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -285,13 +346,18 @@ export default function LiveScreen() {
       {/* GPS Re-center Button (visible in both Idle and Recording modes) */}
       <Pressable
         onPress={handleLocateMe}
+        disabled={isLocating}
         style={[
           styles.locateBtn,
           { bottom: liveExplore ? 148 : 104 },
         ]}
         accessibilityLabel={t('map.locateMe')}
       >
-        <Ionicons name="locate" size={20} color="#1f2937" />
+        {isLocating ? (
+          <ActivityIndicator size="small" color="#4a6b46" />
+        ) : (
+          <Ionicons name="locate" size={20} color="#1f2937" />
+        )}
       </Pressable>
 
       {/* Top Safe-Area Controls */}
@@ -389,11 +455,13 @@ export default function LiveScreen() {
                     : t('live.recordOfflineHint')}
               </Text>
             </View>
-            <Pressable onPress={handleRecord} style={styles.recordBtn}>
-              <Text style={styles.recordBtnText}>
-                {hasUnsaved ? t('live.resume') : t('live.start')}
-              </Text>
-            </Pressable>
+            <AsyncButton
+              label={hasUnsaved ? t('live.resume') : t('live.start')}
+              loading={isStarting}
+              onPress={handleRecord}
+              style={styles.recordBtn}
+              textStyle={styles.recordBtnText}
+            />
           </View>
         )}
       </View>
@@ -444,37 +512,38 @@ export default function LiveScreen() {
               </Pressable>
             </View>
 
-            <Pressable
-              onPress={handleSave}
-              disabled={isSaving || liveTrail.length < 2}
-              style={[styles.saveBtn, (isSaving || liveTrail.length < 2) && { opacity: 0.5 }]}
-            >
-              <Text style={styles.saveBtnText}>
-                {isSaving ? t('live.saving') : t('live.saveActivity')}
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() =>
-                void shareRecordedGpx(liveTrail, {
-                  name: saveTitle.trim() || 'Rotas Activity',
-                  sport: saveSport,
-                  startedAt: liveStartedAt || undefined,
-                })
-              }
+            <AsyncButton
+              label={t('live.saveActivity')}
+              loading={isSaving}
+              loadingLabel={t('live.saving')}
               disabled={liveTrail.length < 2}
+              onPress={handleSave}
+              style={styles.saveBtn}
+              textStyle={styles.saveBtnText}
+            />
+
+            <AsyncButton
+              label={t('live.exportGpx')}
+              loading={isExporting}
+              disabled={liveTrail.length < 2}
+              onPress={handleExportGpx}
               style={styles.gpxBtn}
-            >
-              <Text style={styles.gpxBtnText}>{t('live.exportGpx')}</Text>
-            </Pressable>
+              textStyle={styles.gpxBtnText}
+              spinnerColor="#1f2937"
+            />
 
             <View style={styles.hudBtnRow}>
               <Pressable onPress={handleCancelStop} style={[styles.hudBtn, { backgroundColor: '#f3f4f6' }]}>
                 <Text style={styles.hudBtnDarkText}>{t('draw.cancel')}</Text>
               </Pressable>
-              <Pressable onPress={handleDiscard} style={[styles.hudBtn, { backgroundColor: '#fef2f2' }]}>
-                <Text style={[styles.hudBtnDarkText, { color: '#b91c1c' }]}>{t('live.discard')}</Text>
-              </Pressable>
+              <AsyncButton
+                label={t('live.discard')}
+                loading={isDiscarding}
+                onPress={handleDiscard}
+                style={[styles.hudBtn, { backgroundColor: '#fef2f2' }]}
+                textStyle={[styles.hudBtnDarkText, { color: '#b91c1c' }]}
+                spinnerColor="#b91c1c"
+              />
             </View>
           </View>
         </View>

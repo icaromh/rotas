@@ -41,6 +41,7 @@ export default function AnalyticsScreen() {
   const { t } = useTranslation();
   const user = useMobileStore((s) => s.user);
   const activities = useMobileStore((s) => s.activities);
+  const showToast = useMobileStore((s) => s.showToast);
 
   const [cities, setCities] = useState<CachedCityAnalyticsRow[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -49,7 +50,7 @@ export default function AnalyticsScreen() {
   const [loadingCityName, setLoadingCityName] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const hydrate = useCallback(async () => {
+  const hydrate = useCallback(async (manual = false) => {
     setIsRefreshing(true);
     try {
       const local = await loadCachedCities().catch(() => []);
@@ -74,10 +75,15 @@ export default function AnalyticsScreen() {
           }
         }
       }
+      if (manual) {
+        showToast('Analytics updated.', 'success');
+      }
+    } catch {
+      if (manual) showToast('Failed to refresh analytics.', 'error');
     } finally {
       setIsRefreshing(false);
     }
-  }, [user, selectedId]);
+  }, [user, selectedId, showToast]);
 
   useEffect(() => {
     void hydrate();
@@ -283,7 +289,7 @@ export default function AnalyticsScreen() {
               {summary.completed}/{summary.count} · {summary.pct.toFixed(1)}% ({summary.coveredKm.toFixed(0)}/{summary.totalKm.toFixed(0)} km)
             </Text>
           </View>
-          <Pressable onPress={() => void hydrate()} style={styles.refreshBtn} disabled={isRefreshing}>
+          <Pressable onPress={() => void hydrate(true)} style={styles.refreshBtn} disabled={isRefreshing}>
             {isRefreshing ? (
               <ActivityIndicator size="small" color="#4a6b46" />
             ) : (

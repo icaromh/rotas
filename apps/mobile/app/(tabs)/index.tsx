@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -16,6 +16,7 @@ import { RotasMap, type FocusTarget } from '../../src/map/RotasMap';
 import { useMobileStore } from '../../src/store/useMobileStore';
 import { getCurrentFix } from '../../src/location/backgroundGps';
 import {
+  PlanCancelledError,
   generateAreaRoute,
   generateGapFillRoute,
   generateNavigationRoute,
@@ -23,6 +24,8 @@ import {
   type PlannedRouteResult,
 } from '../../src/routing/mobilePlanner';
 import { shareRecordedGpx } from '../../src/utils/stravaGpx';
+import { AsyncButton } from '../../src/components/AsyncButton';
+import { PlanningOverlay } from '../../src/components/PlanningOverlay';
 
 type PlannerMode = 'gapFill' | 'draw' | 'navigate';
 
@@ -47,6 +50,7 @@ export default function PlannerScreen() {
   const setLivePosition = useMobileStore((s) => s.setLivePosition);
   const activeLiveRoute = useMobileStore((s) => s.activeLiveRoute);
   const setActiveLiveRoute = useMobileStore((s) => s.setActiveLiveRoute);
+  const showToast = useMobileStore((s) => s.showToast);
 
   const [mode, setMode] = useState<PlannerMode>('gapFill');
   const [targetKm, setTargetKm] = useState<number>(5);
@@ -57,6 +61,9 @@ export default function PlannerScreen() {
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [plannedRoute, setPlannedRoute] = useState<PlannedRouteResult | null>(null);
   const [isPlanning, setIsPlanning] = useState(false);
+  const [isLocating, setIsLocating] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const planAbortRef = useRef<AbortController | null>(null);
 
   // Fetch initial GPS fix quietly on mount so blue dot & Gap Fill circle center immediately
   useEffect(() => {
@@ -71,31 +78,36 @@ export default function PlannerScreen() {
   }, [setLivePosition]);
 
   const handleLocateMe = async () => {
+    if (isLocating) return;
     await Haptics.selectionAsync();
-    const fix = await getCurrentFix();
-    if (!fix) {
-      Alert.alert(
-        t('map.locateMe'),
-        'Location permission was denied or no GPS location is set on this device/simulator.'
-      );
-      return;
+    setIsLocating(true);
+    try {
+      const fix = await getCurrentFix();
+      if (!fix) {
+        showToast('Location permission denied or GPS unavailable.', 'error');
+        return;
+      }
+      setLivePosition(fix);
+      setMapCenter({ lat: fix.lat, lng: fix.lng });
+      if (mode === 'gapFill' && !plannedRoute) {
+        setGapFillCenter({ lat: fix.lat, lng: fix.lng });
+      }
+      setFocusTarget({
+        lat: fix.lat,
+        lng: fix.lng,
+        zoom: mode === 'gapFill' && !plannedRoute ? zoomForGapKm(targetKm) : 16,
+        nonce: Date.now(),
+      });
+    } finally {
+      setIsLocating(false);
     }
-    setLivePosition(fix);
-    setMapCenter({ lat: fix.lat, lng: fix.lng });
-    if (mode === 'gapFill' && !plannedRoute) {
-      setGapFillCenter({ lat: fix.lat, lng: fix.lng });
-    }
-    setFocusTarget({
-      lat: fix.lat,
-      lng: fix.lng,
-      zoom: mode === 'gapFill' && !plannedRoute ? zoomForGapKm(targetKm) : 16,
-      nonce: Date.now(),
-    });
   };
 
   const handlePlanRoute = async () => {
     if (isPlanning) return;
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const controller = new AbortController();
+    planAbortRef.current = controller;
     setIsPlanning(true);
     try {
       const origin: LatLngPoint = livePosition
@@ -108,6 +120,7 @@ export default function PlannerScreen() {
           polygon: drawPoints,
           sport: sportMode,
           activities,
+          signal: controller.signal,
         });
       } else if (mode === 'navigate') {
         if (!destination) {
@@ -118,6 +131,7 @@ export default function PlannerScreen() {
           start: origin,
           destination,
           sport: sportMode,
+          signal: controller.signal,
         });
       } else {
         result = await generateGapFillRoute({
@@ -125,6 +139,7 @@ export default function PlannerScreen() {
           targetKm,
           sport: sportMode,
           activities,
+          signal: controller.signal,
         });
       }
 
@@ -134,11 +149,20 @@ export default function PlannerScreen() {
       setFocusTarget({ lat: mid.lat, lng: mid.lng, zoom: 14.8, nonce: Date.now() });
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
+      if (err instanceof PlanCancelledError) {
+        showToast('Route planning cancelled.', 'info');
+        return;
+      }
       const msg = err instanceof Error ? err.message : 'Failed to generate route.';
       Alert.alert(t('toolbar.plan'), msg);
     } finally {
+      planAbortRef.current = null;
       setIsPlanning(false);
     }
+  };
+
+  const handleCancelPlan = () => {
+    planAbortRef.current?.abort();
   };
 
   const handleGoLive = () => {
@@ -153,12 +177,20 @@ export default function PlannerScreen() {
   };
 
   const handleExportGpx = async () => {
-    if (!plannedRoute || plannedRoute.path.length < 2) return;
-    const now = Date.now();
-    await shareRecordedGpx(
-      plannedRoute.path.map((p, idx) => ({ lat: p.lat, lng: p.lng, ts: now + idx * 5000 })),
-      { name: plannedRoute.name, sport: sportMode }
-    );
+    if (!plannedRoute || plannedRoute.path.length < 2 || isExporting) return;
+    setIsExporting(true);
+    try {
+      const now = Date.now();
+      await shareRecordedGpx(
+        plannedRoute.path.map((p, idx) => ({ lat: p.lat, lng: p.lng, ts: now + idx * 5000 })),
+        { name: plannedRoute.name, sport: sportMode }
+      );
+      showToast('GPX ready to share.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to export GPX.', 'error');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleClearPlan = () => {
@@ -216,10 +248,15 @@ export default function PlannerScreen() {
       {/* GPS Locate Button above bottom dock */}
       <Pressable
         onPress={handleLocateMe}
+        disabled={isLocating}
         style={[styles.locateBtn, plannedRoute ? { bottom: 215 } : { bottom: 196 }]}
         accessibilityLabel={t('map.locateMe')}
       >
-        <Ionicons name="locate" size={20} color="#1f2937" />
+        {isLocating ? (
+          <ActivityIndicator size="small" color="#4a6b46" />
+        ) : (
+          <Ionicons name="locate" size={20} color="#1f2937" />
+        )}
       </Pressable>
 
       {/* Bottom Dock: Route Preview OR Mode Controls */}
@@ -247,20 +284,22 @@ export default function PlannerScreen() {
           </Pressable>
 
           <View style={styles.actionRow}>
-            <Pressable onPress={handleExportGpx} style={styles.gpxBtn}>
-              <Ionicons name="download-outline" size={16} color="#ffffff" />
-              <Text style={styles.gpxLabel}>GPX</Text>
-            </Pressable>
-            <Pressable onPress={handlePlanRoute} style={styles.regenBtn} disabled={isPlanning}>
-              {isPlanning ? (
-                <ActivityIndicator size="small" color="#111827" />
-              ) : (
-                <>
-                  <Ionicons name="sparkles-outline" size={16} color="#111827" />
-                  <Text style={styles.regenLabel}>{t('toolbar.plan')}</Text>
-                </>
-              )}
-            </Pressable>
+            <AsyncButton
+              label="GPX"
+              loading={isExporting}
+              onPress={handleExportGpx}
+              style={styles.gpxBtn}
+              icon={<Ionicons name="download-outline" size={16} color="#ffffff" />}
+            />
+            <AsyncButton
+              label={t('toolbar.plan')}
+              loading={isPlanning}
+              onPress={handlePlanRoute}
+              style={styles.regenBtn}
+              textStyle={styles.regenLabel}
+              spinnerColor="#111827"
+              icon={<Ionicons name="sparkles-outline" size={16} color="#111827" />}
+            />
           </View>
         </View>
       ) : (
@@ -416,6 +455,12 @@ export default function PlannerScreen() {
           </View>
         </View>
       )}
+
+      <PlanningOverlay
+        visible={isPlanning}
+        cancelLabel={t('draw.cancel')}
+        onCancel={handleCancelPlan}
+      />
     </View>
   );
 }

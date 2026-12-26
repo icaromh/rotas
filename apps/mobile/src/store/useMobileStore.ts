@@ -22,8 +22,15 @@ export interface LiveTrailPoint {
   ts: number;
 }
 
+export interface ToastMessage {
+  id: number;
+  message: string;
+  tone: 'info' | 'success' | 'error';
+}
+
 interface MobileStore {
   user: AuthUser | null;
+  toast: ToastMessage | null;
   sportMode: 'bike' | 'walk';
   fogMode: boolean;
   voiceGuidance: boolean;
@@ -45,6 +52,8 @@ interface MobileStore {
   activeLiveRoute: ActiveLiveRoute | null;
 
   setUser: (user: AuthUser | null) => void;
+  showToast: (message: string, tone?: 'info' | 'success' | 'error') => void;
+  clearToast: () => void;
   setSportMode: (mode: 'bike' | 'walk') => void;
   setFogMode: (fog: boolean) => void;
   setVoiceGuidance: (enabled: boolean) => void;
@@ -79,6 +88,7 @@ function computeTrailKm(points: LiveTrailPoint[]): number {
 
 export const useMobileStore = create<MobileStore>((set) => ({
   user: null,
+  toast: null,
   sportMode: 'walk',
   fogMode: true,
   voiceGuidance: true,
@@ -100,6 +110,9 @@ export const useMobileStore = create<MobileStore>((set) => ({
   activeLiveRoute: null,
 
   setUser: (user) => set({ user }),
+  showToast: (message, tone = 'info') =>
+    set({ toast: { id: Date.now(), message, tone } }),
+  clearToast: () => set({ toast: null }),
   setSportMode: (sportMode) => {
     set({ sportMode });
     void savePref('sportMode', sportMode).catch(() => {});

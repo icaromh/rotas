@@ -19,7 +19,17 @@ export interface PlannedRouteResult {
 
 export const MAX_PLAN_DISTANCE_KM = 20;
 
-async function requestBackendPlan(payload: Record<string, unknown>): Promise<PlannedRouteResult> {
+export class PlanCancelledError extends Error {
+  constructor() {
+    super('Route planning cancelled.');
+    this.name = 'PlanCancelledError';
+  }
+}
+
+async function requestBackendPlan(
+  payload: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<PlannedRouteResult> {
   const token = await getAuthToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -30,6 +40,8 @@ async function requestBackendPlan(payload: Record<string, unknown>): Promise<Pla
   }
 
   const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  signal?.addEventListener('abort', onExternalAbort);
   const timer = setTimeout(() => controller.abort(), 35_000);
   let res: Response;
   try {
@@ -41,12 +53,17 @@ async function requestBackendPlan(payload: Record<string, unknown>): Promise<Pla
     });
   } catch (err) {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', onExternalAbort);
+    if (signal?.aborted) {
+      throw new PlanCancelledError();
+    }
     if (err instanceof Error && err.name === 'AbortError') {
       throw new Error('Route planning timed out. Try a smaller area or shorter distance.');
     }
     throw new Error('Could not reach Rotas planning server. Check your internet connection.');
   }
   clearTimeout(timer);
+  signal?.removeEventListener('abort', onExternalAbort);
 
   const data = (await res.json().catch(() => ({}))) as Partial<PlannedRouteResult> & {
     error?: string;
@@ -70,67 +87,79 @@ export async function generateGapFillRoute(options: {
   targetKm: number;
   sport: 'walk' | 'bike';
   activities: LocalActivity[];
+  signal?: AbortSignal;
 }): Promise<PlannedRouteResult> {
-  const { start, targetKm, sport, activities } = options;
+  const { start, targetKm, sport, activities, signal } = options;
   if (targetKm > MAX_PLAN_DISTANCE_KM) {
     throw new Error(`Maximum route length is ${MAX_PLAN_DISTANCE_KM} km.`);
   }
   const prefs = useMobileStore.getState();
   const token = await getAuthToken();
 
-  return requestBackendPlan({
-    requestType: 'gap_fill',
-    mode: sport,
-    startPoint: start,
-    targetDistanceKm: targetKm,
-    bufferMeters: prefs.bufferMeters,
-    safety: prefs.safetyPreference,
-    avoidCompleted: prefs.avoidCompleted,
-    closeLoop: prefs.closeLoop,
-    // Only send local activities when guest (logged-in users are loaded directly from D1 on the Worker)
-    activityPaths: token ? undefined : activities.map((a) => a.coordinates),
-  });
+  return requestBackendPlan(
+    {
+      requestType: 'gap_fill',
+      mode: sport,
+      startPoint: start,
+      targetDistanceKm: targetKm,
+      bufferMeters: prefs.bufferMeters,
+      safety: prefs.safetyPreference,
+      avoidCompleted: prefs.avoidCompleted,
+      closeLoop: prefs.closeLoop,
+      // Only send local activities when guest (logged-in users are loaded directly from D1 on the Worker)
+      activityPaths: token ? undefined : activities.map((a) => a.coordinates),
+    },
+    signal
+  );
 }
 
 export async function generateAreaRoute(options: {
   polygon: LatLngPoint[];
   sport: 'walk' | 'bike';
   activities: LocalActivity[];
+  signal?: AbortSignal;
 }): Promise<PlannedRouteResult> {
-  const { polygon, sport, activities } = options;
+  const { polygon, sport, activities, signal } = options;
   if (polygon.length < 3) {
     throw new Error('Tap at least 3 points on the map to define an area.');
   }
   const prefs = useMobileStore.getState();
   const token = await getAuthToken();
 
-  return requestBackendPlan({
-    requestType: 'polygon',
-    mode: sport,
-    polygon,
-    bufferMeters: prefs.bufferMeters,
-    safety: prefs.safetyPreference,
-    avoidCompleted: prefs.avoidCompleted,
-    closeLoop: prefs.closeLoop,
-    activityPaths: token ? undefined : activities.map((a) => a.coordinates),
-  });
+  return requestBackendPlan(
+    {
+      requestType: 'polygon',
+      mode: sport,
+      polygon,
+      bufferMeters: prefs.bufferMeters,
+      safety: prefs.safetyPreference,
+      avoidCompleted: prefs.avoidCompleted,
+      closeLoop: prefs.closeLoop,
+      activityPaths: token ? undefined : activities.map((a) => a.coordinates),
+    },
+    signal
+  );
 }
 
 export async function generateNavigationRoute(options: {
   start: LatLngPoint;
   destination: LatLngPoint;
   sport: 'walk' | 'bike';
+  signal?: AbortSignal;
 }): Promise<PlannedRouteResult> {
-  const { start, destination, sport } = options;
+  const { start, destination, sport, signal } = options;
   const prefs = useMobileStore.getState();
   const token = await getAuthToken();
 
-  return requestBackendPlan({
-    requestType: 'navigate_ab',
-    mode: sport,
-    startPoint: start,
-    endPoint: destination,
-    penaltyMultiplier: 5,
-    activityPaths: token ? undefined : prefs.activities.map((a) => a.coordinates),
-  });
+  return requestBackendPlan(
+    {
+      requestType: 'navigate_ab',
+      mode: sport,
+      startPoint: start,
+      endPoint: destination,
+      penaltyMultiplier: 5,
+      activityPaths: token ? undefined : prefs.activities.map((a) => a.coordinates),
+    },
+    signal
+  );
 }
