@@ -237,3 +237,20 @@ export async function loadCachedCityAnalytics<T = any>(): Promise<T[]> {
     tx.oncomplete = () => db.close();
   });
 }
+
+export async function clearCachedCityAnalytics(): Promise<void> {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(CITY_ANALYTICS_STORE, 'readwrite');
+    const store = tx.objectStore(CITY_ANALYTICS_STORE);
+    store.clear();
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error);
+    };
+  });
+}

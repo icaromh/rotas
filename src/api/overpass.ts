@@ -223,9 +223,22 @@ export async function fetchCitiesForPoints(
       }
     }
 
+    // Reject parent counties/comarcas (e.g. Barcelonès, admin_level=7) that wrap
+    // any already-discovered admin_level=8 municipality
+    const validFallbacks = fallbackCandidates.filter((cand) => {
+      for (const city8 of discoveredSoFar) {
+        const cLat = (city8.bbox[0] + city8.bbox[2]) * 0.5;
+        const cLng = (city8.bbox[1] + city8.bbox[3]) * 0.5;
+        if (pointInGeometry(cLat, cLng, cand.geometry)) {
+          return false;
+        }
+      }
+      return true;
+    });
+
     // For each uncovered point, pick the most specific (highest admin_level, then smallest bbox) city
     for (const [lat, lng] of uncoveredPoints) {
-      const matching = fallbackCandidates.filter((c) => pointInGeometry(lat, lng, c.geometry));
+      const matching = validFallbacks.filter((c) => pointInGeometry(lat, lng, c.geometry));
       if (matching.length === 0) continue;
       matching.sort((a, b) => {
         const lvlDiff = Number(b.adminLevel) - Number(a.adminLevel);

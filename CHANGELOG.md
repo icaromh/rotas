@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.28.1] - 2026-12-26
+### Fixed
+- **Exclude Parent Counties/Comarcas from City Discovery (`overpass.ts`, `Analytics.tsx`, `activityStorage.ts`)**: Rejected `admin_level=6|7` fallback polygons (such as *Barcelonès*) that wrap already-discovered `admin_level=8` municipalities, and cleared stale cached/cloud entries on full Refresh so only true cities appear.
+- **Always-Visible Analytics Overlay & On-Click Street Loading (`Analytics.tsx`)**: Wired city polygon and `%` badge clicks on the map to `handleFocusCity` so tapping any city directly on the map loads and displays its remaining streets on demand, while keeping city boundary overlays and completed emerald streets continuously visible.
+
 ## [2.28.0] - 2026-12-26
 ### Changed
 - **Offline-First Analytics Cache & Uncluttered Analytics Map (`Analytics.tsx`, `activityStorage.ts`, `TopNav.tsx`)**:

@@ -51,6 +51,7 @@ import {
 } from '../utils/divisionCoverage';
 import type { ActivityFeatureCollection } from '../utils/activityParser';
 import {
+  clearCachedCityAnalytics,
   loadCachedCityAnalytics,
   saveCachedCityAnalytics,
 } from '../utils/activityStorage';
@@ -103,6 +104,8 @@ export const Analytics: React.FC = () => {
   const autoScanTriggeredRef = useRef(false);
   const hydratingCityRef = useRef<string | null>(null);
   const scanAbortRef = useRef<number>(0);
+  const sportCitiesRef = useRef<AnalyzedCity[]>([]);
+  const handleFocusCityRef = useRef<(item: AnalyzedCity) => void>(() => {});
 
   // Initialize MapLibre GL map (unified with Planner)
   useEffect(() => {
@@ -142,7 +145,7 @@ export const Analytics: React.FC = () => {
           source: 'analytics-cities',
           paint: {
             'fill-color': ['get', 'color'],
-            'fill-opacity': ['case', ['boolean', ['get', 'selected'], false], 0.04, 0.14],
+            'fill-opacity': ['case', ['boolean', ['get', 'selected'], false], 0.1, 0.16],
           },
         });
       }
@@ -180,7 +183,13 @@ export const Analytics: React.FC = () => {
 
       map.on('click', 'analytics-cities-fill', (e) => {
         const key = e.features?.[0]?.properties?.key;
-        if (typeof key === 'string') setSelectedId(key);
+        if (typeof key !== 'string') return;
+        const found = sportCitiesRef.current.find((c) => `${c.divisionId}:${c.sport}` === key);
+        if (found) {
+          handleFocusCityRef.current(found);
+        } else {
+          setSelectedId(key);
+        }
       });
       map.on('mouseenter', 'analytics-cities-fill', () => {
         map.getCanvas().style.cursor = 'pointer';
@@ -372,7 +381,7 @@ export const Analytics: React.FC = () => {
           badge.type = 'button';
           badge.style.cssText = `display:inline-flex;align-items:center;justify-content:center;gap:4px;background:${color};color:#ffffff;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;box-shadow:0 2px 6px rgba(0,0,0,0.28);border:1.5px solid #ffffff;white-space:nowrap;cursor:pointer;`;
           badge.textContent = `${item.divisionName} · ${pct.toFixed(1)}%`;
-          badge.onclick = () => setSelectedId(key);
+          badge.onclick = () => handleFocusCityRef.current(item);
 
           cityMarkersRef.current.push(
             new maplibregl.Marker({ element: badge, anchor: 'center' })
@@ -407,12 +416,6 @@ export const Analytics: React.FC = () => {
         | undefined;
 
       const selected = sportCities.find((it) => `${it.divisionId}:${it.sport}` === selectedId);
-      if (!selected || (!selected.coveredSegments?.length && !selected.uncoveredSegments?.length)) {
-        uncovSrc?.setData(EMPTY_FC);
-        covSrc?.setData(EMPTY_FC);
-        return;
-      }
-
       const toFC = (segs?: [[number, number], [number, number]][]): GeoJSON.FeatureCollection => ({
         type: 'FeatureCollection',
         features: (segs || []).map(([a, b]) => ({
@@ -428,8 +431,18 @@ export const Analytics: React.FC = () => {
         })),
       });
 
-      uncovSrc?.setData(toFC(selected.uncoveredSegments));
-      covSrc?.setData(toFC(selected.coveredSegments));
+      // Always keep completed (emerald) streets visible for all cached cities, plus remaining (gray) streets for the clicked/selected city
+      const allCovered: [[number, number], [number, number]][] = [];
+      for (const city of sportCities) {
+        if (city.coveredSegments?.length) {
+          for (const seg of city.coveredSegments) allCovered.push(seg);
+        }
+      }
+
+      covSrc?.setData(allCovered.length > 0 ? toFC(allCovered) : EMPTY_FC);
+      uncovSrc?.setData(
+        selected?.uncoveredSegments?.length ? toFC(selected.uncoveredSegments) : EMPTY_FC
+      );
     };
 
     if (mapLoadedRef.current) {
@@ -532,6 +545,7 @@ export const Analytics: React.FC = () => {
 
       // Replace previous city entries with fresh unified discovery results (all streets: walk + bike)
       let workingItems: AnalyzedCity[] = [];
+      await clearCachedCityAnalytics().catch(() => {});
 
       for (let i = 0; i < cities.length; i++) {
         if (runId !== scanAbortRef.current) return;
@@ -582,6 +596,7 @@ export const Analytics: React.FC = () => {
         }
 
         if (user) {
+          await fetch('/api/coverage', { method: 'DELETE', credentials: 'include' }).catch(() => {});
           await saveCloudCoverage(
             computed.map(
               ({ geometry: _g, bbox: _b, coveredSegments: _c, uncoveredSegments: _u, ...rest }) =>
@@ -682,6 +697,9 @@ export const Analytics: React.FC = () => {
       void hydrateCityOnDemand(item);
     }
   };
+
+  sportCitiesRef.current = sportCities;
+  handleFocusCityRef.current = handleFocusCity;
 
   const activityCount = stravaPaths?.features?.length ?? 0;
 
