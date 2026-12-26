@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [2.26.5] - 2026-12-26
+### Fixed
+- **Live Mode GPS Button Clearance (`LiveExplore.tsx`, `style.css`)**: Raised the floating GPS re-center button and MapLibre attribution offset to `calc(10rem + env(safe-area-inset-bottom))` so they sit cleanly above the Live Recording HUD without overlapping the timer.
+
 ## [2.26.4] - 2026-12-26
 ### Fixed
 - **iOS & PWA PNG App Icons (`index.html`, `vite.config.ts`, `public/apple-touch-icon.png`, `public/pwa-192x192.png`, `public/pwa-512x512.png`)**: Generated centered PNG icons from `logo.svg` on the Rotas cream background (`#f4f1ea`) and registered `apple-touch-icon` + Web App Manifest icons so saving to the iOS/Android Home Screen displays the Rotas logo instead of a fallback letter.

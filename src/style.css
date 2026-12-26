@@ -458,7 +458,7 @@ progress.city-progress-bar::-moz-progress-bar {
     bottom: auto;
   }
   .live-explore-page .maplibregl-ctrl-bottom-right {
-    bottom: calc(8.25rem + env(safe-area-inset-bottom));
+    bottom: calc(10rem + env(safe-area-inset-bottom));
     right: 3.75rem;
   }
 }

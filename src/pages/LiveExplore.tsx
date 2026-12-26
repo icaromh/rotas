@@ -328,8 +328,8 @@ export const LiveExplore: React.FC = () => {
         showStravaPaths={true}
         locateButtonClassName={
           showBottomNav
-            ? 'bottom-[calc(10.75rem+env(safe-area-inset-bottom))] right-3 md:bottom-8 md:right-3'
-            : 'bottom-[calc(8.75rem+env(safe-area-inset-bottom))] right-3 md:bottom-8 md:right-3'
+            ? 'bottom-[calc(11.25rem+env(safe-area-inset-bottom))] right-3 md:bottom-8 md:right-3'
+            : 'bottom-[calc(10rem+env(safe-area-inset-bottom))] right-3 md:bottom-8 md:right-3'
         }
       />
 
