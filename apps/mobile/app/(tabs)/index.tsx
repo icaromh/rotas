@@ -15,7 +15,7 @@ import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { encodeRoute } from '@rotas/core';
-import { RotasMap, type FocusTarget } from '../../src/map/RotasMap';
+import { RotasMap, type FocusTarget, type RotasMapRef } from '../../src/map/RotasMap';
 import { useMobileStore } from '../../src/store/useMobileStore';
 import { getCurrentFix } from '../../src/location/backgroundGps';
 import {
@@ -74,7 +74,6 @@ export default function PlannerScreen() {
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [plannedRoute, setPlannedRoute] = useState<PlannedRouteResult | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
-  const [previewPosition, setPreviewPosition] = useState<LatLngPoint | null>(null);
   const [isLayersOpen, setIsLayersOpen] = useState(false);
   const [isTuneOpen, setIsTuneOpen] = useState(false);
   const [isPlanning, setIsPlanning] = useState(false);
@@ -82,21 +81,19 @@ export default function PlannerScreen() {
   const [isExporting, setIsExporting] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
   const planAbortRef = useRef<AbortController | null>(null);
+  const mapRef = useRef<RotasMapRef>(null);
   const lastPreviewCamRef = useRef<number>(0);
 
-  const handlePreviewPositionChange = useCallback(
-    (pos: LatLngPoint | null, follow: boolean) => {
-      setPreviewPosition(pos);
-      if (pos && follow) {
-        const now = Date.now();
-        if (now - lastPreviewCamRef.current >= 250) {
-          lastPreviewCamRef.current = now;
-          setFocusTarget({ lat: pos.lat, lng: pos.lng, zoom: 16, nonce: now });
-        }
+  const handlePreviewPositionChange = useCallback((pos: LatLngPoint | null, follow: boolean) => {
+    mapRef.current?.setPreviewPosition(pos);
+    if (pos && follow) {
+      const now = Date.now();
+      if (now - lastPreviewCamRef.current >= 750) {
+        lastPreviewCamRef.current = now;
+        mapRef.current?.flyTo(pos.lat, pos.lng, 16, 700, 'linear');
       }
-    },
-    []
-  );
+    }
+  }, []);
 
   // Fetch initial GPS fix quietly on mount so blue dot & Gap Fill circle center immediately
   useEffect(() => {
@@ -221,7 +218,7 @@ export default function PlannerScreen() {
       const now = Date.now();
       await shareRecordedGpx(
         plannedRoute.path.map((p, idx) => ({ lat: p.lat, lng: p.lng, ts: now + idx * 5000 })),
-        { name: plannedRoute.name, sport: sportMode }
+        { name: plannedRoute.name, sport: sportMode },
       );
       showToast(t('mobile.gpxReady'), 'success');
     } catch (err) {
@@ -234,7 +231,7 @@ export default function PlannerScreen() {
   const handleClearPlan = () => {
     setIsPreviewing(false);
     setIsTuneOpen(false);
-    setPreviewPosition(null);
+    mapRef.current?.setPreviewPosition(null);
     setPlannedRoute(null);
     setActiveLiveRoute(null);
     setDrawPoints([]);
@@ -264,10 +261,10 @@ export default function PlannerScreen() {
   return (
     <View style={styles.root}>
       <RotasMap
+        ref={mapRef}
         fogEnabled={fogMode}
         activities={activities}
         livePosition={livePosition}
-        previewPosition={previewPosition}
         activeRoute={displayedRoute}
         drawnPolygon={mode === 'draw' && !plannedRoute ? drawPoints : []}
         destinationPoint={mode === 'navigate' ? destination : null}
@@ -340,7 +337,7 @@ export default function PlannerScreen() {
           onPositionChange={handlePreviewPositionChange}
           onClose={() => {
             setIsPreviewing(false);
-            setPreviewPosition(null);
+            mapRef.current?.setPreviewPosition(null);
           }}
         />
       ) : plannedRoute ? (
@@ -350,9 +347,7 @@ export default function PlannerScreen() {
               <Text style={styles.previewTitle}>{plannedRoute.name}</Text>
               <Text style={styles.previewSub}>
                 {plannedRoute.distanceKm.toFixed(2)} km · {plannedRoute.estimatedMinutes} min
-                {plannedRoute.newKm > 0
-                  ? ` · ${plannedRoute.newKm.toFixed(1)} km new`
-                  : ''}
+                {plannedRoute.newKm > 0 ? ` · ${plannedRoute.newKm.toFixed(1)} km new` : ''}
               </Text>
             </View>
             <Pressable onPress={handleClearPlan} style={styles.resetChip}>
@@ -362,19 +357,12 @@ export default function PlannerScreen() {
           </View>
 
           {/* Inline Route Tuning Accordion */}
-          <Pressable
-            onPress={() => setIsTuneOpen((v) => !v)}
-            style={styles.tuneToggle}
-          >
+          <Pressable onPress={() => setIsTuneOpen((v) => !v)} style={styles.tuneToggle}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Ionicons name="options-outline" size={15} color="#374151" />
               <Text style={styles.tuneLabel}>{t('mobile.tuneRoute')}</Text>
             </View>
-            <Ionicons
-              name={isTuneOpen ? 'chevron-up' : 'chevron-down'}
-              size={16}
-              color="#6b7280"
-            />
+            <Ionicons name={isTuneOpen ? 'chevron-up' : 'chevron-down'} size={16} color="#6b7280" />
           </Pressable>
 
           {isTuneOpen && (
@@ -528,15 +516,15 @@ export default function PlannerScreen() {
                     }}
                     style={[styles.distChip, targetKm === km && styles.distChipActive]}
                   >
-                    <Text style={[styles.distChipLabel, targetKm === km && styles.distChipLabelActive]}>
+                    <Text
+                      style={[styles.distChipLabel, targetKm === km && styles.distChipLabelActive]}
+                    >
                       ~{km} km
                     </Text>
                   </Pressable>
                 ))}
               </View>
-              <Text style={styles.hintText}>
-                {t('mobile.tapCircleMoveHint')}
-              </Text>
+              <Text style={styles.hintText}>{t('mobile.tapCircleMoveHint')}</Text>
             </>
           )}
 
@@ -568,11 +556,11 @@ export default function PlannerScreen() {
                 </Text>
               </View>
               <View style={styles.chipRow}>
-                {([
+                {[
                   { val: 2 as const, label: t('mobile.detourDirect') },
                   { val: 5 as const, label: t('mobile.detourBalanced') },
                   { val: 10 as const, label: t('mobile.detourExplore') },
-                ]).map((opt) => (
+                ].map((opt) => (
                   <Pressable
                     key={opt.val}
                     onPress={() => setNoveltyPenalty(opt.val)}

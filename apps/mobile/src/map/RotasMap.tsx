@@ -1,4 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Map,
@@ -17,6 +24,7 @@ import {
   type MapViewState,
   type SkiaFogOverlayRef,
 } from './SkiaFogOverlay';
+import { SkiaPreviewDot, type SkiaPreviewDotRef } from './SkiaPreviewDot';
 
 export interface FocusTarget {
   lat: number;
@@ -37,12 +45,22 @@ export interface CityBadgeMarker {
   color: string;
 }
 
+export interface RotasMapRef {
+  setPreviewPosition: (pos: { lat: number; lng: number } | null) => void;
+  flyTo: (
+    lat: number,
+    lng: number,
+    zoom?: number,
+    duration?: number,
+    easing?: 'linear' | 'ease' | 'fly',
+  ) => void;
+}
+
 interface Props {
   fogEnabled?: boolean;
   activities?: LocalActivity[];
   liveTrail?: { lat: number; lng: number }[];
   livePosition?: { lat: number; lng: number; heading?: number | null } | null;
-  previewPosition?: { lat: number; lng: number } | null;
   activeRoute?: { lat: number; lng: number }[];
   completedRoute?: { lat: number; lng: number }[];
   drawnPolygon?: { lat: number; lng: number }[];
@@ -68,792 +86,807 @@ export function loopKmToRadiusKm(loopKm: number): number {
 function createCircleRing(
   center: { lat: number; lng: number },
   radiusKm: number,
-  steps = 64
+  steps = 64,
 ): [number, number][] {
   const latDeg = radiusKm / 111.32;
   const lngDeg = radiusKm / (111.32 * Math.max(0.1, Math.cos((center.lat * Math.PI) / 180)));
   const ring: [number, number][] = [];
   for (let i = 0; i <= steps; i++) {
     const angle = (i / steps) * Math.PI * 2;
-    ring.push([
-      center.lng + Math.cos(angle) * lngDeg,
-      center.lat + Math.sin(angle) * latDeg,
-    ]);
+    ring.push([center.lng + Math.cos(angle) * lngDeg, center.lat + Math.sin(angle) * latDeg]);
   }
   return ring;
 }
 
-export const RotasMap: React.FC<Props> = ({
-  fogEnabled = false,
-  activities = [],
-  liveTrail = [],
-  livePosition = null,
-  previewPosition = null,
-  activeRoute = [],
-  completedRoute = [],
-  drawnPolygon = [],
-  destinationPoint = null,
-  gapFill = null,
-  focusTarget = null,
-  isLiveRecording = false,
-  isAnalyticsMode = false,
-  cityPolygons = null,
-  cityBadges = [],
-  onCityBadgePress,
-  coveredStreets = null,
-  uncoveredStreets = null,
-  onMapPress,
-  onCenterChange,
-  centerCoord = [2.1686, 41.3874],
-}) => {
-  const cameraRef = useRef<CameraRef>(null);
-  const fogRef = useRef<SkiaFogOverlayRef>(null);
-  const mapTheme = useMobileStore((s) => s.mapTheme);
-  const showActivityTracks = useMobileStore((s) => s.showActivityTracks);
-  const stravaColor = useMobileStore((s) => s.stravaColor);
-  const stravaOpacity = useMobileStore((s) => s.stravaOpacity);
-  const [mapSize, setMapSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
-  const initialViewState = useMemo<MapViewState>(
-    () => ({
-      center: centerCoord,
-      zoom: 15.5,
-      bearing: 0,
-      pitch: 0,
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
-
-  const activePadding: MapPadding | undefined = useMemo(
-    () =>
-      isLiveRecording
-        ? { top: 280, bottom: 120, left: 0, right: 0 }
-        : undefined,
-    [isLiveRecording]
-  );
-
-  // Imperatively fly camera when focusTarget changes (e.g., Locate Me or generated route)
-  useEffect(() => {
-    if (!focusTarget || !cameraRef.current) return;
-    void cameraRef.current
-      .setStop({
-        center: [focusTarget.lng, focusTarget.lat],
-        zoom: focusTarget.zoom ?? 16,
-        duration: 500,
-        easing: 'ease',
-      })
-      .catch(() => {});
-  }, [focusTarget]);
-
-  // Apply mapTheme (Classic / Minimal / Dark) & filter noisy layers when Fog or Analytics is active
-  const mapStyleObject = useMemo(() => {
-    const hiddenIds = new Set<string>();
-    if (fogEnabled || mapTheme === 'minimal') {
-      ['landuse', 'park-lowzoom', 'landcover', 'building-flat'].forEach((id) => hiddenIds.add(id));
-    }
-    if (isAnalyticsMode) {
-      hiddenIds.add('place-name');
-    }
-
-    const isDark = mapTheme === 'dark';
-
-    return {
-      ...CLASSIC_VECTOR_STYLE,
-      layers: CLASSIC_VECTOR_STYLE.layers.map((layer) => {
-        if (hiddenIds.has(layer.id)) {
-          return { ...layer, layout: { ...(layer as any).layout, visibility: 'none' } };
-        }
-        if (!isDark) return layer;
-
-        const paint = { ...(layer as any).paint };
-        if (layer.id === 'background') {
-          paint['background-color'] = '#0f172a';
-        } else if (layer.id === 'water') {
-          paint['fill-color'] = '#0c1b2e';
-        } else if (layer.type === 'line') {
-          paint['line-color'] = layer.id.includes('motorway') || layer.id.includes('primary')
-            ? '#334155'
-            : '#1e293b';
-        } else if (layer.type === 'symbol') {
-          paint['text-color'] = '#cbd5e1';
-          paint['text-halo-color'] = '#0f172a';
-        }
-        return { ...layer, paint };
+export const RotasMap = forwardRef<RotasMapRef, Props>(
+  (
+    {
+      fogEnabled = false,
+      activities = [],
+      liveTrail = [],
+      livePosition = null,
+      activeRoute = [],
+      completedRoute = [],
+      drawnPolygon = [],
+      destinationPoint = null,
+      gapFill = null,
+      focusTarget = null,
+      isLiveRecording = false,
+      isAnalyticsMode = false,
+      cityPolygons = null,
+      cityBadges = [],
+      onCityBadgePress,
+      coveredStreets = null,
+      uncoveredStreets = null,
+      onMapPress,
+      onCenterChange,
+      centerCoord = [2.1686, 41.3874],
+    },
+    ref,
+  ) => {
+    const cameraRef = useRef<CameraRef>(null);
+    const fogRef = useRef<SkiaFogOverlayRef>(null);
+    const previewDotRef = useRef<SkiaPreviewDotRef>(null);
+    const mapTheme = useMobileStore((s) => s.mapTheme);
+    const showActivityTracks = useMobileStore((s) => s.showActivityTracks);
+    const stravaColor = useMobileStore((s) => s.stravaColor);
+    const stravaOpacity = useMobileStore((s) => s.stravaOpacity);
+    const [mapSize, setMapSize] = useState<{ width: number; height: number }>({
+      width: 0,
+      height: 0,
+    });
+    const initialViewState = useMemo<MapViewState>(
+      () => ({
+        center: centerCoord,
+        zoom: 15.5,
+        bearing: 0,
+        pitch: 0,
       }),
-    };
-  }, [fogEnabled, isAnalyticsMode, mapTheme]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [],
+    );
 
-  const activityTracksGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-    if (!showActivityTracks || activities.length === 0) {
-      return { type: 'FeatureCollection', features: [] };
-    }
-    return {
-      type: 'FeatureCollection',
-      features: activities
-        .filter((a) => a.coordinates.length >= 2)
-        .map((a) => ({
-          type: 'Feature',
-          properties: {},
-          geometry: {
-            type: 'LineString',
-            coordinates: a.coordinates,
-          },
-        })),
-    };
-  }, [showActivityTracks, activities]);
-
-  const completedRouteGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-    if (completedRoute.length < 2) return { type: 'FeatureCollection', features: [] };
-    return {
-      type: 'FeatureCollection',
-      features: [
-        {
-          type: 'Feature',
-          properties: {},
-          geometry: {
-            type: 'LineString',
-            coordinates: completedRoute.map((p) => [p.lng, p.lat]),
-          },
+    useImperativeHandle(
+      ref,
+      () => ({
+        setPreviewPosition: (pos) => {
+          previewDotRef.current?.updatePosition(pos);
         },
-      ],
-    };
-  }, [completedRoute]);
-
-  const routeGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-    if (activeRoute.length < 2) return { type: 'FeatureCollection', features: [] };
-    return {
-      type: 'FeatureCollection',
-      features: [
-        {
-          type: 'Feature',
-          properties: {},
-          geometry: {
-            type: 'LineString',
-            coordinates: activeRoute.map((p) => [p.lng, p.lat]),
-          },
+        flyTo: (lat, lng, zoom = 16, duration = 500, easing = 'ease') => {
+          if (!cameraRef.current) return;
+          void cameraRef.current
+            .setStop({
+              center: [lng, lat],
+              zoom,
+              duration,
+              easing,
+            })
+            .catch(() => {});
         },
-      ],
-    };
-  }, [activeRoute]);
+      }),
+      [],
+    );
 
-  const routeArrowsGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-    if (activeRoute.length < 2) return { type: 'FeatureCollection', features: [] };
-    const features: GeoJSON.Feature[] = [];
-    const toRad = Math.PI / 180;
-    let accM = 0;
-    const stepM = 75;
+    const activePadding: MapPadding | undefined = useMemo(
+      () => (isLiveRecording ? { top: 280, bottom: 120, left: 0, right: 0 } : undefined),
+      [isLiveRecording],
+    );
 
-    for (let i = 1; i < activeRoute.length; i++) {
-      const a = activeRoute[i - 1];
-      const b = activeRoute[i];
-      const dLat = (b.lat - a.lat) * 111320;
-      const dLng = (b.lng - a.lng) * 111320 * Math.cos(a.lat * toRad);
-      const segM = Math.hypot(dLat, dLng);
-      if (segM < 1) continue;
+    // Imperatively fly camera when focusTarget changes (e.g., Locate Me or generated route)
+    useEffect(() => {
+      if (!focusTarget || !cameraRef.current) return;
+      void cameraRef.current
+        .setStop({
+          center: [focusTarget.lng, focusTarget.lat],
+          zoom: focusTarget.zoom ?? 16,
+          duration: 500,
+          easing: 'ease',
+        })
+        .catch(() => {});
+    }, [focusTarget]);
 
-      const bearing = ((Math.atan2(dLng, dLat) * 180) / Math.PI + 360) % 360;
-      accM += segM;
-      if (accM >= stepM) {
-        accM = 0;
+    // Apply mapTheme (Classic / Minimal / Dark) & filter noisy layers when Fog or Analytics is active
+    const mapStyleObject = useMemo(() => {
+      const hiddenIds = new Set<string>();
+      if (fogEnabled || mapTheme === 'minimal') {
+        ['landuse', 'park-lowzoom', 'landcover', 'building-flat'].forEach((id) =>
+          hiddenIds.add(id),
+        );
+      }
+      if (isAnalyticsMode) {
+        hiddenIds.add('place-name');
+      }
+
+      const isDark = mapTheme === 'dark';
+
+      return {
+        ...CLASSIC_VECTOR_STYLE,
+        layers: CLASSIC_VECTOR_STYLE.layers.map((layer) => {
+          if (hiddenIds.has(layer.id)) {
+            return { ...layer, layout: { ...(layer as any).layout, visibility: 'none' } };
+          }
+          if (!isDark) return layer;
+
+          const paint = { ...(layer as any).paint };
+          if (layer.id === 'background') {
+            paint['background-color'] = '#0f172a';
+          } else if (layer.id === 'water') {
+            paint['fill-color'] = '#0c1b2e';
+          } else if (layer.type === 'line') {
+            paint['line-color'] =
+              layer.id.includes('motorway') || layer.id.includes('primary') ? '#334155' : '#1e293b';
+          } else if (layer.type === 'symbol') {
+            paint['text-color'] = '#cbd5e1';
+            paint['text-halo-color'] = '#0f172a';
+          }
+          return { ...layer, paint };
+        }),
+      };
+    }, [fogEnabled, isAnalyticsMode, mapTheme]);
+
+    const activityTracksGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+      if (!showActivityTracks || activities.length === 0) {
+        return { type: 'FeatureCollection', features: [] };
+      }
+      return {
+        type: 'FeatureCollection',
+        features: activities
+          .filter((a) => a.coordinates.length >= 2)
+          .map((a) => ({
+            type: 'Feature',
+            properties: {},
+            geometry: {
+              type: 'LineString',
+              coordinates: a.coordinates,
+            },
+          })),
+      };
+    }, [showActivityTracks, activities]);
+
+    const completedRouteGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+      if (completedRoute.length < 2) return { type: 'FeatureCollection', features: [] };
+      return {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: {},
+            geometry: {
+              type: 'LineString',
+              coordinates: completedRoute.map((p) => [p.lng, p.lat]),
+            },
+          },
+        ],
+      };
+    }, [completedRoute]);
+
+    const routeGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+      if (activeRoute.length < 2) return { type: 'FeatureCollection', features: [] };
+      return {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: {},
+            geometry: {
+              type: 'LineString',
+              coordinates: activeRoute.map((p) => [p.lng, p.lat]),
+            },
+          },
+        ],
+      };
+    }, [activeRoute]);
+
+    const routeArrowsGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+      if (activeRoute.length < 2) return { type: 'FeatureCollection', features: [] };
+      const features: GeoJSON.Feature[] = [];
+      const toRad = Math.PI / 180;
+      let accM = 0;
+      const stepM = 75;
+
+      for (let i = 1; i < activeRoute.length; i++) {
+        const a = activeRoute[i - 1];
+        const b = activeRoute[i];
+        const dLat = (b.lat - a.lat) * 111320;
+        const dLng = (b.lng - a.lng) * 111320 * Math.cos(a.lat * toRad);
+        const segM = Math.hypot(dLat, dLng);
+        if (segM < 1) continue;
+
+        const bearing = ((Math.atan2(dLng, dLat) * 180) / Math.PI + 360) % 360;
+        accM += segM;
+        if (accM >= stepM) {
+          accM = 0;
+          features.push({
+            type: 'Feature',
+            properties: { bearing },
+            geometry: {
+              type: 'Point',
+              coordinates: [(a.lng + b.lng) * 0.5, (a.lat + b.lat) * 0.5],
+            },
+          });
+        }
+      }
+      return { type: 'FeatureCollection', features };
+    }, [activeRoute]);
+
+    const routeEndsGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+      if (activeRoute.length < 2) return { type: 'FeatureCollection', features: [] };
+      const start = activeRoute[0];
+      const end = activeRoute[activeRoute.length - 1];
+      return {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: { label: 'S', color: '#16a34a' },
+            geometry: { type: 'Point', coordinates: [start.lng, start.lat] },
+          },
+          {
+            type: 'Feature',
+            properties: { label: 'F', color: '#ef4444' },
+            geometry: { type: 'Point', coordinates: [end.lng, end.lat] },
+          },
+        ],
+      };
+    }, [activeRoute]);
+
+    const drawnGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+      const features: GeoJSON.Feature[] = [];
+      if (drawnPolygon.length >= 3) {
+        const ring = [
+          ...drawnPolygon.map((p) => [p.lng, p.lat]),
+          [drawnPolygon[0].lng, drawnPolygon[0].lat],
+        ];
         features.push({
           type: 'Feature',
-          properties: { bearing },
+          properties: { kind: 'poly' },
+          geometry: { type: 'Polygon', coordinates: [ring] },
+        });
+      } else if (drawnPolygon.length === 2) {
+        features.push({
+          type: 'Feature',
+          properties: { kind: 'line' },
           geometry: {
-            type: 'Point',
-            coordinates: [(a.lng + b.lng) * 0.5, (a.lat + b.lat) * 0.5],
+            type: 'LineString',
+            coordinates: drawnPolygon.map((p) => [p.lng, p.lat]),
           },
         });
       }
-    }
-    return { type: 'FeatureCollection', features };
-  }, [activeRoute]);
-
-  const routeEndsGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-    if (activeRoute.length < 2) return { type: 'FeatureCollection', features: [] };
-    const start = activeRoute[0];
-    const end = activeRoute[activeRoute.length - 1];
-    return {
-      type: 'FeatureCollection',
-      features: [
-        {
+      for (const pt of drawnPolygon) {
+        features.push({
           type: 'Feature',
-          properties: { label: 'S', color: '#16a34a' },
-          geometry: { type: 'Point', coordinates: [start.lng, start.lat] },
-        },
-        {
-          type: 'Feature',
-          properties: { label: 'F', color: '#ef4444' },
-          geometry: { type: 'Point', coordinates: [end.lng, end.lat] },
-        },
-      ],
-    };
-  }, [activeRoute]);
-
-  const previewGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-    if (!previewPosition) return { type: 'FeatureCollection', features: [] };
-    return {
-      type: 'FeatureCollection',
-      features: [
-        {
-          type: 'Feature',
-          properties: {},
-          geometry: {
-            type: 'Point',
-            coordinates: [previewPosition.lng, previewPosition.lat],
-          },
-        },
-      ],
-    };
-  }, [previewPosition]);
-
-  const drawnGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-    const features: GeoJSON.Feature[] = [];
-    if (drawnPolygon.length >= 3) {
-      const ring = [...drawnPolygon.map((p) => [p.lng, p.lat]), [drawnPolygon[0].lng, drawnPolygon[0].lat]];
-      features.push({
-        type: 'Feature',
-        properties: { kind: 'poly' },
-        geometry: { type: 'Polygon', coordinates: [ring] },
-      });
-    } else if (drawnPolygon.length === 2) {
-      features.push({
-        type: 'Feature',
-        properties: { kind: 'line' },
-        geometry: {
-          type: 'LineString',
-          coordinates: drawnPolygon.map((p) => [p.lng, p.lat]),
-        },
-      });
-    }
-    for (const pt of drawnPolygon) {
-      features.push({
-        type: 'Feature',
-        properties: { kind: 'vertex' },
-        geometry: { type: 'Point', coordinates: [pt.lng, pt.lat] },
-      });
-    }
-    return { type: 'FeatureCollection', features };
-  }, [drawnPolygon]);
-
-  const destinationGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-    if (!destinationPoint) return { type: 'FeatureCollection', features: [] };
-    return {
-      type: 'FeatureCollection',
-      features: [
-        {
-          type: 'Feature',
-          properties: {},
-          geometry: {
-            type: 'Point',
-            coordinates: [destinationPoint.lng, destinationPoint.lat],
-          },
-        },
-      ],
-    };
-  }, [destinationPoint]);
-
-  const gapFillGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-    if (!gapFill) return { type: 'FeatureCollection', features: [] };
-    const { center, targetKm } = gapFill;
-    const presetsKm = [8, 5, 2];
-    const features: GeoJSON.Feature[] = [];
-
-    for (const loopKm of presetsKm) {
-      const rKm = loopKmToRadiusKm(loopKm);
-      features.push({
-        type: 'Feature',
-        properties: { selected: loopKm === targetKm, label: `~${loopKm} km` },
-        geometry: { type: 'Polygon', coordinates: [createCircleRing(center, rKm)] },
-      });
-    }
-
-    if (!presetsKm.includes(targetKm)) {
-      features.push({
-        type: 'Feature',
-        properties: { selected: true, label: `~${targetKm} km` },
-        geometry: {
-          type: 'Polygon',
-          coordinates: [createCircleRing(center, loopKmToRadiusKm(targetKm))],
-        },
-      });
-    }
-
-    features.push({
-      type: 'Feature',
-      properties: { kind: 'center' },
-      geometry: { type: 'Point', coordinates: [center.lng, center.lat] },
-    });
-
-    return { type: 'FeatureCollection', features };
-  }, [gapFill]);
-
-  const userGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-    if (!livePosition) return { type: 'FeatureCollection', features: [] };
-    return {
-      type: 'FeatureCollection',
-      features: [
-        {
-          type: 'Feature',
-          properties: { heading: livePosition.heading ?? 0 },
-          geometry: {
-            type: 'Point',
-            coordinates: [livePosition.lng, livePosition.lat],
-          },
-        },
-      ],
-    };
-  }, [livePosition]);
-
-  const handleViewportEvent = (event: any, isFinal: boolean) => {
-    const { center, zoom: z, bearing, pitch } = event.nativeEvent || {};
-    if (Array.isArray(center) && center.length >= 2 && typeof z === 'number') {
-      fogRef.current?.updateViewState({
-        center: [center[0], center[1]],
-        zoom: z,
-        bearing: typeof bearing === 'number' ? bearing : 0,
-        pitch: typeof pitch === 'number' ? pitch : 0,
-      });
-      if (isFinal && onCenterChange) {
-        onCenterChange({ lng: center[0], lat: center[1] });
+          properties: { kind: 'vertex' },
+          geometry: { type: 'Point', coordinates: [pt.lng, pt.lat] },
+        });
       }
-    }
-  };
+      return { type: 'FeatureCollection', features };
+    }, [drawnPolygon]);
 
-  return (
-    <View
-      style={styles.container}
-      onLayout={(e) => {
-        const { width, height } = e.nativeEvent.layout;
-        if (width > 0 && height > 0) {
-          setMapSize({ width, height });
+    const destinationGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+      if (!destinationPoint) return { type: 'FeatureCollection', features: [] };
+      return {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: {},
+            geometry: {
+              type: 'Point',
+              coordinates: [destinationPoint.lng, destinationPoint.lat],
+            },
+          },
+        ],
+      };
+    }, [destinationPoint]);
+
+    const gapFillGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+      if (!gapFill) return { type: 'FeatureCollection', features: [] };
+      const { center, targetKm } = gapFill;
+      const presetsKm = [8, 5, 2];
+      const features: GeoJSON.Feature[] = [];
+
+      for (const loopKm of presetsKm) {
+        const rKm = loopKmToRadiusKm(loopKm);
+        features.push({
+          type: 'Feature',
+          properties: { selected: loopKm === targetKm, label: `~${loopKm} km` },
+          geometry: { type: 'Polygon', coordinates: [createCircleRing(center, rKm)] },
+        });
+      }
+
+      if (!presetsKm.includes(targetKm)) {
+        features.push({
+          type: 'Feature',
+          properties: { selected: true, label: `~${targetKm} km` },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [createCircleRing(center, loopKmToRadiusKm(targetKm))],
+          },
+        });
+      }
+
+      features.push({
+        type: 'Feature',
+        properties: { kind: 'center' },
+        geometry: { type: 'Point', coordinates: [center.lng, center.lat] },
+      });
+
+      return { type: 'FeatureCollection', features };
+    }, [gapFill]);
+
+    const userGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+      if (!livePosition) return { type: 'FeatureCollection', features: [] };
+      return {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: { heading: livePosition.heading ?? 0 },
+            geometry: {
+              type: 'Point',
+              coordinates: [livePosition.lng, livePosition.lat],
+            },
+          },
+        ],
+      };
+    }, [livePosition]);
+
+    const handleViewportEvent = (event: any, isFinal: boolean) => {
+      const { center, zoom: z, bearing, pitch } = event.nativeEvent || {};
+      if (Array.isArray(center) && center.length >= 2 && typeof z === 'number') {
+        const nextState: MapViewState = {
+          center: [center[0], center[1]],
+          zoom: z,
+          bearing: typeof bearing === 'number' ? bearing : 0,
+          pitch: typeof pitch === 'number' ? pitch : 0,
+        };
+        fogRef.current?.updateViewState(nextState);
+        previewDotRef.current?.updateViewState(nextState);
+        if (isFinal && onCenterChange) {
+          onCenterChange({ lng: center[0], lat: center[1] });
         }
-      }}
-    >
-      <Map
-        style={styles.map}
-        mapStyle={mapStyleObject as unknown as StyleSpecification}
-        logo={false}
-        attribution={true}
-        onRegionIsChanging={(e) => handleViewportEvent(e, false)}
-        onRegionDidChange={(e) => handleViewportEvent(e, true)}
-        onPress={(event) => {
-          const coords = event.nativeEvent?.lngLat;
-          if (Array.isArray(coords) && coords.length >= 2 && onMapPress) {
-            onMapPress({ lng: coords[0], lat: coords[1] });
+      }
+    };
+
+    return (
+      <View
+        style={styles.container}
+        onLayout={(e) => {
+          const { width, height } = e.nativeEvent.layout;
+          if (width > 0 && height > 0) {
+            setMapSize({ width, height });
           }
         }}
       >
-        <Camera
-          ref={cameraRef}
-          initialViewState={{ center: centerCoord, zoom: 15.5 }}
-          center={
-            isLiveRecording && livePosition
-              ? [livePosition.lng, livePosition.lat]
-              : undefined
-          }
-          zoom={isLiveRecording ? 17 : undefined}
-          pitch={isLiveRecording ? 45 : 0}
-          bearing={
-            isLiveRecording && typeof livePosition?.heading === 'number'
-              ? livePosition.heading
-              : 0
-          }
+        <Map
+          style={styles.map}
+          mapStyle={mapStyleObject as unknown as StyleSpecification}
+          logo={false}
+          attribution={true}
+          onRegionIsChanging={(e) => handleViewportEvent(e, false)}
+          onRegionDidChange={(e) => handleViewportEvent(e, true)}
+          onPress={(event) => {
+            const coords = event.nativeEvent?.lngLat;
+            if (Array.isArray(coords) && coords.length >= 2 && onMapPress) {
+              onMapPress({ lng: coords[0], lat: coords[1] });
+            }
+          }}
+        >
+          <Camera
+            ref={cameraRef}
+            initialViewState={{ center: centerCoord, zoom: 15.5 }}
+            center={
+              isLiveRecording && livePosition ? [livePosition.lng, livePosition.lat] : undefined
+            }
+            zoom={isLiveRecording ? 17 : undefined}
+            pitch={isLiveRecording ? 45 : 0}
+            bearing={
+              isLiveRecording && typeof livePosition?.heading === 'number'
+                ? livePosition.heading
+                : 0
+            }
+            padding={activePadding}
+            duration={500}
+          />
+
+          {cityPolygons && (
+            <GeoJSONSource id="analytics-cities" data={cityPolygons}>
+              <Layer
+                id="analytics-cities-fill"
+                type="fill"
+                paint={{ 'fill-color': ['get', 'color'], 'fill-opacity': 0.14 }}
+              />
+              <Layer
+                id="analytics-cities-line"
+                type="line"
+                paint={{ 'line-color': ['get', 'color'], 'line-width': 2.5 }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {cityBadges.map((b) => (
+            <Marker key={b.id} id={`badge-${b.id}`} lngLat={b.coord} anchor="center">
+              <Pressable
+                onPress={() => onCityBadgePress?.(b.id)}
+                style={[styles.cityBadge, { backgroundColor: b.color }]}
+              >
+                <Text style={styles.cityBadgeText}>{b.label}</Text>
+              </Pressable>
+            </Marker>
+          ))}
+
+          {uncoveredStreets && (
+            <GeoJSONSource id="analytics-uncovered" data={uncoveredStreets}>
+              <Layer
+                id="analytics-uncovered-line"
+                type="line"
+                paint={{ 'line-color': '#94a3b8', 'line-width': 1.8, 'line-opacity': 0.8 }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {coveredStreets && (
+            <GeoJSONSource id="analytics-covered" data={coveredStreets}>
+              <Layer
+                id="analytics-covered-line"
+                type="line"
+                paint={{ 'line-color': '#16a34a', 'line-width': 3.2, 'line-opacity': 0.95 }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {showActivityTracks && activities.length > 0 && (
+            <GeoJSONSource id="activity-tracks" data={activityTracksGeoJson}>
+              <Layer
+                id="activity-tracks-line"
+                type="line"
+                paint={{
+                  'line-color': stravaColor,
+                  'line-width': 3,
+                  'line-opacity': stravaOpacity,
+                }}
+                layout={{
+                  'line-cap': 'round',
+                  'line-join': 'round',
+                }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {gapFill && (
+            <GeoJSONSource id="gapfill-rings" data={gapFillGeoJson}>
+              <Layer
+                id="gapfill-rings-fill"
+                type="fill"
+                filter={[
+                  'all',
+                  ['==', ['geometry-type'], 'Polygon'],
+                  ['==', ['get', 'selected'], true],
+                ]}
+                paint={{ 'fill-color': '#10b981', 'fill-opacity': 0.16 }}
+              />
+              <Layer
+                id="gapfill-rings-other"
+                type="line"
+                filter={[
+                  'all',
+                  ['==', ['geometry-type'], 'Polygon'],
+                  ['==', ['get', 'selected'], false],
+                ]}
+                paint={{
+                  'line-color': '#94a3b8',
+                  'line-width': 1.5,
+                  'line-opacity': 0.7,
+                  'line-dasharray': [4, 4],
+                }}
+              />
+              <Layer
+                id="gapfill-rings-selected-casing"
+                type="line"
+                filter={[
+                  'all',
+                  ['==', ['geometry-type'], 'Polygon'],
+                  ['==', ['get', 'selected'], true],
+                ]}
+                paint={{
+                  'line-color': '#ffffff',
+                  'line-width': 5.5,
+                  'line-opacity': 0.9,
+                }}
+              />
+              <Layer
+                id="gapfill-rings-selected"
+                type="line"
+                filter={[
+                  'all',
+                  ['==', ['geometry-type'], 'Polygon'],
+                  ['==', ['get', 'selected'], true],
+                ]}
+                paint={{
+                  'line-color': '#10b981',
+                  'line-width': 3,
+                }}
+              />
+              <Layer
+                id="gapfill-center-pin"
+                type="circle"
+                filter={['==', ['geometry-type'], 'Point']}
+                paint={{
+                  'circle-radius': 8,
+                  'circle-color': '#10b981',
+                  'circle-stroke-width': 3,
+                  'circle-stroke-color': '#ffffff',
+                }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {drawnPolygon.length > 0 && (
+            <GeoJSONSource id="drawn-area" data={drawnGeoJson}>
+              <Layer
+                id="drawn-area-fill"
+                type="fill"
+                filter={['==', ['geometry-type'], 'Polygon']}
+                paint={{ 'fill-color': '#4a6b46', 'fill-opacity': 0.18 }}
+              />
+              <Layer
+                id="drawn-area-line"
+                type="line"
+                filter={[
+                  'any',
+                  ['==', ['geometry-type'], 'Polygon'],
+                  ['==', ['geometry-type'], 'LineString'],
+                ]}
+                paint={{ 'line-color': '#4a6b46', 'line-width': 3 }}
+              />
+              <Layer
+                id="drawn-area-vertices"
+                type="circle"
+                filter={['==', ['geometry-type'], 'Point']}
+                paint={{
+                  'circle-radius': 6,
+                  'circle-color': '#ffffff',
+                  'circle-stroke-width': 2.5,
+                  'circle-stroke-color': '#4a6b46',
+                }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {completedRoute.length >= 2 && (
+            <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
+              <Layer
+                id="completed-route-line"
+                type="line"
+                paint={{
+                  'line-color': '#86efac',
+                  'line-width': 5,
+                  'line-opacity': 0.65,
+                }}
+                layout={{
+                  'line-cap': 'round',
+                  'line-join': 'round',
+                }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {activeRoute.length >= 2 && (
+            <GeoJSONSource id="active-route" data={routeGeoJson}>
+              <Layer
+                id="active-route-casing"
+                type="line"
+                paint={{
+                  'line-color': '#ffffff',
+                  'line-width': 8,
+                  'line-opacity': 0.9,
+                }}
+                layout={{
+                  'line-cap': 'round',
+                  'line-join': 'round',
+                }}
+              />
+              <Layer
+                id="active-route-line"
+                type="line"
+                paint={{
+                  'line-color': isLiveRecording ? '#16a34a' : '#2563eb',
+                  'line-width': 5,
+                }}
+                layout={{
+                  'line-cap': 'round',
+                  'line-join': 'round',
+                }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {completedRoute.length >= 2 && (
+            <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
+              <Layer
+                id="completed-route-line"
+                type="line"
+                paint={{
+                  'line-color': '#86efac',
+                  'line-width': 5,
+                  'line-opacity': 0.65,
+                }}
+                layout={{
+                  'line-cap': 'round',
+                  'line-join': 'round',
+                }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {activeRoute.length >= 2 && (
+            <GeoJSONSource id="active-route-arrows" data={routeArrowsGeoJson}>
+              <Layer
+                id="active-route-arrows-symbol"
+                type="symbol"
+                layout={{
+                  'text-field': '▲',
+                  'text-size': 12,
+                  'text-rotate': ['get', 'bearing'],
+                  'text-rotation-alignment': 'map',
+                  'text-allow-overlap': true,
+                  'text-ignore-placement': true,
+                }}
+                paint={{
+                  'text-color': '#ffffff',
+                  'text-halo-color': isLiveRecording ? '#15803d' : '#1d4ed8',
+                  'text-halo-width': 1.5,
+                }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {completedRoute.length >= 2 && (
+            <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
+              <Layer
+                id="completed-route-line"
+                type="line"
+                paint={{
+                  'line-color': '#86efac',
+                  'line-width': 5,
+                  'line-opacity': 0.65,
+                }}
+                layout={{
+                  'line-cap': 'round',
+                  'line-join': 'round',
+                }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {activeRoute.length >= 2 && (
+            <GeoJSONSource id="active-route-ends" data={routeEndsGeoJson}>
+              <Layer
+                id="active-route-ends-circle"
+                type="circle"
+                paint={{
+                  'circle-radius': 10,
+                  'circle-color': ['get', 'color'],
+                  'circle-stroke-width': 2.5,
+                  'circle-stroke-color': '#ffffff',
+                }}
+              />
+              <Layer
+                id="active-route-ends-label"
+                type="symbol"
+                layout={{
+                  'text-field': ['get', 'label'],
+                  'text-size': 10,
+                  'text-allow-overlap': true,
+                  'text-ignore-placement': true,
+                }}
+                paint={{
+                  'text-color': '#ffffff',
+                }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {destinationPoint && (
+            <GeoJSONSource id="nav-dest" data={destinationGeoJson}>
+              <Layer
+                id="nav-dest-dot"
+                type="circle"
+                paint={{
+                  'circle-radius': 9,
+                  'circle-color': '#ef4444',
+                  'circle-stroke-width': 3,
+                  'circle-stroke-color': '#ffffff',
+                }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {livePosition && (
+            <GeoJSONSource id="user-pos" data={userGeoJson}>
+              {isLiveRecording && activeRoute.length >= 2 ? (
+                <>
+                  <Layer
+                    id="user-pos-nav-halo"
+                    type="circle"
+                    paint={{
+                      'circle-radius': 15,
+                      'circle-color': '#ffffff',
+                      'circle-opacity': 0.92,
+                    }}
+                  />
+                  <Layer
+                    id="user-pos-nav-arrow"
+                    type="symbol"
+                    layout={{
+                      'text-field': '▲',
+                      'text-size': 18,
+                      'text-rotate': ['get', 'heading'],
+                      'text-rotation-alignment': 'map',
+                      'text-allow-overlap': true,
+                      'text-ignore-placement': true,
+                    }}
+                    paint={{
+                      'text-color': '#2563eb',
+                      'text-halo-color': '#ffffff',
+                      'text-halo-width': 2,
+                    }}
+                  />
+                </>
+              ) : (
+                <>
+                  <Layer
+                    id="user-pos-halo"
+                    type="circle"
+                    paint={{
+                      'circle-radius': 11,
+                      'circle-color': '#ffffff',
+                      'circle-opacity': 0.95,
+                    }}
+                  />
+                  <Layer
+                    id="user-pos-dot"
+                    type="circle"
+                    paint={{
+                      'circle-radius': 7.5,
+                      'circle-color': '#2563eb',
+                    }}
+                  />
+                </>
+              )}
+            </GeoJSONSource>
+          )}
+        </Map>
+
+        <SkiaFogOverlay
+          ref={fogRef}
+          visible={fogEnabled}
+          width={mapSize.width}
+          height={mapSize.height}
+          initialViewState={initialViewState}
           padding={activePadding}
-          duration={500}
+          activities={activities}
+          liveTrail={liveTrail}
+          livePosition={livePosition}
+          activeRoute={activeRoute}
+          completedRoute={completedRoute}
+          drawnPolygon={drawnPolygon}
+          destinationPoint={destinationPoint}
+          isLiveRecording={isLiveRecording}
+          gapFill={gapFill}
         />
 
-        {cityPolygons && (
-          <GeoJSONSource id="analytics-cities" data={cityPolygons}>
-            <Layer
-              id="analytics-cities-fill"
-              type="fill"
-              paint={{ 'fill-color': ['get', 'color'], 'fill-opacity': 0.14 }}
-            />
-            <Layer
-              id="analytics-cities-line"
-              type="line"
-              paint={{ 'line-color': ['get', 'color'], 'line-width': 2.5 }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {cityBadges.map((b) => (
-          <Marker key={b.id} id={`badge-${b.id}`} lngLat={b.coord} anchor="center">
-            <Pressable
-              onPress={() => onCityBadgePress?.(b.id)}
-              style={[styles.cityBadge, { backgroundColor: b.color }]}
-            >
-              <Text style={styles.cityBadgeText}>{b.label}</Text>
-            </Pressable>
-          </Marker>
-        ))}
-
-        {uncoveredStreets && (
-          <GeoJSONSource id="analytics-uncovered" data={uncoveredStreets}>
-            <Layer
-              id="analytics-uncovered-line"
-              type="line"
-              paint={{ 'line-color': '#94a3b8', 'line-width': 1.8, 'line-opacity': 0.8 }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {coveredStreets && (
-          <GeoJSONSource id="analytics-covered" data={coveredStreets}>
-            <Layer
-              id="analytics-covered-line"
-              type="line"
-              paint={{ 'line-color': '#16a34a', 'line-width': 3.2, 'line-opacity': 0.95 }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {showActivityTracks && activities.length > 0 && (
-          <GeoJSONSource id="activity-tracks" data={activityTracksGeoJson}>
-            <Layer
-              id="activity-tracks-line"
-              type="line"
-              paint={{
-                'line-color': stravaColor,
-                'line-width': 3,
-                'line-opacity': stravaOpacity,
-              }}
-              layout={{
-                'line-cap': 'round',
-                'line-join': 'round',
-              }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {gapFill && (
-          <GeoJSONSource id="gapfill-rings" data={gapFillGeoJson}>
-            <Layer
-              id="gapfill-rings-fill"
-              type="fill"
-              filter={['all', ['==', ['geometry-type'], 'Polygon'], ['==', ['get', 'selected'], true]]}
-              paint={{ 'fill-color': '#10b981', 'fill-opacity': 0.16 }}
-            />
-            <Layer
-              id="gapfill-rings-other"
-              type="line"
-              filter={['all', ['==', ['geometry-type'], 'Polygon'], ['==', ['get', 'selected'], false]]}
-              paint={{
-                'line-color': '#94a3b8',
-                'line-width': 1.5,
-                'line-opacity': 0.7,
-                'line-dasharray': [4, 4],
-              }}
-            />
-            <Layer
-              id="gapfill-rings-selected-casing"
-              type="line"
-              filter={['all', ['==', ['geometry-type'], 'Polygon'], ['==', ['get', 'selected'], true]]}
-              paint={{
-                'line-color': '#ffffff',
-                'line-width': 5.5,
-                'line-opacity': 0.9,
-              }}
-            />
-            <Layer
-              id="gapfill-rings-selected"
-              type="line"
-              filter={['all', ['==', ['geometry-type'], 'Polygon'], ['==', ['get', 'selected'], true]]}
-              paint={{
-                'line-color': '#10b981',
-                'line-width': 3,
-              }}
-            />
-            <Layer
-              id="gapfill-center-pin"
-              type="circle"
-              filter={['==', ['geometry-type'], 'Point']}
-              paint={{
-                'circle-radius': 8,
-                'circle-color': '#10b981',
-                'circle-stroke-width': 3,
-                'circle-stroke-color': '#ffffff',
-              }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {drawnPolygon.length > 0 && (
-          <GeoJSONSource id="drawn-area" data={drawnGeoJson}>
-            <Layer
-              id="drawn-area-fill"
-              type="fill"
-              filter={['==', ['geometry-type'], 'Polygon']}
-              paint={{ 'fill-color': '#4a6b46', 'fill-opacity': 0.18 }}
-            />
-            <Layer
-              id="drawn-area-line"
-              type="line"
-              filter={['any', ['==', ['geometry-type'], 'Polygon'], ['==', ['geometry-type'], 'LineString']]}
-              paint={{ 'line-color': '#4a6b46', 'line-width': 3 }}
-            />
-            <Layer
-              id="drawn-area-vertices"
-              type="circle"
-              filter={['==', ['geometry-type'], 'Point']}
-              paint={{
-                'circle-radius': 6,
-                'circle-color': '#ffffff',
-                'circle-stroke-width': 2.5,
-                'circle-stroke-color': '#4a6b46',
-              }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {completedRoute.length >= 2 && (
-          <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
-            <Layer
-              id="completed-route-line"
-              type="line"
-              paint={{
-                'line-color': '#86efac',
-                'line-width': 5,
-                'line-opacity': 0.65,
-              }}
-              layout={{
-                'line-cap': 'round',
-                'line-join': 'round',
-              }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {activeRoute.length >= 2 && (
-          <GeoJSONSource id="active-route" data={routeGeoJson}>
-            <Layer
-              id="active-route-casing"
-              type="line"
-              paint={{
-                'line-color': '#ffffff',
-                'line-width': 8,
-                'line-opacity': 0.9,
-              }}
-              layout={{
-                'line-cap': 'round',
-                'line-join': 'round',
-              }}
-            />
-            <Layer
-              id="active-route-line"
-              type="line"
-              paint={{
-                'line-color': isLiveRecording ? '#16a34a' : '#2563eb',
-                'line-width': 5,
-              }}
-              layout={{
-                'line-cap': 'round',
-                'line-join': 'round',
-              }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {completedRoute.length >= 2 && (
-          <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
-            <Layer
-              id="completed-route-line"
-              type="line"
-              paint={{
-                'line-color': '#86efac',
-                'line-width': 5,
-                'line-opacity': 0.65,
-              }}
-              layout={{
-                'line-cap': 'round',
-                'line-join': 'round',
-              }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {activeRoute.length >= 2 && (
-          <GeoJSONSource id="active-route-arrows" data={routeArrowsGeoJson}>
-            <Layer
-              id="active-route-arrows-symbol"
-              type="symbol"
-              layout={{
-                'text-field': '▲',
-                'text-size': 12,
-                'text-rotate': ['get', 'bearing'],
-                'text-rotation-alignment': 'map',
-                'text-allow-overlap': true,
-                'text-ignore-placement': true,
-              }}
-              paint={{
-                'text-color': '#ffffff',
-                'text-halo-color': isLiveRecording ? '#15803d' : '#1d4ed8',
-                'text-halo-width': 1.5,
-              }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {completedRoute.length >= 2 && (
-          <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
-            <Layer
-              id="completed-route-line"
-              type="line"
-              paint={{
-                'line-color': '#86efac',
-                'line-width': 5,
-                'line-opacity': 0.65,
-              }}
-              layout={{
-                'line-cap': 'round',
-                'line-join': 'round',
-              }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {activeRoute.length >= 2 && (
-          <GeoJSONSource id="active-route-ends" data={routeEndsGeoJson}>
-            <Layer
-              id="active-route-ends-circle"
-              type="circle"
-              paint={{
-                'circle-radius': 10,
-                'circle-color': ['get', 'color'],
-                'circle-stroke-width': 2.5,
-                'circle-stroke-color': '#ffffff',
-              }}
-            />
-            <Layer
-              id="active-route-ends-label"
-              type="symbol"
-              layout={{
-                'text-field': ['get', 'label'],
-                'text-size': 10,
-                'text-allow-overlap': true,
-                'text-ignore-placement': true,
-              }}
-              paint={{
-                'text-color': '#ffffff',
-              }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {previewPosition && (
-          <GeoJSONSource id="preview-pos" data={previewGeoJson}>
-            <Layer
-              id="preview-pos-halo"
-              type="circle"
-              paint={{
-                'circle-radius': 12,
-                'circle-color': '#ffffff',
-                'circle-opacity': 0.95,
-              }}
-            />
-            <Layer
-              id="preview-pos-dot"
-              type="circle"
-              paint={{
-                'circle-radius': 8,
-                'circle-color': '#16a34a',
-              }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {destinationPoint && (
-          <GeoJSONSource id="nav-dest" data={destinationGeoJson}>
-            <Layer
-              id="nav-dest-dot"
-              type="circle"
-              paint={{
-                'circle-radius': 9,
-                'circle-color': '#ef4444',
-                'circle-stroke-width': 3,
-                'circle-stroke-color': '#ffffff',
-              }}
-            />
-          </GeoJSONSource>
-        )}
-
-        {livePosition && (
-          <GeoJSONSource id="user-pos" data={userGeoJson}>
-            {isLiveRecording && activeRoute.length >= 2 ? (
-              <>
-                <Layer
-                  id="user-pos-nav-halo"
-                  type="circle"
-                  paint={{
-                    'circle-radius': 15,
-                    'circle-color': '#ffffff',
-                    'circle-opacity': 0.92,
-                  }}
-                />
-                <Layer
-                  id="user-pos-nav-arrow"
-                  type="symbol"
-                  layout={{
-                    'text-field': '▲',
-                    'text-size': 18,
-                    'text-rotate': ['get', 'heading'],
-                    'text-rotation-alignment': 'map',
-                    'text-allow-overlap': true,
-                    'text-ignore-placement': true,
-                  }}
-                  paint={{
-                    'text-color': '#2563eb',
-                    'text-halo-color': '#ffffff',
-                    'text-halo-width': 2,
-                  }}
-                />
-              </>
-            ) : (
-              <>
-                <Layer
-                  id="user-pos-halo"
-                  type="circle"
-                  paint={{
-                    'circle-radius': 11,
-                    'circle-color': '#ffffff',
-                    'circle-opacity': 0.95,
-                  }}
-                />
-                <Layer
-                  id="user-pos-dot"
-                  type="circle"
-                  paint={{
-                    'circle-radius': 7.5,
-                    'circle-color': '#2563eb',
-                  }}
-                />
-              </>
-            )}
-          </GeoJSONSource>
-        )}
-      </Map>
-
-      <SkiaFogOverlay
-        ref={fogRef}
-        visible={fogEnabled}
-        width={mapSize.width}
-        height={mapSize.height}
-        initialViewState={initialViewState}
-        padding={activePadding}
-        activities={activities}
-        liveTrail={liveTrail}
-        livePosition={livePosition}
-        activeRoute={activeRoute}
-        completedRoute={completedRoute}
-        drawnPolygon={drawnPolygon}
-        destinationPoint={destinationPoint}
-        previewPosition={previewPosition}
-        isLiveRecording={isLiveRecording}
-        gapFill={gapFill}
-      />
-    </View>
-  );
-};
+        <SkiaPreviewDot
+          ref={previewDotRef}
+          width={mapSize.width}
+          height={mapSize.height}
+          initialViewState={initialViewState}
+          padding={activePadding}
+        />
+      </View>
+    );
+  },
+);
 
 const styles = StyleSheet.create({
   container: { flex: 1 },

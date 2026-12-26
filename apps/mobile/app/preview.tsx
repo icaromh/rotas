@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { buildCumulativeDistances, decodeRoute } from '@rotas/core';
-import { RotasMap, type FocusTarget } from '../src/map/RotasMap';
+import { RotasMap, type RotasMapRef } from '../src/map/RotasMap';
 import { RoutePreviewPlayer } from '../src/components/RoutePreviewPlayer';
 import { useMobileStore } from '../src/store/useMobileStore';
 import { shareRecordedGpx } from '../src/utils/stravaGpx';
@@ -25,23 +25,22 @@ export default function SharedPreviewScreen() {
     return cum.length > 0 ? cum[cum.length - 1] : 0;
   }, [path]);
 
-  const [previewPos, setPreviewPos] = useState<{ lat: number; lng: number } | null>(null);
-  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
+  const mapRef = useRef<RotasMapRef>(null);
   const [isExporting, setIsExporting] = useState(false);
   const lastPreviewCamRef = useRef<number>(0);
 
   const handlePreviewPositionChange = useCallback(
     (pos: { lat: number; lng: number } | null, follow: boolean) => {
-      setPreviewPos(pos);
+      mapRef.current?.setPreviewPosition(pos);
       if (pos && follow) {
         const now = Date.now();
-        if (now - lastPreviewCamRef.current >= 250) {
+        if (now - lastPreviewCamRef.current >= 750) {
           lastPreviewCamRef.current = now;
-          setFocusTarget({ lat: pos.lat, lng: pos.lng, zoom: 15.5, nonce: now });
+          mapRef.current?.flyTo(pos.lat, pos.lng, 15.5, 700, 'linear');
         }
       }
     },
-    []
+    [],
   );
 
   const centerCoord: [number, number] =
@@ -60,7 +59,7 @@ export default function SharedPreviewScreen() {
       const now = Date.now();
       await shareRecordedGpx(
         path.map((p, i) => ({ lat: p.lat, lng: p.lng, ts: now + i * 5000 })),
-        { name: t('mobile.sharedRouteTitle'), sport: sportMode }
+        { name: t('mobile.sharedRouteTitle'), sport: sportMode },
       );
       showToast(t('mobile.gpxReady'), 'success');
     } finally {
@@ -70,12 +69,7 @@ export default function SharedPreviewScreen() {
 
   return (
     <View style={styles.root}>
-      <RotasMap
-        activeRoute={path}
-        previewPosition={previewPos}
-        focusTarget={focusTarget}
-        centerCoord={centerCoord}
-      />
+      <RotasMap ref={mapRef} activeRoute={path} centerCoord={centerCoord} />
 
       <SafeAreaView style={styles.topBar} edges={['top']}>
         <Pressable onPress={() => router.back()} style={styles.backBtn}>

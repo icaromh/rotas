@@ -50,7 +50,6 @@ interface Props {
   completedRoute?: LatLng[];
   drawnPolygon?: LatLng[];
   destinationPoint?: LatLng | null;
-  previewPosition?: LatLng | null;
   isLiveRecording?: boolean;
   gapFill?: { center: LatLng; targetKm: number } | null;
   completedBlocks?: GeoJSON.Feature<GeoJSON.Polygon>[];
@@ -58,17 +57,11 @@ interface Props {
 
 // Moody cool-slate cloud billows over dark unexplored fog (high contrast vs. warm cream streets)
 const CLOUD_BILLOW_MATRIX = [
-  0, 0, 0, 0, 0.62,
-  0, 0, 0, 0, 0.72,
-  0, 0, 0, 0, 0.86,
-  1.45, 0, 0, 0, -0.52,
+  0, 0, 0, 0, 0.62, 0, 0, 0, 0, 0.72, 0, 0, 0, 0, 0.86, 1.45, 0, 0, 0, -0.52,
 ];
 
 const CLOUD_SHADOW_MATRIX = [
-  0, 0, 0, 0, 0.08,
-  0, 0, 0, 0, 0.13,
-  0, 0, 0, 0, 0.22,
-  1.3, 0, 0, 0, -0.42,
+  0, 0, 0, 0, 0.08, 0, 0, 0, 0, 0.13, 0, 0, 0, 0, 0.22, 1.3, 0, 0, 0, -0.42,
 ];
 
 const EARTH_CIRCUMFERENCE_M = 40_075_016.686;
@@ -113,12 +106,11 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
       completedRoute = [],
       drawnPolygon = [],
       destinationPoint = null,
-      previewPosition = null,
       isLiveRecording = false,
       gapFill,
       completedBlocks = [],
     },
-    ref
+    ref,
   ) => {
     const [viewState, setViewState] = useState<MapViewState>(initialViewState);
 
@@ -129,7 +121,7 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
           setViewState(next);
         },
       }),
-      []
+      [],
     );
 
     // Precompute normalized Mercator coordinates & bounding boxes ONCE when activities change
@@ -172,7 +164,6 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
       routeStartPt,
       routeEndPt,
       destPt,
-      previewPt,
       drawPath,
       drawClosed,
       drawVertexPts,
@@ -191,7 +182,6 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
           routeStartPt: null,
           routeEndPt: null,
           destPt: null,
-          previewPt: null,
           drawPath: null,
           drawClosed: false,
           drawVertexPts: [] as [number, number][],
@@ -284,10 +274,7 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
             lastX = sx;
             lastY = sy;
             started = true;
-          } else if (
-            i === n - 2 ||
-            Math.abs(sx - lastX) + Math.abs(sy - lastY) >= minStepPx
-          ) {
+          } else if (i === n - 2 || Math.abs(sx - lastX) + Math.abs(sy - lastY) >= minStepPx) {
             pathBuilder.lineTo(sx, sy);
             lastX = sx;
             lastY = sy;
@@ -351,7 +338,7 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
           const angle = (i / steps) * Math.PI * 2;
           const p = projectNorm(
             lngToNormX(gapFill.center.lng + Math.cos(angle) * lngDeg),
-            latToNormY(gapFill.center.lat + Math.sin(angle) * latDeg)
+            latToNormY(gapFill.center.lat + Math.sin(angle) * latDeg),
           );
           if (!p) continue;
           if (!started) {
@@ -436,7 +423,6 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
       const endPt =
         activeRoute.length >= 2 ? projectLatLng(activeRoute[activeRoute.length - 1]) : null;
       const destScreenPt = destinationPoint ? projectLatLng(destinationPoint) : null;
-      const previewScreenPt = previewPosition ? projectLatLng(previewPosition) : null;
 
       let drawPathBuilt = null;
       const drawVerts: [number, number][] = [];
@@ -471,7 +457,6 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
         routeStartPt: startPt,
         routeEndPt: endPt,
         destPt: destScreenPt,
-        previewPt: previewScreenPt,
         drawPath: drawPathBuilt,
         drawClosed: drawnPolygon.length >= 3,
         drawVertexPts: drawVerts,
@@ -489,7 +474,6 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
       completedRoute,
       drawnPolygon,
       destinationPoint,
-      previewPosition,
       gapFill,
       completedBlocks,
     ]);
@@ -549,9 +533,7 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
         {/* Drawn Area polygon rendered crisply above clouds */}
         {drawPath && (
           <Group>
-            {drawClosed && (
-              <Path path={drawPath} style="fill" color="rgba(74, 107, 70, 0.22)" />
-            )}
+            {drawClosed && <Path path={drawPath} style="fill" color="rgba(74, 107, 70, 0.22)" />}
             <Path path={drawPath} style="stroke" strokeWidth={5} color="rgba(255,255,255,0.9)" />
             <Path path={drawPath} style="stroke" strokeWidth={3} color="#4a6b46" />
           </Group>
@@ -567,7 +549,12 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
         {gapRingPath && (
           <Group>
             <Path path={gapRingPath} style="fill" color="rgba(16, 185, 129, 0.14)" />
-            <Path path={gapRingPath} style="stroke" strokeWidth={5} color="rgba(255, 255, 255, 0.92)" />
+            <Path
+              path={gapRingPath}
+              style="stroke"
+              strokeWidth={5}
+              color="rgba(255, 255, 255, 0.92)"
+            />
             <Path path={gapRingPath} style="stroke" strokeWidth={2.8} color="#10b981" />
           </Group>
         )}
@@ -638,14 +625,6 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
           </Group>
         )}
 
-        {/* Animated preview cursor above clouds */}
-        {previewPt && (
-          <Group>
-            <Circle cx={previewPt[0]} cy={previewPt[1]} r={12} color="#ffffff" />
-            <Circle cx={previewPt[0]} cy={previewPt[1]} r={8} color="#16a34a" />
-          </Group>
-        )}
-
         {/* Live GPS blue dot rendered crisply above clouds */}
         {liveDot && (
           <Group>
@@ -655,5 +634,5 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
         )}
       </Canvas>
     );
-  }
+  },
 );
