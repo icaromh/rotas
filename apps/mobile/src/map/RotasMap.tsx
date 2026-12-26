@@ -601,7 +601,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
               tiles={[fogTileUrl]}
               tileSize={256}
               minzoom={0}
-              maxzoom={18}
+              maxzoom={16}
             >
               <Layer
                 id="fog-tiles-layer"
