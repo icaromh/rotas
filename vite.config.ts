@@ -15,6 +15,33 @@ export default defineConfig(({ mode }) => {
       ...(!isTest ? [cloudflare()] : []),
       VitePWA({
         registerType: 'prompt',
+        includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+        manifest: {
+          name: 'Rotas',
+          short_name: 'Rotas',
+          description: 'Explore Every Inch — route planning, Fog of War, and live GPS tracking.',
+          theme_color: '#f4f1ea',
+          background_color: '#f4f1ea',
+          display: 'standalone',
+          icons: [
+            {
+              src: '/pwa-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+            },
+            {
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+            },
+            {
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any maskable',
+            },
+          ],
+        },
         workbox: {
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           cleanupOutdatedCaches: true,

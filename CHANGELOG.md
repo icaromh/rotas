@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [2.26.4] - 2026-12-26
+### Fixed
+- **iOS & PWA PNG App Icons (`index.html`, `vite.config.ts`, `public/apple-touch-icon.png`, `public/pwa-192x192.png`, `public/pwa-512x512.png`)**: Generated centered PNG icons from `logo.svg` on the Rotas cream background (`#f4f1ea`) and registered `apple-touch-icon` + Web App Manifest icons so saving to the iOS/Android Home Screen displays the Rotas logo instead of a fallback letter.
+
 ## [2.26.3] - 2026-12-26
 ### Fixed
 - **Persistent Default Sport Mode & Always-Visible Planner GPS Button (`useAppStore.ts`, `Planner.tsx`, `MapContainer.tsx`)**:
