@@ -284,10 +284,10 @@ export async function handlePlanRequest(
 
   const name =
     body.requestType === 'gap_fill'
-      ? `${body.targetDistanceKm} km Gap Fill`
+      ? `${body.targetDistanceKm} km gap fill`
       : body.requestType === 'navigate_ab'
-        ? 'Novelty Navigation'
-        : 'Area Exploration';
+        ? 'Novelty navigation'
+        : 'Area exploration';
 
   return Response.json({
     name,

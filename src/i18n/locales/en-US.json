@@ -65,7 +65,8 @@
     },
     "avoidCompleted": "Avoid completed streets",
     "avoidCompletedHelp": "Skip streets you already walked or rode in your imported Strava/GPX activities, using them only as bridges when needed.",
-    "save": "Save settings"
+    "save": "Save settings",
+    "closeLoop": "Close loop"
   },
   "about": {
     "title": "About Rotas",
@@ -169,7 +170,8 @@
     "signInShort": "Sign in",
     "signOut": "Sign out",
     "guestNotice": "Saved locally only",
-    "genericError": "Authentication failed. Please try again."
+    "genericError": "Authentication failed. Please try again.",
+    "createAccount": "Create account"
   },
   "coverage": {
     "title": "City progress",
@@ -368,5 +370,9 @@
     "safetyStrict": "Strict",
     "invalidSharedLink": "Invalid or empty shared route link.",
     "sharedRouteTitle": "Shared route"
+  },
+  "results": {
+    "navigateLive": "Navigate live",
+    "newPlan": "New plan"
   }
 }

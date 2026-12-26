@@ -65,7 +65,8 @@
     },
     "avoidCompleted": "Evitar ruas já percorridas",
     "avoidCompletedHelp": "Ignora ruas que você já percorreu nas suas atividades do Strava/GPX, usando-as apenas como ponte quando necessário.",
-    "save": "Salvar ajustes"
+    "save": "Salvar ajustes",
+    "closeLoop": "Fechar circuito"
   },
   "about": {
     "title": "Sobre o Rotas",
@@ -169,7 +170,8 @@
     "signInShort": "Entrar",
     "signOut": "Sair",
     "guestNotice": "Salvo apenas localmente",
-    "genericError": "Falha na autenticação. Tente novamente."
+    "genericError": "Falha na autenticação. Tente novamente.",
+    "createAccount": "Criar conta"
   },
   "coverage": {
     "title": "Progresso por cidade",
@@ -368,5 +370,9 @@
     "safetyStrict": "Estrito",
     "invalidSharedLink": "Link de rota compartilhada inválido ou vazio.",
     "sharedRouteTitle": "Rota compartilhada"
+  },
+  "results": {
+    "navigateLive": "Navegar ao vivo",
+    "newPlan": "Novo plano"
   }
 }
