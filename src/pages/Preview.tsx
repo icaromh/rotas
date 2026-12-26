@@ -55,7 +55,7 @@ export const Preview: React.FC = () => {
         posthog.captureException(err);
       }
     }
-  }, [route, name, mode, distance]);
+  }, [route, name, mode, distance, posthog, setSportMode]);
 
 
   return (

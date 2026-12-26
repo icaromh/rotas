@@ -17,8 +17,6 @@ import { usePostHog } from 'posthog-js/react';
 export const Planner: React.FC = () => {
   const sportMode = useAppStore(state => state.sportMode);
   const setSportMode = useAppStore(state => state.setSportMode);
-  const bufferMeters = useAppStore(state => state.bufferMeters);
-  const safetyPreference = useAppStore(state => state.safetyPreference);
   const closeLoop = useAppStore(state => state.closeLoop);
   const { t } = useTranslation();
   const posthog = usePostHog();
@@ -64,6 +62,10 @@ export const Planner: React.FC = () => {
   const lastFetchKeyRef = useRef<string>('');
   const lastGapFillRef = useRef<{ startPoint: { lat: number; lng: number }; targetDistanceKm: number } | null>(null);
   const workerRef = useRef<Worker | null>(null);
+  const tRef = useRef(t);
+  tRef.current = t;
+  const posthogRef = useRef(posthog);
+  posthogRef.current = posthog;
 
   const roadNetworkMutation = useMutation({
     mutationFn: ({ polygon, mode, bufferMeters, safety }: any) =>
@@ -89,23 +91,25 @@ export const Planner: React.FC = () => {
         setLoader({ isLoading: false, title: '', subtitle: '' });
         setPlanningState({ active: false, polygon: null, roads: null });
         setIsDoneMode(true);
-        posthog.capture('route_generated', {
+        const state = useAppStore.getState();
+        posthogRef.current.capture('route_generated', {
           sport_mode: activeMode,
           distance_km: distance,
           neighborhood_name: currentNeighborhoodNameRef.current,
-          buffer_meters: bufferMeters,
-          safety_preference: safetyPreference,
+          buffer_meters: state.bufferMeters,
+          safety_preference: state.safetyPreference,
           waypoint_count: path.length,
         });
       } else if (type === 'error') {
-        const displayMsg = code === 'ALL_COMPLETED' ? t('planner.allCompleted') : (t('planner.errorGeneration') + ' ' + message);
+        const state = useAppStore.getState();
+        const displayMsg = code === 'ALL_COMPLETED' ? tRef.current('planner.allCompleted') : (tRef.current('planner.errorGeneration') + ' ' + message);
         alert(displayMsg);
         setLoader({ isLoading: false, title: '', subtitle: '' });
         setPlanningState({ active: false, polygon: null, roads: null });
-        posthog.capture('route_generation_failed', {
+        posthogRef.current.capture('route_generation_failed', {
           sport_mode: activeMode,
-          buffer_meters: bufferMeters,
-          safety_preference: safetyPreference,
+          buffer_meters: state.bufferMeters,
+          safety_preference: state.safetyPreference,
           error_message: message,
         });
       }

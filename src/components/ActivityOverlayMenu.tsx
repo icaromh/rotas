@@ -56,6 +56,10 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
   }, [setUser]);
 
   const setPendingSyncCount = useAppStore((state) => state.setPendingSyncCount);
+  const onPathsFetchedRef = useRef(onPathsFetched);
+  onPathsFetchedRef.current = onPathsFetched;
+  const setShowPathsRef = useRef(setShowPaths);
+  setShowPathsRef.current = setShowPaths;
 
   // Automatically load synced or local activities and flush any offline pending uploads
   useEffect(() => {
@@ -81,15 +85,15 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
           setPendingSyncCount(stillPending.length);
           setActivities(merged);
           if (merged.length > 0) {
-            onPathsFetched?.(activitiesToFeatureCollection(merged));
-            setShowPaths?.(true);
+            onPathsFetchedRef.current?.(activitiesToFeatureCollection(merged));
+            setShowPathsRef.current?.(true);
           }
         } else {
           if (cancelled) return;
           setActivities(local);
           if (local.length > 0) {
-            onPathsFetched?.(activitiesToFeatureCollection(local));
-            setShowPaths?.(true);
+            onPathsFetchedRef.current?.(activitiesToFeatureCollection(local));
+            setShowPathsRef.current?.(true);
           }
         }
       } catch (err) {

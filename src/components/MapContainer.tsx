@@ -381,20 +381,19 @@ export const MapContainer: React.FC<Props> = ({
     }
   }, []);
 
-  const FOG_HIDDEN_LAYERS = [
-    'landuse',
-    'park-lowzoom',
-    'landcover',
-    'building-flat',
-    'building-3d',
-    'cycleway-case',
-    'cycleway',
-    'rail',
-    'water-edge',
-  ];
-
   const syncFogLayer = useCallback(
     (map: maplibregl.Map) => {
+      const FOG_HIDDEN_LAYERS = [
+        'landuse',
+        'park-lowzoom',
+        'landcover',
+        'building-flat',
+        'building-3d',
+        'cycleway-case',
+        'cycleway',
+        'rail',
+        'water-edge',
+      ];
       const shouldShowFog = fogModeRef.current && (showStravaRef.current || liveExploreRef.current);
 
       // Simplify basemap to clean streets + labels when Fog of War is active
