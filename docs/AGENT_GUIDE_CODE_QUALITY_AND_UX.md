@@ -1,0 +1,54 @@
+# Agent Guide: Code Quality, React Hooks & UX Standards
+
+Shared conventions and hard-won lessons across the Rotas monorepo (`src/` Web PWA, `worker/` Cloudflare Worker, `packages/core/`, and `apps/mobile/`).
+
+---
+
+## 1. Linting, Formatting & Pre-Commit Checks
+
+- **Tools:** `oxlint` + `oxfmt` (replaced ESLint/Prettier for speed), enforced automatically via `.husky/pre-commit` + `lint-staged`.
+- **Before every commit**, verify:
+  ```bash
+  pnpm --filter @rotas/core exec tsc --noEmit && \
+  pnpm --filter @rotas/mobile exec tsc --noEmit && \
+  pnpm run lint
+  ```
+- Do not bypass pre-commit hooks (`--no-verify`).
+
+---
+
+## 2. React `useEffect` & State Management Guardrails
+
+Lessons from auditing and fixing real crashes/loops in Rotas:
+
+1. **Never put unstable inline callbacks in `useEffect` dependencies:**
+   - Passing `onPositionChange={(pos) => ...}` directly into a child `useEffect([..., onPositionChange])` causes infinite render loops and crashes (e.g., `RoutePreviewPlayer`). Store callbacks in a ref (`onPositionChangeRef.current = onPositionChange`) and read the ref inside effects.
+2. **Always clean up async effects & animation frames:**
+   - Use a `let cancelled = false` guard for async fetches and cancel `requestAnimationFrame`, `setInterval`, and native listeners in the cleanup function.
+3. **Avoid high-frequency `setState` in heavy subtrees:**
+   - Keep 60 fps updates (GPS camera pan, route preview dot) in imperative refs or `Animated.Value`s. Throttle React UI text/scrubber state updates to ~15 fps (`66ms`).
+4. **Never leave duplicate `GeoJSONSource` IDs:**
+   - MapLibre silently drops or glitches when two `<GeoJSONSource>` components share an `id` (e.g., `completed-route`).
+
+---
+
+## 3. Product & UX Standards
+
+1. **Sentence case everywhere:**
+   - Capitalize only the first letter of labels, buttons, and headings (e.g., `"Navigate live"`, `"Fog of war"`, `"Gap fill"`), never Title Case (`"Navigate Live"`).
+2. **Immediate async feedback:**
+   - Every button that triggers an async operation (login, route planning, syncing, saving, refreshing) must immediately display a loading indicator and prevent double-taps.
+3. **Localization (`react-i18next`):**
+   - Never hardcode user-visible strings in web or mobile components. Always add keys to all three locales (`en-US.json`, `pt-BR.json`, `es-ES.json`) and keep web + mobile dictionaries in sync.
+4. **Fog of War visual hierarchy:**
+   - When Fog of War is enabled, keep the basemap minimal (hide house numbers and cluttering bike-lane lines; keep street names legible).
+   - Use high-contrast dark slate clouds over warm cream cleared streets.
+   - Routes, directional arrows, A/B pins, drawn areas, Gap Fill rings, and the live GPS marker/chevron must always render **above** the clouds.
+5. **Planner & Live (Record) ergonomics:**
+   - Persist the user's selected sport (`walk` / `bike`) as their default across sessions.
+   - Provide a GPS recenter button on both Planner and Live (even when not actively recording).
+   - In Live mode: label the action **"Record"** (not "Start Live"), keep the bottom tab bar visible until recording starts, tilt ~45° with the user cursor in the lower third above the Stop bar, render a rotated blue navigation chevron when following a planned route, show a confirmation summary sheet on Stop before saving, and support GPX export (for Strava).
+6. **Analytics:**
+   - Show **cities only** (exclude comarca/county-level divisions like Barcelonès).
+   - Hide noisy basemap city labels, app logo, and raw paths on the Analytics map.
+   - Cache city polygons/coverage locally for instant load; fetch individual street geometries on click.

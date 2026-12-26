@@ -11,3 +11,15 @@
 - **Database Migrations Requirement**: Any and all changes to the database (new tables, columns, functions, etc.) MUST ALWAYS follow the Supabase migrations standard. You must always create a new `.sql` file with a timestamp (format `YYYYMMDDHHMMSS_migration_name.sql`) in the `supabase/migrations/` folder documenting the change, and NEVER alter schemas directly via loose commands or overwriting old files. To apply migrations in production or linked environments, use the `pnpm run db:push` or `pnpm run db:migrate` scripts.
 
 - **Local Troubleshooting Requirement**: When helping to debug stuck queues (pgmq) or permission issues (such as 42501 errors in local tables) during local development with Supabase, recommend and use the command `npx supabase db reset`. This clears defective database states and ensures the clean re-application of permissions and migrations, which usually resolves background execution failures.
+
+## Engineering Guides & Critical Guardrails
+
+Before working on mobile iOS, maps/Skia, React hooks, or UI copy, read the detailed guides:
+- `docs/AGENT_GUIDE_MOBILE_IOS.md` — Expo SDK 58 / iOS Release builds under pnpm, Skia Metal offscreen textures, MapLibre + Skia layering, auth persistence, and deploying to `IcoPhone`.
+- `docs/AGENT_GUIDE_CODE_QUALITY_AND_UX.md` — `oxlint`/`oxfmt` pre-commit checks, `useEffect` safety rules, Sentence Case copy, async button feedback, Fog of War hierarchy, Live/Record, and Analytics standards.
+
+Top non-negotiable gotchas:
+- **Canonical API URL:** Always use `https://www.rotas.cc` (never `https://rotas.cc`, whose 308 redirect causes iOS to strip `Authorization` headers).
+- **Skia Metal offscreen images:** Always call `snapshot.makeNonTextureImage()` after `Skia.Surface.MakeOffscreen().makeImageSnapshot()` or `<SkiaImage>` renders transparent on iOS.
+- **No duplicate MapLibre + Skia overlays:** When `fogEnabled` is `true`, render routes/markers/chevron only in `SkiaFogOverlay` and gate matching MapLibre `GeoJSONSource`s on `!fogEnabled`.
+- **Sentence case & async feedback:** Use sentence case for all UI text (no Title Case) and show immediate loading/disabled states on all async buttons.
