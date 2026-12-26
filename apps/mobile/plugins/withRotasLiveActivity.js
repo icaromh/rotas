@@ -1,4 +1,4 @@
-const { withInfoPlist } = require('@expo/config-plugins');
+const { withInfoPlist } = require('expo/config-plugins');
 
 /**
  * Expo Config Plugin enabling iOS Live Activities (ActivityKit) & background
