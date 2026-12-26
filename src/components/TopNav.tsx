@@ -54,7 +54,7 @@ export const TopNav: React.FC<Props> = ({
       <nav
         className={`${
           floatingMobile ? 'hidden md:flex' : 'flex'
-        } h-14 md:h-16 bg-[#f4f1ea] border-b border-[#e5e0d4] items-center justify-between px-3 md:px-6 z-[9999] shrink-0 shadow-sm relative`}
+        } min-h-14 md:h-16 pt-[env(safe-area-inset-top)] md:pt-0 bg-[#f4f1ea] border-b border-[#e5e0d4] items-center justify-between px-3 md:px-6 z-[9999] shrink-0 shadow-sm relative`}
       >
         <div className="flex items-center gap-4 md:gap-7 min-w-0">
           <Link to="/" className="flex items-center gap-2 hover:opacity-85 transition-opacity shrink-0">
@@ -170,7 +170,7 @@ export const TopNav: React.FC<Props> = ({
 
       {/* Mobile Floating Top-Right Controls on Full-Bleed Map Pages (Planner) */}
       {floatingMobile && (
-        <div className="md:hidden fixed top-[max(12px,env(safe-area-inset-top))] right-3 z-[1003] flex items-center gap-2 pointer-events-auto">
+        <div className="md:hidden fixed top-[calc(env(safe-area-inset-top)+12px)] right-3 z-[1003] flex items-center gap-2 pointer-events-auto">
           <div className="bg-white/95 backdrop-blur-md rounded-full shadow-lg border border-gray-200/80 p-0.5">
             <ActivityOverlayMenu
               onPathsFetched={onStravaPathsFetched}
@@ -206,7 +206,7 @@ export const TopNav: React.FC<Props> = ({
       {floatingMobile && isUserMenuOpen && user && (
         <div
           ref={userMenuRef}
-          className="md:hidden fixed top-[calc(max(12px,env(safe-area-inset-top))+52px)] right-3 w-56 bg-white rounded-2xl shadow-2xl border border-gray-200 p-3 z-[1005] flex flex-col gap-1.5"
+          className="md:hidden fixed top-[calc(env(safe-area-inset-top)+64px)] right-3 w-56 bg-white rounded-2xl shadow-2xl border border-gray-200 p-3 z-[1005] flex flex-col gap-1.5"
         >
           <div className="flex flex-col pb-2 border-b border-gray-100">
             {user.name && <span className="text-sm font-bold text-gray-900 truncate">{user.name}</span>}

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [2.26.1] - 2026-12-26
+### Fixed
+- **iOS Standalone PWA Top Blur & Safe-Area Overlap (`index.html`, `LiveExplore.tsx`, `TopNav.tsx`, `style.css`)**: Added `viewport-fit=cover` and `apple-mobile-web-app-status-bar-style="black-translucent"` so `env(safe-area-inset-top)` resolves accurately on iOS PWAs, positioned floating top pills at `calc(env(safe-area-inset-top) + 12px)` cleanly below the iOS status bar blur zone, added top safe-area padding to `TopNav`, and lifted Live Mode's bottom attribution/GPS controls clear of the Recording HUD.
+
 ## [2.26.0] - 2026-12-26
 ### Changed
 - **Sat-Nav Live Camera, Blue Navigation Arrow & Real-Time Route Completion (`MapContainer.tsx`, `LiveExplore.tsx`, `vite.config.ts`)**:

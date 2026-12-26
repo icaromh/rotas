@@ -328,13 +328,13 @@ export const LiveExplore: React.FC = () => {
         showStravaPaths={true}
         locateButtonClassName={
           showBottomNav
-            ? 'bottom-[calc(10.5rem+env(safe-area-inset-bottom))] right-3 md:bottom-8 md:right-3'
-            : 'bottom-[calc(7.5rem+env(safe-area-inset-bottom))] right-3 md:bottom-8 md:right-3'
+            ? 'bottom-[calc(10.75rem+env(safe-area-inset-bottom))] right-3 md:bottom-8 md:right-3'
+            : 'bottom-[calc(8.75rem+env(safe-area-inset-bottom))] right-3 md:bottom-8 md:right-3'
         }
       />
 
       {/* Minimal Floating Top Bar (Safe-Area Aware, ≥44px touch targets) */}
-      <div className="fixed top-[max(12px,env(safe-area-inset-top))] inset-x-3 z-[1003] flex items-center justify-between gap-2 pointer-events-none">
+      <div className="fixed top-[calc(env(safe-area-inset-top)+12px)] inset-x-3 z-[1003] flex items-center justify-between gap-2 pointer-events-none">
         <Link
           to="/"
           id="live-exit-btn"
@@ -430,7 +430,7 @@ export const LiveExplore: React.FC = () => {
       {activeLiveRoute && (
         <div
           id="live-nav-banner"
-          className="fixed top-[calc(max(12px,env(safe-area-inset-top))+54px)] md:top-4 left-1/2 -translate-x-1/2 z-[1002] w-[92%] max-w-md pointer-events-auto"
+          className="fixed top-[calc(env(safe-area-inset-top)+66px)] md:top-4 left-1/2 -translate-x-1/2 z-[1002] w-[92%] max-w-md pointer-events-auto"
         >
           <div
             className={`rounded-2xl shadow-2xl border px-4 py-3 flex items-center justify-between gap-3 backdrop-blur-md ${
