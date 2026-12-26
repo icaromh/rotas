@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.28.0] - 2026-12-26
+### Changed
+- **Offline-First Analytics Cache & Uncluttered Analytics Map (`Analytics.tsx`, `activityStorage.ts`, `TopNav.tsx`)**:
+  - Added an IndexedDB `city_analytics` store (`DB_VERSION = 3`) caching full city boundary polygons and covered/remaining street segments locally so `/analytics` loads instantaneously and works offline without re-fetching Overpass/Overture chunks on every visit.
+  - Hid built-in map `place-name` labels (removing cluttered black city/neighborhood text behind badges), removed raw orange GPS path overlays on Analytics, and switched Analytics mobile header to full-bleed map mode without the top logo bar or Layers button.
+
 ## [2.27.0] - 2026-12-26
 ### Changed
 - **Sentence-Case UI Typography (`en-US.json`, `pt-BR.json`, `es-ES.json`)**: Converted all Title Case UI labels, buttons, headings, and navigation items across English, Portuguese, and Spanish to clean Sentence case while preserving proper nouns and acronyms (`Rotas`, `Strava`, `GPX`, `GPS`, `OpenStreetMap`, `GitHub`).

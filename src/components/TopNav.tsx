@@ -14,7 +14,9 @@ interface Props {
   showStravaPaths?: boolean;
   setShowStravaPaths?: (show: boolean) => void;
   hideFogToggle?: boolean;
-  /** On map-first mobile screens (Planner), replaces the solid top bar with floating top-right controls */
+  /** Hide the Layers button UI (still mounts ActivityOverlayMenu headlessly to sync activities) */
+  hideLayersButton?: boolean;
+  /** On map-first mobile screens (Planner, Analytics), replaces the solid top bar with floating top-right controls */
   floatingMobile?: boolean;
 }
 
@@ -23,6 +25,7 @@ export const TopNav: React.FC<Props> = ({
   showStravaPaths = false,
   setShowStravaPaths,
   hideFogToggle = false,
+  hideLayersButton = false,
   floatingMobile = false,
 }) => {
   const { t } = useTranslation();
@@ -99,13 +102,15 @@ export const TopNav: React.FC<Props> = ({
         </div>
 
         <div className="flex items-center gap-2 md:gap-3 shrink-0">
-          <ActivityOverlayMenu
-            onPathsFetched={onStravaPathsFetched}
-            showPaths={showStravaPaths}
-            setShowPaths={setShowStravaPaths}
-            onOpenAuth={() => setIsAuthOpen(true)}
-            hideFogToggle={hideFogToggle}
-          />
+          <div className={hideLayersButton ? 'hidden' : undefined}>
+            <ActivityOverlayMenu
+              onPathsFetched={onStravaPathsFetched}
+              showPaths={showStravaPaths}
+              setShowPaths={setShowStravaPaths}
+              onOpenAuth={() => setIsAuthOpen(true)}
+              hideFogToggle={hideFogToggle}
+            />
+          </div>
 
           {!user ? (
             <button
@@ -168,18 +173,20 @@ export const TopNav: React.FC<Props> = ({
         </div>
       </nav>
 
-      {/* Mobile Floating Top-Right Controls on Full-Bleed Map Pages (Planner) */}
+      {/* Mobile Floating Top-Right Controls on Full-Bleed Map Pages (Planner, Analytics) */}
       {floatingMobile && (
         <div className="md:hidden fixed top-[calc(env(safe-area-inset-top)+12px)] right-3 z-[1003] flex items-center gap-2 pointer-events-auto">
-          <div className="bg-white/95 backdrop-blur-md rounded-full shadow-lg border border-gray-200/80 p-0.5">
-            <ActivityOverlayMenu
-              onPathsFetched={onStravaPathsFetched}
-              showPaths={showStravaPaths}
-              setShowPaths={setShowStravaPaths}
-              onOpenAuth={() => setIsAuthOpen(true)}
-              hideFogToggle={hideFogToggle}
-            />
-          </div>
+          {!hideLayersButton && (
+            <div className="bg-white/95 backdrop-blur-md rounded-full shadow-lg border border-gray-200/80 p-0.5">
+              <ActivityOverlayMenu
+                onPathsFetched={onStravaPathsFetched}
+                showPaths={showStravaPaths}
+                setShowPaths={setShowStravaPaths}
+                onOpenAuth={() => setIsAuthOpen(true)}
+                hideFogToggle={hideFogToggle}
+              />
+            </div>
+          )}
 
           {!user ? (
             <button

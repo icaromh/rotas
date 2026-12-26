@@ -50,6 +50,10 @@ import {
   type PolygonGeometry,
 } from '../utils/divisionCoverage';
 import type { ActivityFeatureCollection } from '../utils/activityParser';
+import {
+  loadCachedCityAnalytics,
+  saveCachedCityAnalytics,
+} from '../utils/activityStorage';
 
 interface AnalyzedCity extends DivisionProgress {
   geometry?: PolygonGeometry;
@@ -77,11 +81,9 @@ function getCityPct(item: DivisionProgress): number {
 export const Analytics: React.FC = () => {
   const { t } = useTranslation();
   const user = useAppStore((state) => state.user);
-  const stravaColor = useAppStore((state) => state.stravaColor);
-  const stravaOpacity = useAppStore((state) => state.stravaOpacity);
 
   const [stravaPaths, setStravaPaths] = useState<ActivityFeatureCollection | null>(null);
-  const [showStravaPaths, setShowStravaPaths] = useState(true);
+  const [showStravaPaths, setShowStravaPaths] = useState(false);
 
   const [items, setItems] = useState<AnalyzedCity[]>([]);
   const [hasLoadedSaved, setHasLoadedSaved] = useState(false);
@@ -113,27 +115,24 @@ export const Analytics: React.FC = () => {
       zoom: 12,
       attributionControl: { compact: true },
     });
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    if (window.innerWidth >= 768) {
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    }
     mapInstance.current = map;
 
     const setupLayers = () => {
       mapLoadedRef.current = true;
+
+      // Hide map's built-in black city/neighborhood place labels so city badges & streets stay clean
+      if (map.getLayer('place-name')) {
+        map.setLayoutProperty('place-name', 'visibility', 'none');
+      }
+
       const ensureSource = (id: string) => {
         if (!map.getSource(id)) {
           map.addSource(id, { type: 'geojson', data: EMPTY_FC });
         }
       };
-
-      ensureSource('analytics-strava');
-      if (!map.getLayer('analytics-strava-line')) {
-        map.addLayer({
-          id: 'analytics-strava-line',
-          type: 'line',
-          source: 'analytics-strava',
-          layout: { 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': stravaColor, 'line-width': 2.2, 'line-opacity': Math.min(0.55, stravaOpacity) },
-        });
-      }
 
       ensureSource('analytics-cities');
       if (!map.getLayer('analytics-cities-fill')) {
@@ -202,12 +201,12 @@ export const Analytics: React.FC = () => {
     };
   }, []);
 
-  // Load saved city-only coverage from cloud or localStorage
+  // Load saved city-only coverage offline-first from IndexedDB (instant polygons & streets), then merge cloud counts
   useEffect(() => {
     let cancelled = false;
     setHasLoadedSaved(false);
 
-    const loadLocal = (): AnalyzedCity[] => {
+    const loadLegacyLocal = (): AnalyzedCity[] => {
       try {
         const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
         if (!saved) return [];
@@ -218,34 +217,51 @@ export const Analytics: React.FC = () => {
       }
     };
 
-    if (user) {
-      fetchCloudCoverage()
-        .then((rows) => {
+    const hydrateSaved = async () => {
+      const idbRows = await loadCachedCityAnalytics<AnalyzedCity>().catch(() => []);
+      const localRows =
+        idbRows.length > 0 ? idbRows.filter((r) => r?.subtype === 'city') : loadLegacyLocal();
+      if (cancelled) return;
+
+      // Immediately render offline cached polygons & street segments without waiting for network
+      if (localRows.length > 0) {
+        setItems(localRows);
+      }
+
+      if (user && navigator.onLine !== false) {
+        try {
+          const rows = await fetchCloudCoverage();
           if (cancelled) return;
           const cityRows = rows.filter((r) => r.subtype === 'city');
-          const localRows = loadLocal();
-          const bboxByKey = new Map<string, BboxTuple>();
+          const localByKey = new Map<string, AnalyzedCity>();
           for (const lr of localRows) {
-            if (lr.bbox) bboxByKey.set(`${lr.divisionId}:${lr.sport}`, lr.bbox);
+            localByKey.set(`${lr.divisionId}:${lr.sport}`, lr);
           }
-          setItems(
-            cityRows.map((r) => ({
-              ...r,
-              bbox: bboxByKey.get(`${r.divisionId}:${r.sport}`),
-            }))
-          );
-          setHasLoadedSaved(true);
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setItems(loadLocal());
-          setHasLoadedSaved(true);
-        });
-    } else {
-      setItems(loadLocal());
-      setHasLoadedSaved(true);
-    }
 
+          if (cityRows.length > 0) {
+            const merged = cityRows.map((r) => {
+              const cached = localByKey.get(`${r.divisionId}:${r.sport}`);
+              return {
+                ...r,
+                bbox: cached?.bbox,
+                geometry: cached?.geometry,
+                coveredSegments: cached?.coveredSegments,
+                uncoveredSegments: cached?.uncoveredSegments,
+              };
+            });
+            setItems(merged);
+          }
+        } catch {
+          // Offline or cloud fetch error: keep local IndexedDB cache
+        }
+      }
+
+      if (!cancelled) {
+        setHasLoadedSaved(true);
+      }
+    };
+
+    void hydrateSaved();
     return () => {
       cancelled = true;
     };
@@ -301,38 +317,29 @@ export const Analytics: React.FC = () => {
     };
   }, [sportCities, completedCities]);
 
-  // Sync Strava tracks cleanly on MapLibre (no Fog of War on Analytics)
+  // Fit map bounds once when activities load (without rendering raw orange GPS paths on Analytics)
   useEffect(() => {
     const map = mapInstance.current;
-    if (!map) return;
+    if (!map || hasFittedActivitiesRef.current || !stravaPaths?.features?.length) return;
 
-    const apply = () => {
-      const src = map.getSource('analytics-strava') as maplibregl.GeoJSONSource | undefined;
-      const visible = showStravaPaths && stravaPaths && stravaPaths.features?.length > 0;
-      if (src) src.setData(visible ? (stravaPaths as any) : EMPTY_FC);
-      if (map.getLayer('analytics-strava-line')) {
-        map.setPaintProperty('analytics-strava-line', 'line-color', stravaColor);
-        map.setPaintProperty('analytics-strava-line', 'line-opacity', Math.min(0.45, stravaOpacity));
+    const fit = () => {
+      if (hasFittedActivitiesRef.current) return;
+      const bounds = new maplibregl.LngLatBounds();
+      for (const f of stravaPaths.features) {
+        extendBoundsFromCoords(bounds, f?.geometry?.coordinates);
       }
-
-      if (!hasFittedActivitiesRef.current && stravaPaths?.features?.length) {
-        const bounds = new maplibregl.LngLatBounds();
-        for (const f of stravaPaths.features) {
-          extendBoundsFromCoords(bounds, f?.geometry?.coordinates);
-        }
-        if (!bounds.isEmpty()) {
-          hasFittedActivitiesRef.current = true;
-          map.fitBounds(bounds, { padding: 40, maxZoom: 13, duration: 450 });
-        }
+      if (!bounds.isEmpty()) {
+        hasFittedActivitiesRef.current = true;
+        map.fitBounds(bounds, { padding: 40, maxZoom: 13, duration: 450 });
       }
     };
 
     if (mapLoadedRef.current) {
-      apply();
+      fit();
     } else {
-      map.once('load', apply);
+      map.once('load', fit);
     }
-  }, [stravaPaths, showStravaPaths, stravaColor, stravaOpacity]);
+  }, [stravaPaths]);
 
   // Render city completion polygons + % badges on MapLibre
   useEffect(() => {
@@ -441,6 +448,8 @@ export const Analytics: React.FC = () => {
       mergedMap.set(`${next.divisionId}:${next.sport}`, next);
     }
     const merged = Array.from(mergedMap.values());
+    // Persist full offline geometries & street segments in IndexedDB for instant offline loads
+    void saveCachedCityAnalytics(merged).catch(() => {});
     try {
       const serializable = merged.map(
         ({ geometry: _g, coveredSegments: _c, uncoveredSegments: _u, ...rest }) => rest
@@ -684,6 +693,8 @@ export const Analytics: React.FC = () => {
         showStravaPaths={showStravaPaths}
         setShowStravaPaths={setShowStravaPaths}
         hideFogToggle={true}
+        hideLayersButton={true}
+        floatingMobile={true}
       />
 
       <div className="flex-1 flex flex-col-reverse md:flex-row overflow-hidden bg-gray-100 relative pb-16 md:pb-0">

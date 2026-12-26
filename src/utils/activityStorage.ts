@@ -2,9 +2,10 @@ import type { LocalActivity } from './activityParser';
 import { uploadCloudActivities } from '../api/auth';
 
 const DB_NAME = 'rotas-activities-db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_NAME = 'activities';
 const SESSION_STORE_NAME = 'active_session';
+const CITY_ANALYTICS_STORE = 'city_analytics';
 
 export interface ActiveLiveSessionRecord {
   id: 'current';
@@ -26,6 +27,9 @@ function openDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(SESSION_STORE_NAME)) {
         db.createObjectStore(SESSION_STORE_NAME, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(CITY_ANALYTICS_STORE)) {
+        db.createObjectStore(CITY_ANALYTICS_STORE, { keyPath: 'key' });
       }
     };
 
@@ -197,5 +201,39 @@ export async function clearActiveLiveSession(): Promise<void> {
       db.close();
       reject(tx.error);
     };
+  });
+}
+
+export async function saveCachedCityAnalytics<
+  T extends { divisionId: string; sport: string }
+>(cities: T[]): Promise<void> {
+  if (cities.length === 0) return;
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(CITY_ANALYTICS_STORE, 'readwrite');
+    const store = tx.objectStore(CITY_ANALYTICS_STORE);
+    for (const city of cities) {
+      store.put({ ...city, key: `${city.divisionId}:${city.sport}` });
+    }
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error);
+    };
+  });
+}
+
+export async function loadCachedCityAnalytics<T = any>(): Promise<T[]> {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(CITY_ANALYTICS_STORE, 'readonly');
+    const store = tx.objectStore(CITY_ANALYTICS_STORE);
+    const req = store.getAll();
+    req.onsuccess = () => resolve((req.result as T[]) || []);
+    req.onerror = () => reject(req.error);
+    tx.oncomplete = () => db.close();
   });
 }
