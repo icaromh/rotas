@@ -553,7 +553,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {gapFill && (
+          {!fogEnabled && gapFill && (
             <GeoJSONSource id="gapfill-rings" data={gapFillGeoJson}>
               <Layer
                 id="gapfill-rings-fill"
@@ -621,7 +621,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {drawnPolygon.length > 0 && (
+          {!fogEnabled && drawnPolygon.length > 0 && (
             <GeoJSONSource id="drawn-area" data={drawnGeoJson}>
               <Layer
                 id="drawn-area-fill"
@@ -653,7 +653,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {completedRoute.length >= 2 && (
+          {!fogEnabled && completedRoute.length >= 2 && (
             <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
               <Layer
                 id="completed-route-line"
@@ -671,7 +671,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {activeRoute.length >= 2 && (
+          {!fogEnabled && activeRoute.length >= 2 && (
             <GeoJSONSource id="active-route" data={routeGeoJson}>
               <Layer
                 id="active-route-casing"
@@ -701,25 +701,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {completedRoute.length >= 2 && (
-            <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
-              <Layer
-                id="completed-route-line"
-                type="line"
-                paint={{
-                  'line-color': '#86efac',
-                  'line-width': 5,
-                  'line-opacity': 0.65,
-                }}
-                layout={{
-                  'line-cap': 'round',
-                  'line-join': 'round',
-                }}
-              />
-            </GeoJSONSource>
-          )}
-
-          {activeRoute.length >= 2 && (
+          {!fogEnabled && activeRoute.length >= 2 && (
             <GeoJSONSource id="active-route-arrows" data={routeArrowsGeoJson}>
               <Layer
                 id="active-route-arrows-symbol"
@@ -741,25 +723,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {completedRoute.length >= 2 && (
-            <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
-              <Layer
-                id="completed-route-line"
-                type="line"
-                paint={{
-                  'line-color': '#86efac',
-                  'line-width': 5,
-                  'line-opacity': 0.65,
-                }}
-                layout={{
-                  'line-cap': 'round',
-                  'line-join': 'round',
-                }}
-              />
-            </GeoJSONSource>
-          )}
-
-          {activeRoute.length >= 2 && (
+          {!fogEnabled && activeRoute.length >= 2 && (
             <GeoJSONSource id="active-route-ends" data={routeEndsGeoJson}>
               <Layer
                 id="active-route-ends-circle"
@@ -787,7 +751,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {destinationPoint && (
+          {!fogEnabled && destinationPoint && (
             <GeoJSONSource id="nav-dest" data={destinationGeoJson}>
               <Layer
                 id="nav-dest-dot"
@@ -802,7 +766,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {livePosition && (
+          {!fogEnabled && livePosition && (
             <GeoJSONSource id="user-pos" data={userGeoJson}>
               {isLiveRecording && activeRoute.length >= 2 ? (
                 <>

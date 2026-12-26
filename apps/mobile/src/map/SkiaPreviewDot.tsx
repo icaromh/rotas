@@ -1,6 +1,5 @@
-import React, { forwardRef, useImperativeHandle, useState } from 'react';
-import { StyleSheet } from 'react-native';
-import { Canvas, Circle, Group } from '@shopify/react-native-skia';
+import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { Animated, StyleSheet, View } from 'react-native';
 import type { MapPadding, MapViewState } from './SkiaFogOverlay';
 
 export interface SkiaPreviewDotRef {
@@ -16,6 +15,8 @@ interface Props {
 }
 
 const CAMERA_TO_CENTER_FACTOR = 1.5;
+const DOT_OUTER_SIZE = 24;
+const DOT_RADIUS = DOT_OUTER_SIZE / 2;
 
 function projectToScreen(
   pos: { lat: number; lng: number },
@@ -59,34 +60,103 @@ function projectToScreen(
 }
 
 /**
- * Isolated 60fps Skia preview dot rendered above both MapLibre and SkiaFogOverlay.
- * Updates via imperative ref so route preview playback never re-renders the map or fog.
+ * Lightweight 60fps preview dot rendered above both MapLibre and SkiaFogOverlay.
+ * Uses Animated.ValueXY driven imperatively — zero Metal Canvas allocation and
+ * zero React re-renders during playback or map panning.
  */
 export const SkiaPreviewDot = forwardRef<SkiaPreviewDotRef, Props>(
   ({ width, height, initialViewState, padding }, ref) => {
-    const [viewState, setViewState] = useState<MapViewState>(initialViewState);
-    const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
+    const [visible, setVisible] = useState(false);
+    const viewStateRef = useRef<MapViewState>(initialViewState);
+    const posRef = useRef<{ lat: number; lng: number } | null>(null);
+    const layoutRef = useRef({ width, height, padding });
+    layoutRef.current = { width, height, padding };
+
+    const translateX = useRef(new Animated.Value(-100)).current;
+    const translateY = useRef(new Animated.Value(-100)).current;
+    const visibleRef = useRef(false);
+
+    const syncTransform = () => {
+      const pos = posRef.current;
+      const { width: w, height: h, padding: pad } = layoutRef.current;
+      if (!pos || w <= 0 || h <= 0) {
+        if (visibleRef.current) {
+          visibleRef.current = false;
+          setVisible(false);
+        }
+        return;
+      }
+      const screen = projectToScreen(pos, viewStateRef.current, w, h, pad);
+      if (!screen) {
+        if (visibleRef.current) {
+          visibleRef.current = false;
+          setVisible(false);
+        }
+        return;
+      }
+      translateX.setValue(screen[0] - DOT_RADIUS);
+      translateY.setValue(screen[1] - DOT_RADIUS);
+      if (!visibleRef.current) {
+        visibleRef.current = true;
+        setVisible(true);
+      }
+    };
 
     useImperativeHandle(
       ref,
       () => ({
-        updateViewState: (next) => setViewState(next),
-        updatePosition: (nextPos) => setPos(nextPos),
+        updateViewState: (next) => {
+          viewStateRef.current = next;
+          if (posRef.current) syncTransform();
+        },
+        updatePosition: (nextPos) => {
+          posRef.current = nextPos;
+          syncTransform();
+        },
       }),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       [],
     );
 
-    if (!pos || width <= 0 || height <= 0) return null;
-    const screen = projectToScreen(pos, viewState, width, height, padding);
-    if (!screen) return null;
+    if (!visible) return null;
 
     return (
-      <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Group>
-          <Circle cx={screen[0]} cy={screen[1]} r={12} color="#ffffff" />
-          <Circle cx={screen[0]} cy={screen[1]} r={8} color="#16a34a" />
-        </Group>
-      </Canvas>
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Animated.View
+          style={[
+            styles.outerDot,
+            {
+              transform: [{ translateX }, { translateY }],
+            },
+          ]}
+        >
+          <View style={styles.innerDot} />
+        </Animated.View>
+      </View>
     );
   },
 );
+
+const styles = StyleSheet.create({
+  outerDot: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: DOT_OUTER_SIZE,
+    height: DOT_OUTER_SIZE,
+    borderRadius: DOT_RADIUS,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+  },
+  innerDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#16a34a',
+  },
+});

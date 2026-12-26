@@ -1,18 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  LayoutChangeEvent,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
-import {
-  buildCumulativeDistances,
-  slicePathAtDistance,
-} from '@rotas/core';
+import { buildCumulativeDistances, interpolatePositionAtDistance } from '@rotas/core';
 
 interface Props {
   routeName: string;
@@ -43,7 +34,10 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
 
   const speed = SPEEDS[speedIdx];
   const lastFrameRef = useRef<number | null>(null);
+  const lastUiSyncRef = useRef<number>(0);
   const distanceRef = useRef<number>(0);
+  const followCameraRef = useRef<boolean>(followCamera);
+  followCameraRef.current = followCamera;
   const onPositionChangeRef = useRef(onPositionChange);
   onPositionChangeRef.current = onPositionChange;
 
@@ -51,13 +45,17 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
   useEffect(() => {
     distanceRef.current = 0;
     setDistanceKm(0);
-  }, [path]);
+    const startPos = interpolatePositionAtDistance(path, cumulativeKm, 0);
+    onPositionChangeRef.current(startPos, followCameraRef.current);
+  }, [path, cumulativeKm]);
 
+  // Sync position immediately when paused/scrubbed or followCamera toggles
   useEffect(() => {
+    if (isPlaying) return;
     distanceRef.current = distanceKm;
-    const slice = slicePathAtDistance(path, cumulativeKm, distanceKm);
-    onPositionChangeRef.current(slice.currentPosition, followCamera);
-  }, [path, cumulativeKm, distanceKm, followCamera]);
+    const pos = interpolatePositionAtDistance(path, cumulativeKm, distanceKm);
+    onPositionChangeRef.current(pos, followCamera);
+  }, [path, cumulativeKm, distanceKm, followCamera, isPlaying]);
 
   useEffect(() => {
     if (!isPlaying || totalKm <= 0) {
@@ -76,12 +74,20 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
         const next = distanceRef.current + dtSec * baseKmPerSec * speed;
         if (next >= totalKm) {
           distanceRef.current = totalKm;
+          const endPos = interpolatePositionAtDistance(path, cumulativeKm, totalKm);
+          onPositionChangeRef.current(endPos, followCameraRef.current);
           setDistanceKm(totalKm);
           setIsPlaying(false);
           return;
         }
         distanceRef.current = next;
-        setDistanceKm(next);
+        const pos = interpolatePositionAtDistance(path, cumulativeKm, next);
+        onPositionChangeRef.current(pos, followCameraRef.current);
+        // Throttle React UI (text + scrubber) updates to ~15fps while dot runs at 60fps
+        if (now - lastUiSyncRef.current >= 66) {
+          lastUiSyncRef.current = now;
+          setDistanceKm(next);
+        }
       }
       lastFrameRef.current = now;
       rafId = requestAnimationFrame(tick);
@@ -93,7 +99,7 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
       cancelAnimationFrame(rafId);
       lastFrameRef.current = null;
     };
-  }, [isPlaying, totalKm, sport, speed]);
+  }, [isPlaying, totalKm, sport, speed, path, cumulativeKm]);
 
   const progress = totalKm > 0 ? Math.min(1, Math.max(0, distanceKm / totalKm)) : 0;
   const estTotalMin = Math.max(1, Math.round((totalKm / (sport === 'bike' ? 16 : 5)) * 60));

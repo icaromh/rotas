@@ -49,7 +49,7 @@ export interface TimelineSlice {
 export function slicePathAtDistance(
   path: Point[],
   cumulativeKm: number[],
-  distanceKm: number
+  distanceKm: number,
 ): TimelineSlice {
   if (path.length === 0 || cumulativeKm.length !== path.length) {
     return {
@@ -139,5 +139,45 @@ export function slicePathAtDistance(
     clampedKm,
     totalKm,
     progress,
+  };
+}
+
+/**
+ * Zero-allocation point interpolation along a polyline at `distanceKm`.
+ * Ideal for 60fps route preview playback where only the current marker position is needed.
+ */
+export function interpolatePositionAtDistance(
+  path: Point[],
+  cumulativeKm: number[],
+  distanceKm: number,
+): Point | null {
+  const len = path.length;
+  if (len === 0 || cumulativeKm.length !== len) return null;
+  const totalKm = cumulativeKm[len - 1];
+  if (len === 1 || totalKm <= 0 || distanceKm <= 0) return path[0];
+  if (distanceKm >= totalKm) return path[len - 1];
+
+  let lo = 1;
+  let hi = len - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (cumulativeKm[mid] < distanceKm) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+
+  const segEndIdx = lo;
+  const segStartIdx = segEndIdx - 1;
+  const segStartKm = cumulativeKm[segStartIdx];
+  const segLenKm = cumulativeKm[segEndIdx] - segStartKm;
+  const t = segLenKm > 0 ? (distanceKm - segStartKm) / segLenKm : 0;
+
+  const p0 = path[segStartIdx];
+  const p1 = path[segEndIdx];
+  return {
+    lat: p0.lat + (p1.lat - p0.lat) * t,
+    lng: p0.lng + (p1.lng - p0.lng) * t,
   };
 }
