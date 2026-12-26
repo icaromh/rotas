@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.26.3] - 2026-12-26
+### Fixed
+- **Persistent Default Sport Mode & Always-Visible Planner GPS Button (`useAppStore.ts`, `Planner.tsx`, `MapContainer.tsx`)**:
+  - Persisted the selected `sportMode` (`walk` / `bike`) in `localStorage` (`rotas_sportMode`) so your choice stays saved across reloads.
+  - Raised and repositioned the GPS Locate button (`#locate-me-btn`) on Planner so it always remains clearly visible above the bottom planning dock (and shifts cleanly below the top-right controls whenever Gap-Fill, Navigate, or Route Preview sheets are open).
+
 ## [2.26.2] - 2026-12-26
 ### Changed
 - **Aligned PWA Update Banner Style (`PwaToast.tsx`)**: Replaced the mismatched blue icon and pill button with the Rotas design system (`rounded-3xl` frosted card, `#4a6b46` forest-green icon badge, uniform `h-10 rounded-xl` Later/Reload buttons) and positioned it cleanly below the mobile safe area so it never overlaps the bottom tab bar.

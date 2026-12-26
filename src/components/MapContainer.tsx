@@ -1453,8 +1453,8 @@ export const MapContainer: React.FC<Props> = ({
       <div
         className={`absolute ${
           locateButtonClassName ||
-          'bottom-[calc(12.25rem+env(safe-area-inset-bottom))] right-3 md:top-auto md:bottom-8 md:right-3'
-        } z-[1001] flex flex-col gap-2 pointer-events-auto`}
+          'bottom-[calc(13.25rem+env(safe-area-inset-bottom))] right-3 md:top-auto md:bottom-8 md:right-3'
+        } z-[1003] flex flex-col gap-2 pointer-events-auto`}
       >
         {ENABLE_EXPERIMENTAL_MAP_THEMES && (
           <button

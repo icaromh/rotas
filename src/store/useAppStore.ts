@@ -81,6 +81,7 @@ function computeTrailDistanceKm(points: LiveTrailPoint[]): number {
 
 export const useAppStore = create<AppStore>((set) => {
   // Try to load initial preferences from localStorage
+  let initialSportMode: AppState['sportMode'] = 'bike';
   let initialBuffer = 20;
   let initialSafety: AppState['safetyPreference'] = 'any';
   let initialAvoidCompleted = false;
@@ -93,6 +94,7 @@ export const useAppStore = create<AppStore>((set) => {
   let initialActiveLiveRoute: ActiveLiveRoute | null = null;
 
   try {
+    const savedSport = localStorage.getItem('rotas_sportMode');
     const savedBuffer = localStorage.getItem('rotas_bufferMeters');
     const savedSafety = localStorage.getItem('rotas_safety');
     const savedAvoid = localStorage.getItem('rotas_avoidCompleted');
@@ -104,6 +106,9 @@ export const useAppStore = create<AppStore>((set) => {
     const savedVoice = localStorage.getItem('rotas_voiceGuidance');
     const savedRouteRaw = localStorage.getItem(ACTIVE_ROUTE_STORAGE_KEY);
 
+    if (savedSport === 'bike' || savedSport === 'walk') {
+      initialSportMode = savedSport;
+    }
     if (savedBuffer !== null) initialBuffer = parseInt(savedBuffer, 10);
     if (savedSafety !== null && ['any', 'safe', 'strict'].includes(savedSafety)) {
       initialSafety = savedSafety as AppState['safetyPreference'];
@@ -141,7 +146,7 @@ export const useAppStore = create<AppStore>((set) => {
     voiceGuidance: initialVoiceGuidance,
     pendingSyncCount: 0,
     activeLiveRoute: initialActiveLiveRoute,
-    sportMode: 'bike',
+    sportMode: initialSportMode,
     bufferMeters: initialBuffer,
     safetyPreference: initialSafety,
     avoidCompleted: initialAvoidCompleted,
@@ -152,7 +157,12 @@ export const useAppStore = create<AppStore>((set) => {
     stravaColor: initialStravaColor,
 
     setUser: (user) => set({ user }),
-    setSportMode: (mode) => set({ sportMode: mode }),
+    setSportMode: (mode) => {
+      set({ sportMode: mode });
+      try {
+        localStorage.setItem('rotas_sportMode', mode);
+      } catch {}
+    },
 
     setBufferMeters: (meters) => {
       set({ bufferMeters: meters });

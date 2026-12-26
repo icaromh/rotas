@@ -456,6 +456,11 @@ export const Planner: React.FC = () => {
           navigateEnd={navEnd}
           isNavigateActive={isNavigateOpen}
           onNavigatePointPicked={handleNavigatePointPicked}
+          locateButtonClassName={
+            gapFillCenter || isNavigateOpen || isDoneMode
+              ? 'top-[calc(env(safe-area-inset-top)+68px)] right-3 md:top-auto md:bottom-8 md:right-3'
+              : 'bottom-[calc(13.25rem+env(safe-area-inset-bottom))] right-3 md:top-auto md:bottom-8 md:right-3'
+          }
         />
 
         <div className="absolute inset-0 pointer-events-none p-4 md:p-6 z-[1002] flex items-start gap-4">
