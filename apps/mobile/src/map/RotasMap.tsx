@@ -33,6 +33,7 @@ interface Props {
   activities?: LocalActivity[];
   liveTrail?: { lat: number; lng: number }[];
   livePosition?: { lat: number; lng: number; heading?: number | null } | null;
+  previewPosition?: { lat: number; lng: number } | null;
   activeRoute?: { lat: number; lng: number }[];
   drawnPolygon?: { lat: number; lng: number }[];
   destinationPoint?: { lat: number; lng: number } | null;
@@ -75,6 +76,7 @@ export const RotasMap: React.FC<Props> = ({
   activities = [],
   liveTrail = [],
   livePosition = null,
+  previewPosition = null,
   activeRoute = [],
   drawnPolygon = [],
   destinationPoint = null,
@@ -157,6 +159,76 @@ export const RotasMap: React.FC<Props> = ({
       ],
     };
   }, [activeRoute]);
+
+  const routeArrowsGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+    if (activeRoute.length < 2) return { type: 'FeatureCollection', features: [] };
+    const features: GeoJSON.Feature[] = [];
+    const toRad = Math.PI / 180;
+    let accM = 0;
+    const stepM = 75;
+
+    for (let i = 1; i < activeRoute.length; i++) {
+      const a = activeRoute[i - 1];
+      const b = activeRoute[i];
+      const dLat = (b.lat - a.lat) * 111320;
+      const dLng = (b.lng - a.lng) * 111320 * Math.cos(a.lat * toRad);
+      const segM = Math.hypot(dLat, dLng);
+      if (segM < 1) continue;
+
+      const bearing = ((Math.atan2(dLng, dLat) * 180) / Math.PI + 360) % 360;
+      accM += segM;
+      if (accM >= stepM) {
+        accM = 0;
+        features.push({
+          type: 'Feature',
+          properties: { bearing },
+          geometry: {
+            type: 'Point',
+            coordinates: [(a.lng + b.lng) * 0.5, (a.lat + b.lat) * 0.5],
+          },
+        });
+      }
+    }
+    return { type: 'FeatureCollection', features };
+  }, [activeRoute]);
+
+  const routeEndsGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+    if (activeRoute.length < 2) return { type: 'FeatureCollection', features: [] };
+    const start = activeRoute[0];
+    const end = activeRoute[activeRoute.length - 1];
+    return {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: { label: 'S', color: '#16a34a' },
+          geometry: { type: 'Point', coordinates: [start.lng, start.lat] },
+        },
+        {
+          type: 'Feature',
+          properties: { label: 'F', color: '#ef4444' },
+          geometry: { type: 'Point', coordinates: [end.lng, end.lat] },
+        },
+      ],
+    };
+  }, [activeRoute]);
+
+  const previewGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+    if (!previewPosition) return { type: 'FeatureCollection', features: [] };
+    return {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'Point',
+            coordinates: [previewPosition.lng, previewPosition.lat],
+          },
+        },
+      ],
+    };
+  }, [previewPosition]);
 
   const drawnGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
     const features: GeoJSON.Feature[] = [];
@@ -454,6 +526,78 @@ export const RotasMap: React.FC<Props> = ({
               layout={{
                 'line-cap': 'round',
                 'line-join': 'round',
+              }}
+            />
+          </GeoJSONSource>
+        )}
+
+        {activeRoute.length >= 2 && (
+          <GeoJSONSource id="active-route-arrows" data={routeArrowsGeoJson}>
+            <Layer
+              id="active-route-arrows-symbol"
+              type="symbol"
+              layout={{
+                'text-field': '▲',
+                'text-size': 12,
+                'text-rotate': ['get', 'bearing'],
+                'text-rotation-alignment': 'map',
+                'text-allow-overlap': true,
+                'text-ignore-placement': true,
+              }}
+              paint={{
+                'text-color': '#ffffff',
+                'text-halo-color': isLiveRecording ? '#15803d' : '#1d4ed8',
+                'text-halo-width': 1.5,
+              }}
+            />
+          </GeoJSONSource>
+        )}
+
+        {activeRoute.length >= 2 && (
+          <GeoJSONSource id="active-route-ends" data={routeEndsGeoJson}>
+            <Layer
+              id="active-route-ends-circle"
+              type="circle"
+              paint={{
+                'circle-radius': 10,
+                'circle-color': ['get', 'color'],
+                'circle-stroke-width': 2.5,
+                'circle-stroke-color': '#ffffff',
+              }}
+            />
+            <Layer
+              id="active-route-ends-label"
+              type="symbol"
+              layout={{
+                'text-field': ['get', 'label'],
+                'text-size': 10,
+                'text-allow-overlap': true,
+                'text-ignore-placement': true,
+              }}
+              paint={{
+                'text-color': '#ffffff',
+              }}
+            />
+          </GeoJSONSource>
+        )}
+
+        {previewPosition && (
+          <GeoJSONSource id="preview-pos" data={previewGeoJson}>
+            <Layer
+              id="preview-pos-halo"
+              type="circle"
+              paint={{
+                'circle-radius': 12,
+                'circle-color': '#ffffff',
+                'circle-opacity': 0.95,
+              }}
+            />
+            <Layer
+              id="preview-pos-dot"
+              type="circle"
+              paint={{
+                'circle-radius': 8,
+                'circle-color': '#16a34a',
               }}
             />
           </GeoJSONSource>

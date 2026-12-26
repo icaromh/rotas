@@ -26,6 +26,7 @@ import {
 import { shareRecordedGpx } from '../../src/utils/stravaGpx';
 import { AsyncButton } from '../../src/components/AsyncButton';
 import { PlanningOverlay } from '../../src/components/PlanningOverlay';
+import { RoutePreviewPlayer } from '../../src/components/RoutePreviewPlayer';
 
 type PlannerMode = 'gapFill' | 'draw' | 'navigate';
 
@@ -60,6 +61,8 @@ export default function PlannerScreen() {
   const [mapCenter, setMapCenter] = useState<LatLngPoint>({ lat: 41.3874, lng: 2.1686 });
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [plannedRoute, setPlannedRoute] = useState<PlannedRouteResult | null>(null);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const [previewPosition, setPreviewPosition] = useState<LatLngPoint | null>(null);
   const [isPlanning, setIsPlanning] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -194,6 +197,8 @@ export default function PlannerScreen() {
   };
 
   const handleClearPlan = () => {
+    setIsPreviewing(false);
+    setPreviewPosition(null);
     setPlannedRoute(null);
     setActiveLiveRoute(null);
     setDrawPoints([]);
@@ -208,6 +213,7 @@ export default function PlannerScreen() {
         fogEnabled={fogMode}
         activities={activities}
         livePosition={livePosition}
+        previewPosition={previewPosition}
         activeRoute={displayedRoute}
         drawnPolygon={mode === 'draw' && !plannedRoute ? drawPoints : []}
         destinationPoint={mode === 'navigate' ? destination : null}
@@ -259,8 +265,24 @@ export default function PlannerScreen() {
         )}
       </Pressable>
 
-      {/* Bottom Dock: Route Preview OR Mode Controls */}
-      {plannedRoute ? (
+      {/* Bottom Dock: Preview Player OR Route Result OR Mode Controls */}
+      {plannedRoute && isPreviewing ? (
+        <RoutePreviewPlayer
+          routeName={plannedRoute.name}
+          path={plannedRoute.path}
+          sport={sportMode}
+          onPositionChange={(pos, follow) => {
+            setPreviewPosition(pos);
+            if (pos && follow) {
+              setFocusTarget({ lat: pos.lat, lng: pos.lng, zoom: 16, nonce: Date.now() });
+            }
+          }}
+          onClose={() => {
+            setIsPreviewing(false);
+            setPreviewPosition(null);
+          }}
+        />
+      ) : plannedRoute ? (
         <View style={styles.dock}>
           <View style={styles.previewHeader}>
             <View style={{ flex: 1 }}>
@@ -284,6 +306,13 @@ export default function PlannerScreen() {
           </Pressable>
 
           <View style={styles.actionRow}>
+            <Pressable
+              onPress={() => setIsPreviewing(true)}
+              style={[styles.regenBtn, { backgroundColor: '#e5efe4' }]}
+            >
+              <Ionicons name="play-circle-outline" size={16} color="#2f4c2c" />
+              <Text style={[styles.regenLabel, { color: '#2f4c2c' }]}>Preview</Text>
+            </Pressable>
             <AsyncButton
               label="GPX"
               loading={isExporting}
