@@ -303,5 +303,29 @@
   },
   "common": {
     "close": "Close"
+  },
+  "mobile": {
+    "aboutTitle": "About Rotas",
+    "aboutVersion": "Version {{version}}",
+    "aboutAttribution": "Map data © OpenStreetMap contributors · Tiles by OpenFreeMap",
+    "openWebsite": "Open rotas.cc",
+    "mapLayers": "Map & layers",
+    "mapTheme": "Map theme",
+    "themeClassic": "Classic",
+    "themeMinimal": "Minimal",
+    "themeDark": "Dark",
+    "activityTracksOverlay": "Activity tracks overlay",
+    "clearCompletedBlocks": "Clear completed city blocks",
+    "tuneRoute": "Tune route",
+    "replanWithChanges": "Re-plan with changes",
+    "preview": "Preview",
+    "share": "Share",
+    "syncCloud": "Sync cloud",
+    "signingIn": "Signing in...",
+    "creatingAccount": "Creating account...",
+    "planningMessage": "Fetching streets & optimizing route...",
+    "mapAndNav": "Map & navigation",
+    "voiceCues": "Voice turn-by-turn cues",
+    "trackColor": "Activity track color"
   }
 }

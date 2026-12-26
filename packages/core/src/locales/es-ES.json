@@ -303,5 +303,29 @@
   },
   "common": {
     "close": "Cerrar"
+  },
+  "mobile": {
+    "aboutTitle": "Acerca de Rotas",
+    "aboutVersion": "Versión {{version}}",
+    "aboutAttribution": "Datos del mapa © colaboradores de OpenStreetMap · Teselas de OpenFreeMap",
+    "openWebsite": "Abrir rotas.cc",
+    "mapLayers": "Mapa y capas",
+    "mapTheme": "Tema del mapa",
+    "themeClassic": "Clásico",
+    "themeMinimal": "Minimalista",
+    "themeDark": "Oscuro",
+    "activityTracksOverlay": "Mostrar pistas de actividades",
+    "clearCompletedBlocks": "Despejar manzanas completadas",
+    "tuneRoute": "Ajustar ruta",
+    "replanWithChanges": "Replanificar con cambios",
+    "preview": "Vista previa",
+    "share": "Compartir",
+    "syncCloud": "Sincronizar nube",
+    "signingIn": "Iniciando sesión...",
+    "creatingAccount": "Creando cuenta...",
+    "planningMessage": "Buscando calles y optimizando ruta...",
+    "mapAndNav": "Mapa y navegación",
+    "voiceCues": "Indicaciones de voz giro a giro",
+    "trackColor": "Color de pista de actividad"
   }
 }

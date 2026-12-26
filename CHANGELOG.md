@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- **Native iOS Feature Parity (`apps/mobile/`, `packages/core/src/locales/`)**:
+  - **Persistent Auth & Settings**: Switched mobile `API_BASE` to canonical `https://www.rotas.cc` (preventing cross-host `308` redirect stripping of `Authorization: Bearer`), cached `AuthUser` in `expo-secure-store` for offline boot, fixed `registerWithEmail` argument ordering, and persisted all app preferences in SQLite (`kv_prefs`).
+  - **Unified Async Feedback**: Added `AsyncButton`, `ToastBanner`, and `PlanningOverlay` (with `AbortController` cancel) across Planner, Live, Analytics, and Settings.
+  - **Route Arrows & Animated Preview**: Added directional chevrons, Start/End markers, and `RoutePreviewPlayer` (`1x–10x` speed, interactive scrubber, follow camera).
+  - **Inline Route Tuning, Sharing & Map Themes**: Added inline "Tune route" controls and novelty detour selector on Planner, `encodeRoute` sharing + `rotas://preview` deep-link playback (`app/preview.tsx`), and `LayersSheet` with Classic/Minimal/Dark map themes, activity tracks overlay, and completed block clearing toggle.
+  - **Live Mode & Analytics Parity**: Added heading-rotated blue navigation arrow and completed/remaining route split in Live Mode, tappable `%` city badges on the Analytics map, local city discovery from offline activities, sport/sort filters, About card, and 3-language (`en-US`, `pt-BR`, `es-ES`) mobile localization.
 
 ## [2.29.0] - 2026-12-26
 ### Added

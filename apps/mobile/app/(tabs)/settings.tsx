@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Keyboard,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import pkg from '../../package.json';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Haptics from 'expo-haptics';
 import { File } from 'expo-file-system';
@@ -228,7 +230,7 @@ export default function SettingsScreen() {
                   {syncBusy ? (
                     <ActivityIndicator size="small" color="#ffffff" />
                   ) : (
-                    <Text style={styles.primaryText}>Sync cloud</Text>
+                    <Text style={styles.primaryText}>{t('mobile.syncCloud')}</Text>
                   )}
                 </Pressable>
                 <Pressable
@@ -299,7 +301,9 @@ export default function SettingsScreen() {
                   <View style={styles.loadingRow}>
                     <ActivityIndicator size="small" color="#ffffff" />
                     <Text style={styles.primaryText}>
-                      {authMode === 'register' ? 'Creating account...' : 'Signing in...'}
+                      {authMode === 'register'
+                        ? t('mobile.creatingAccount')
+                        : t('mobile.signingIn')}
                     </Text>
                   </View>
                 ) : (
@@ -402,7 +406,7 @@ export default function SettingsScreen() {
 
         {/* 3. Map, Fog of War & Voice */}
         <View style={styles.card}>
-          <Text style={styles.section}>Map & Navigation</Text>
+          <Text style={styles.section}>{t('mobile.mapAndNav')}</Text>
 
           <View style={styles.switchRow}>
             <Text style={[styles.fieldLabel, { flex: 1 }]}>{t('activities.fogOfWar')}</Text>
@@ -415,7 +419,7 @@ export default function SettingsScreen() {
 
           <View style={styles.divider} />
           <View style={styles.switchRow}>
-            <Text style={[styles.fieldLabel, { flex: 1 }]}>Voice turn-by-turn cues</Text>
+            <Text style={[styles.fieldLabel, { flex: 1 }]}>{t('mobile.voiceCues')}</Text>
             <Switch
               value={voiceGuidance}
               onValueChange={setVoiceGuidance}
@@ -424,7 +428,7 @@ export default function SettingsScreen() {
           </View>
 
           <View style={styles.divider} />
-          <Text style={styles.fieldLabel}>Activity track color</Text>
+          <Text style={styles.fieldLabel}>{t('mobile.trackColor')}</Text>
           <View style={styles.swatchRow}>
             {TRACK_COLORS.map((hex) => (
               <Pressable
@@ -486,6 +490,23 @@ export default function SettingsScreen() {
               </Pressable>
             ))}
           </View>
+        </View>
+
+        {/* 6. About */}
+        <View style={styles.card}>
+          <Text style={styles.section}>{t('mobile.aboutTitle')}</Text>
+          <Text style={styles.bold}>
+            {t('mobile.aboutVersion', {
+              version: pkg.version || '2.29.0',
+            })}
+          </Text>
+          <Text style={styles.muted}>{t('mobile.aboutAttribution')}</Text>
+          <Pressable
+            onPress={() => void Linking.openURL('https://www.rotas.cc')}
+            style={[styles.choiceBtn, { flex: 0 }]}
+          >
+            <Text style={styles.choiceText}>{t('mobile.openWebsite')}</Text>
+          </Pressable>
         </View>
       </ScrollView>
     </SafeAreaView>

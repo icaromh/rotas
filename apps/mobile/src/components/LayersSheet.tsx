@@ -9,10 +9,10 @@ interface Props {
   onClose: () => void;
 }
 
-const THEMES: { id: 'classic' | 'minimal' | 'dark'; label: string; bg: string; road: string }[] = [
-  { id: 'classic', label: 'Classic', bg: '#f4f3ef', road: '#fde68a' },
-  { id: 'minimal', label: 'Minimal', bg: '#f8fafc', road: '#cbd5e1' },
-  { id: 'dark', label: 'Dark', bg: '#0f172a', road: '#334155' },
+const THEMES: { id: 'classic' | 'minimal' | 'dark'; labelKey: string; bg: string; road: string }[] = [
+  { id: 'classic', labelKey: 'mobile.themeClassic', bg: '#f4f3ef', road: '#fde68a' },
+  { id: 'minimal', labelKey: 'mobile.themeMinimal', bg: '#f8fafc', road: '#cbd5e1' },
+  { id: 'dark', labelKey: 'mobile.themeDark', bg: '#0f172a', road: '#334155' },
 ];
 
 export const LayersSheet: React.FC<Props> = ({ visible, onClose }) => {
@@ -31,13 +31,13 @@ export const LayersSheet: React.FC<Props> = ({ visible, onClose }) => {
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable style={styles.sheet} onPress={() => {}}>
           <View style={styles.header}>
-            <Text style={styles.title}>Map & Layers</Text>
+            <Text style={styles.title}>{t('mobile.mapLayers')}</Text>
             <Pressable onPress={onClose} style={styles.closeBtn}>
               <Ionicons name="close" size={18} color="#374151" />
             </Pressable>
           </View>
 
-          <Text style={styles.section}>Map Theme</Text>
+          <Text style={styles.section}>{t('mobile.mapTheme')}</Text>
           <View style={styles.themeRow}>
             {THEMES.map((item) => {
               const active = mapTheme === item.id;
@@ -51,7 +51,7 @@ export const LayersSheet: React.FC<Props> = ({ visible, onClose }) => {
                     <View style={[styles.swatchRoad, { backgroundColor: item.road }]} />
                   </View>
                   <Text style={[styles.themeLabel, active && { color: '#2f4c2c' }]}>
-                    {item.label}
+                    {t(item.labelKey)}
                   </Text>
                 </Pressable>
               );
@@ -64,7 +64,7 @@ export const LayersSheet: React.FC<Props> = ({ visible, onClose }) => {
           </View>
 
           <View style={styles.switchRow}>
-            <Text style={styles.rowLabel}>Activity tracks overlay</Text>
+            <Text style={styles.rowLabel}>{t('mobile.activityTracksOverlay')}</Text>
             <Switch
               value={showActivityTracks}
               onValueChange={setShowActivityTracks}
@@ -73,7 +73,7 @@ export const LayersSheet: React.FC<Props> = ({ visible, onClose }) => {
           </View>
 
           <View style={styles.switchRow}>
-            <Text style={styles.rowLabel}>Clear completed city blocks</Text>
+            <Text style={styles.rowLabel}>{t('mobile.clearCompletedBlocks')}</Text>
             <Switch
               value={clearCompletedBlocks}
               onValueChange={setClearCompletedBlocks}
