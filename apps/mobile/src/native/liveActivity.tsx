@@ -129,6 +129,7 @@ const RotasRecordingActivity = createLiveActivity<RotasLiveActivityProps>(
 let currentActivity: LiveActivity<RotasLiveActivityProps> | null = null;
 let currentRouteName = 'Live Explore';
 let lastUpdateAt = 0;
+let lastPausedState = false;
 
 export async function startLiveActivity(routeName: string): Promise<void> {
   if (Platform.OS !== 'ios') return;
@@ -139,6 +140,7 @@ export async function startLiveActivity(routeName: string): Promise<void> {
     }
     currentRouteName = routeName || 'Live Explore';
     lastUpdateAt = Date.now();
+    lastPausedState = false;
     currentActivity = RotasRecordingActivity.start(
       {
         routeName: currentRouteName,
@@ -158,8 +160,10 @@ export async function startLiveActivity(routeName: string): Promise<void> {
 export async function updateLiveActivity(state: LiveActivityState): Promise<void> {
   if (Platform.OS !== 'ios' || !currentActivity) return;
   const now = Date.now();
-  if (now - lastUpdateAt < 1800 && !state.isPaused) return;
+  const pauseChanged = state.isPaused !== lastPausedState;
+  if (now - lastUpdateAt < 1800 && !pauseChanged) return;
   lastUpdateAt = now;
+  lastPausedState = state.isPaused;
 
   try {
     await currentActivity.update({

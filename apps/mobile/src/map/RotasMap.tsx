@@ -36,6 +36,7 @@ interface Props {
   livePosition?: { lat: number; lng: number; heading?: number | null } | null;
   previewPosition?: { lat: number; lng: number } | null;
   activeRoute?: { lat: number; lng: number }[];
+  completedRoute?: { lat: number; lng: number }[];
   drawnPolygon?: { lat: number; lng: number }[];
   destinationPoint?: { lat: number; lng: number } | null;
   gapFill?: GapFillConfig | null;
@@ -79,6 +80,7 @@ export const RotasMap: React.FC<Props> = ({
   livePosition = null,
   previewPosition = null,
   activeRoute = [],
+  completedRoute = [],
   drawnPolygon = [],
   destinationPoint = null,
   gapFill = null,
@@ -185,6 +187,23 @@ export const RotasMap: React.FC<Props> = ({
         })),
     };
   }, [showActivityTracks, activities]);
+
+  const completedRouteGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+    if (completedRoute.length < 2) return { type: 'FeatureCollection', features: [] };
+    return {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'LineString',
+            coordinates: completedRoute.map((p) => [p.lng, p.lat]),
+          },
+        },
+      ],
+    };
+  }, [completedRoute]);
 
   const routeGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
     if (activeRoute.length < 2) return { type: 'FeatureCollection', features: [] };
@@ -562,6 +581,24 @@ export const RotasMap: React.FC<Props> = ({
           </GeoJSONSource>
         )}
 
+        {completedRoute.length >= 2 && (
+          <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
+            <Layer
+              id="completed-route-line"
+              type="line"
+              paint={{
+                'line-color': '#86efac',
+                'line-width': 5,
+                'line-opacity': 0.65,
+              }}
+              layout={{
+                'line-cap': 'round',
+                'line-join': 'round',
+              }}
+            />
+          </GeoJSONSource>
+        )}
+
         {activeRoute.length >= 2 && (
           <GeoJSONSource id="active-route" data={routeGeoJson}>
             <Layer
@@ -592,6 +629,24 @@ export const RotasMap: React.FC<Props> = ({
           </GeoJSONSource>
         )}
 
+        {completedRoute.length >= 2 && (
+          <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
+            <Layer
+              id="completed-route-line"
+              type="line"
+              paint={{
+                'line-color': '#86efac',
+                'line-width': 5,
+                'line-opacity': 0.65,
+              }}
+              layout={{
+                'line-cap': 'round',
+                'line-join': 'round',
+              }}
+            />
+          </GeoJSONSource>
+        )}
+
         {activeRoute.length >= 2 && (
           <GeoJSONSource id="active-route-arrows" data={routeArrowsGeoJson}>
             <Layer
@@ -609,6 +664,24 @@ export const RotasMap: React.FC<Props> = ({
                 'text-color': '#ffffff',
                 'text-halo-color': isLiveRecording ? '#15803d' : '#1d4ed8',
                 'text-halo-width': 1.5,
+              }}
+            />
+          </GeoJSONSource>
+        )}
+
+        {completedRoute.length >= 2 && (
+          <GeoJSONSource id="completed-route" data={completedRouteGeoJson}>
+            <Layer
+              id="completed-route-line"
+              type="line"
+              paint={{
+                'line-color': '#86efac',
+                'line-width': 5,
+                'line-opacity': 0.65,
+              }}
+              layout={{
+                'line-cap': 'round',
+                'line-join': 'round',
               }}
             />
           </GeoJSONSource>
@@ -681,23 +754,56 @@ export const RotasMap: React.FC<Props> = ({
 
         {livePosition && (
           <GeoJSONSource id="user-pos" data={userGeoJson}>
-            <Layer
-              id="user-pos-halo"
-              type="circle"
-              paint={{
-                'circle-radius': 11,
-                'circle-color': '#ffffff',
-                'circle-opacity': 0.95,
-              }}
-            />
-            <Layer
-              id="user-pos-dot"
-              type="circle"
-              paint={{
-                'circle-radius': 7.5,
-                'circle-color': '#2563eb',
-              }}
-            />
+            {isLiveRecording && activeRoute.length >= 2 ? (
+              <>
+                <Layer
+                  id="user-pos-nav-halo"
+                  type="circle"
+                  paint={{
+                    'circle-radius': 15,
+                    'circle-color': '#ffffff',
+                    'circle-opacity': 0.92,
+                  }}
+                />
+                <Layer
+                  id="user-pos-nav-arrow"
+                  type="symbol"
+                  layout={{
+                    'text-field': '▲',
+                    'text-size': 18,
+                    'text-rotate': ['get', 'heading'],
+                    'text-rotation-alignment': 'map',
+                    'text-allow-overlap': true,
+                    'text-ignore-placement': true,
+                  }}
+                  paint={{
+                    'text-color': '#2563eb',
+                    'text-halo-color': '#ffffff',
+                    'text-halo-width': 2,
+                  }}
+                />
+              </>
+            ) : (
+              <>
+                <Layer
+                  id="user-pos-halo"
+                  type="circle"
+                  paint={{
+                    'circle-radius': 11,
+                    'circle-color': '#ffffff',
+                    'circle-opacity': 0.95,
+                  }}
+                />
+                <Layer
+                  id="user-pos-dot"
+                  type="circle"
+                  paint={{
+                    'circle-radius': 7.5,
+                    'circle-color': '#2563eb',
+                  }}
+                />
+              </>
+            )}
           </GeoJSONSource>
         )}
       </Map>

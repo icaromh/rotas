@@ -340,7 +340,16 @@ export default function LiveScreen() {
         activities={activities}
         liveTrail={liveTrail}
         livePosition={livePosition}
-        activeRoute={activeLiveRoute?.path || []}
+        completedRoute={
+          liveExplore && activeLiveRoute && navStatus
+            ? activeLiveRoute.path.slice(0, navStatus.snappedIdx + 1)
+            : []
+        }
+        activeRoute={
+          liveExplore && activeLiveRoute && navStatus
+            ? activeLiveRoute.path.slice(navStatus.snappedIdx)
+            : activeLiveRoute?.path || []
+        }
         focusTarget={focusTarget}
         isLiveRecording={liveExplore}
       />
