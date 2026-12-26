@@ -7,7 +7,12 @@ import {
   type ActivityFeatureCollection,
   type LocalActivity,
 } from '../utils/activityParser';
-import { loadStoredActivities } from '../utils/activityStorage';
+import {
+  loadPendingActivities,
+  loadStoredActivities,
+  mergeCloudAndPendingActivities,
+  syncPendingActivitiesToCloud,
+} from '../utils/activityStorage';
 import { fetchCloudActivities, fetchCurrentUser, uploadCloudActivities } from '../api/auth';
 
 interface Props {
@@ -50,7 +55,9 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [setUser]);
 
-  // Automatically load synced or local activities and feed them to the active map
+  const setPendingSyncCount = useAppStore((state) => state.setPendingSyncCount);
+
+  // Automatically load synced or local activities and flush any offline pending uploads
   useEffect(() => {
     let cancelled = false;
 
@@ -58,16 +65,23 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
       try {
         const local = await loadStoredActivities();
         if (user) {
-          if (local.length > 0) {
+          const pending = await loadPendingActivities();
+          if (pending.length > 0) {
+            const { remainingCount } = await syncPendingActivitiesToCloud();
+            if (!cancelled) setPendingSyncCount(remainingCount);
+          } else if (local.length > 0) {
             await uploadCloudActivities(local).catch((err) =>
               console.warn('Failed to migrate local activities to cloud:', err)
             );
           }
-          const cloud = await fetchCloudActivities();
+          const cloud = await fetchCloudActivities().catch(() => local);
+          const stillPending = await loadPendingActivities();
+          const merged = mergeCloudAndPendingActivities(cloud, stillPending);
           if (cancelled) return;
-          setActivities(cloud);
-          if (cloud.length > 0) {
-            onPathsFetched?.(activitiesToFeatureCollection(cloud));
+          setPendingSyncCount(stillPending.length);
+          setActivities(merged);
+          if (merged.length > 0) {
+            onPathsFetched?.(activitiesToFeatureCollection(merged));
             setShowPaths?.(true);
           }
         } else {
@@ -83,11 +97,16 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
       }
     };
 
-    syncActivities();
+    void syncActivities();
+    const handleOnline = () => {
+      if (user) void syncActivities();
+    };
+    window.addEventListener('online', handleOnline);
     return () => {
       cancelled = true;
+      window.removeEventListener('online', handleOnline);
     };
-  }, [user]);
+  }, [user, setPendingSyncCount]);
 
   const handleTogglePaths = () => {
     const next = !showPaths;

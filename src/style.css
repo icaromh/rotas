@@ -448,3 +448,17 @@ progress.city-progress-bar::-moz-progress-bar {
   border-radius: 999px;
   transition: inline-size 0.3s ease;
 }
+
+/* Keep MapLibre compact attribution clear of mobile bottom HUDs and tab bar */
+@media (max-width: 767px) {
+  .planner-page .maplibregl-ctrl-bottom-right {
+    top: max(12px, env(safe-area-inset-top));
+    left: 0.75rem;
+    right: auto;
+    bottom: auto;
+  }
+  .live-explore-page .maplibregl-ctrl-bottom-right {
+    bottom: calc(6.25rem + env(safe-area-inset-bottom));
+    right: 3.75rem;
+  }
+}

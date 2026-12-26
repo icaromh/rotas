@@ -6,6 +6,8 @@ export interface LocalActivity {
   /** GeoJSON order: [lng, lat][] */
   coordinates: [number, number][];
   importedAt: string;
+  sport?: string;
+  syncStatus?: 'synced' | 'pending';
 }
 
 export interface ActivityFeatureCollection {

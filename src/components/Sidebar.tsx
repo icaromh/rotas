@@ -125,71 +125,79 @@ export const Sidebar: React.FC<Props> = ({
       id="sidebar"
       className={`${
         isPreviewing ? 'hidden md:flex' : 'flex'
-      } fixed bottom-3 inset-x-3 md:inset-auto md:relative md:w-80 bg-white shadow-2xl md:shadow-xl flex-col pointer-events-auto h-auto max-h-[68vh] md:max-h-[calc(100vh-7rem)] rounded-3xl overflow-hidden z-[1002] md:z-50 border border-gray-200/70`}
+      } fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] inset-x-3 md:inset-auto md:relative md:w-80 bg-white shadow-2xl md:shadow-xl flex-col pointer-events-auto h-auto max-h-[74vh] md:max-h-[calc(100vh-7rem)] rounded-3xl overflow-hidden z-[1003] md:z-50 border border-gray-200/70`}
     >
-      {/* Mobile Compact Summary Bar (collapsed by default so 85% of map stays visible) */}
-      <div className="md:hidden px-3.5 py-2.5 bg-white flex items-center justify-between gap-2">
+      {/* Mobile Unified Sheet Header (zero duplication, never truncated) */}
+      <div className="md:hidden bg-white px-4 pt-2 pb-2.5 flex flex-col gap-2 shrink-0">
         <button
           type="button"
           onClick={() => setIsMobileExpanded((v) => !v)}
-          className="flex items-center gap-2 min-w-0 text-left cursor-pointer flex-1"
           aria-expanded={isMobileExpanded}
+          aria-label="Toggle route details"
+          className="w-full py-1 flex items-center justify-center cursor-pointer"
         >
-          <span className="bg-[#4a6b46] text-white text-[10px] px-2 py-0.5 rounded-md uppercase tracking-wider font-extrabold shrink-0">
-            {sportMode === 'bike' ? t('sidebar.sport.bike') : t('sidebar.sport.walk')}
-          </span>
-          <span className="text-sm font-extrabold text-gray-900 tabular-nums shrink-0">
-            {currentDistanceKm.toFixed(1)} km
-          </span>
-          <span className="text-xs font-medium text-gray-500 tabular-nums truncate">
-            · {h > 0 ? `${h}h ${m}m` : `${m} min`}
-          </span>
-          <ChevronDownIcon
-            size={15}
-            className={`text-gray-400 shrink-0 transition-transform ${
-              isMobileExpanded ? 'rotate-180' : ''
-            }`}
-          />
+          <span className="w-10 h-1.5 rounded-full bg-gray-300" />
         </button>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={handleFollowLive}
-            className="flex items-center gap-1 bg-blue-600 text-white text-xs font-bold px-2.5 py-1.5 rounded-full shadow-xs cursor-pointer"
+            onClick={() => setIsMobileExpanded((v) => !v)}
+            className="flex flex-col min-w-0 text-left flex-1 cursor-pointer"
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <polygon points="3 11 22 2 13 21 11 13 3 11" />
-            </svg>
-            {t('live.followShort')}
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-sm font-extrabold text-gray-900 truncate">
+                {currentNeighborhoodName || t('sidebar.customRoute')}
+              </span>
+              <span className="bg-[#4a6b46]/15 text-[#4a6b46] text-[10px] px-1.5 py-0.5 rounded-md uppercase tracking-wider font-extrabold shrink-0">
+                {sportMode === 'bike' ? t('sidebar.sport.bike') : t('sidebar.sport.walk')}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 tabular-nums mt-0.5">
+              <span className="text-gray-900 font-extrabold">{currentDistanceKm.toFixed(1)} km</span>
+              <span>·</span>
+              <span>{h > 0 ? `${h}h ${m}m` : `${m} min`}</span>
+            </div>
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              posthog.capture('route_preview_toggled', {
-                action: isPreviewing ? 'stopped' : 'started',
-                sport_mode: sportMode,
-                distance_km: currentDistanceKm,
-              });
-              onPreviewToggle();
-            }}
-            className="flex items-center gap-1 bg-[#4a6b46] text-white text-xs font-bold px-2.5 py-1.5 rounded-full shadow-xs cursor-pointer"
-          >
-            <PlayCircleIcon className="w-3.5 h-3.5" />
-            {t('sidebar.actions.preview')}
-          </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!isSharedView && onReset && (
+              <button
+                type="button"
+                onClick={onReset}
+                className="h-9 px-3 rounded-full bg-gray-100 active:bg-gray-200 text-gray-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <RefreshIcon size={13} />
+                <span>{t('toolbar.newPlan')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsMobileExpanded((v) => !v)}
+              aria-expanded={isMobileExpanded}
+              aria-label="Toggle route details"
+              className="w-9 h-9 rounded-full bg-gray-100 active:bg-gray-200 flex items-center justify-center text-gray-600 cursor-pointer"
+            >
+              <ChevronDownIcon
+                size={16}
+                className={`transition-transform duration-200 ${isMobileExpanded ? '' : 'rotate-180'}`}
+              />
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Desktop Header */}
-      <div className="hidden md:flex px-4 py-3 bg-white border-b border-gray-100 shrink-0 items-center justify-between gap-2">
+      <div className="hidden md:flex px-4 py-3.5 bg-white border-b border-gray-100 shrink-0 items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <h2 id="neighborhood-name" className="text-base font-extrabold text-gray-900 truncate">
             {currentNeighborhoodName || t('sidebar.customRoute')}
           </h2>
-          <span id="sport-tag" className="bg-[#4a6b46] text-white text-[10px] px-2 py-0.5 rounded-md uppercase tracking-wider font-extrabold shrink-0">
-            {sportMode === 'bike' ? t('sidebar.sport.bike') : t('sidebar.sport.walk')}
-          </span>
+          {(isSharedView || !onSportChange) && (
+            <span id="sport-tag" className="bg-[#4a6b46]/15 text-[#4a6b46] text-[10px] px-2 py-0.5 rounded-md uppercase tracking-wider font-extrabold shrink-0">
+              {sportMode === 'bike' ? t('sidebar.sport.bike') : t('sidebar.sport.walk')}
+            </span>
+          )}
         </div>
         {!isSharedView && onReset && (
           <Button
@@ -197,7 +205,7 @@ export const Sidebar: React.FC<Props> = ({
             onClick={onReset}
             variant="ghost"
             size="sm"
-            className="text-xs font-bold text-gray-600 hover:text-gray-900 flex items-center gap-1 bg-gray-100 hover:bg-gray-200 rounded-full px-2.5 py-1 shrink-0"
+            className="text-xs font-bold text-gray-600 hover:text-gray-900 flex items-center gap-1 bg-gray-100 hover:bg-gray-200 rounded-full px-3 py-1.5 shrink-0"
           >
             <RefreshIcon size={13} />
             {t('toolbar.newPlan')}
@@ -208,26 +216,10 @@ export const Sidebar: React.FC<Props> = ({
       <div
         className={`${
           isMobileExpanded ? 'flex' : 'hidden md:flex'
-        } p-3.5 md:p-4 flex-grow overflow-y-auto flex-col gap-3 bg-[#f8f7f5] custom-scrollbar relative border-t border-gray-100 md:border-t-0`}
+        } p-3.5 md:p-4 flex-1 min-h-0 overflow-y-auto flex-col gap-3 bg-[#f8f7f5] custom-scrollbar relative border-t border-gray-100 md:border-t-0`}
       >
-        {/* Mobile New Plan button inside expanded sheet */}
-        {!isSharedView && onReset && (
-          <div className="md:hidden flex items-center justify-between gap-2">
-            <span className="text-sm font-extrabold text-gray-900 truncate">
-              {currentNeighborhoodName || t('sidebar.customRoute')}
-            </span>
-            <button
-              type="button"
-              onClick={onReset}
-              className="text-xs font-bold text-gray-600 bg-white border border-gray-200 rounded-full px-2.5 py-1 flex items-center gap-1 shrink-0 cursor-pointer"
-            >
-              <RefreshIcon size={12} />
-              {t('toolbar.newPlan')}
-            </button>
-          </div>
-        )}
-        <div id="results-panel" className="flex-col gap-3 flex-grow flex">
-          <div className="grid grid-cols-2 gap-2 bg-white rounded-2xl p-3 border border-gray-100">
+        <div id="results-panel" className="flex-col gap-3 flex">
+          <div className="hidden md:grid grid-cols-2 gap-2 bg-white rounded-2xl p-3 border border-gray-100">
             <div className="flex flex-col items-center text-center">
               <div className="text-xl font-extrabold text-gray-900 tabular-nums" id="result-distance">
                 {currentDistanceKm.toFixed(2)} <span className="text-xs font-medium text-gray-500">km</span>
@@ -411,26 +403,24 @@ export const Sidebar: React.FC<Props> = ({
 
       <div
         id="actions-footer"
-        className={`${
-          isMobileExpanded ? 'flex' : 'hidden md:flex'
-        } shrink-0 flex-col gap-2.5 md:gap-3 p-3 md:p-5 bg-white md:bg-[#f8f7f5] border-t border-gray-100`}
+        className="flex shrink-0 flex-col gap-2 p-3 md:p-4 bg-white border-t border-gray-100"
       >
-        <Button
-          id="follow-live-btn"
-          type="button"
-          onClick={handleFollowLive}
-          variant="primary"
-          size="md"
-          fullWidth
-          className="bg-blue-600 hover:bg-blue-700 text-white text-sm shadow-sm"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="3 11 22 2 13 21 11 13 3 11" />
-          </svg>
-          {t('live.followRoute')}
-        </Button>
+        {/* Cohesive Primary CTA (Brand Green) + Matching Neutral Secondary Actions (all uniform 44px / rounded-xl) */}
+        <div className="flex items-center gap-2 md:flex-col">
+          <Button
+            id="follow-live-btn"
+            type="button"
+            onClick={handleFollowLive}
+            variant="primary"
+            size="md"
+            className="flex-1 md:w-full h-11 rounded-xl bg-[#4a6b46] hover:bg-[#3d593a] text-white text-sm font-extrabold shadow-xs justify-center"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <polygon points="3 11 22 2 13 21 11 13 3 11" />
+            </svg>
+            {t('live.followRoute')}
+          </Button>
 
-        <div className="grid grid-cols-2 gap-2">
           <Button
             id="preview-btn"
             onClick={() => {
@@ -441,37 +431,45 @@ export const Sidebar: React.FC<Props> = ({
               });
               onPreviewToggle();
             }}
-            variant="secondary"
+            variant="outline"
             size="md"
-            className={isSharedView ? 'col-span-1' : 'col-span-2'}
+            className={`h-11 md:w-full px-4 rounded-xl text-sm font-bold shrink-0 justify-center border ${
+              isPreviewing
+                ? 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100'
+                : 'bg-gray-50 hover:bg-gray-100 border-gray-200 text-gray-800'
+            }`}
           >
             {isPreviewing ? (
               <>
-                <StopCircleIcon className="w-5 h-5 mr-1" />
+                <StopCircleIcon className="w-4 h-4 mr-1" />
                 {t('sidebar.actions.stop')}
               </>
             ) : (
               <>
-                <PlayCircleIcon className="w-5 h-5 mr-1" />
+                <PlayCircleIcon className="w-4 h-4 mr-1 text-[#4a6b46]" />
                 {t('sidebar.actions.preview')}
               </>
             )}
           </Button>
+        </div>
 
+        {/* Matching Secondary Row: GPX + Share (expanded on mobile, always on desktop) */}
+        <div className={`${isMobileExpanded ? 'grid' : 'hidden md:grid'} grid-cols-2 gap-2`}>
           <ExportGpxButton
             path={currentPathData}
-            className="col-span-1 text-sm"
+            variant="outline"
+            className="col-span-1 h-11 rounded-xl bg-white hover:bg-gray-50 border border-gray-200 text-gray-800 text-sm font-bold justify-center shadow-none"
           />
 
           {!isSharedView && (
             <Button
               id="share-btn"
               onClick={handleShare}
-              variant="primary"
-              size="sm"
-              className="col-span-1 text-sm shadow-md"
+              variant="outline"
+              size="md"
+              className="col-span-1 h-11 rounded-xl bg-white hover:bg-gray-50 border border-gray-200 text-gray-800 text-sm font-bold justify-center shadow-none"
             >
-              <ShareIcon size={16} />
+              <ShareIcon size={15} className="text-gray-600" />
               {t('sidebar.actions.share')}
             </Button>
           )}

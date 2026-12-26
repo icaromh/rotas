@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [2.25.0] - 2026-12-26
+### Added
+- **Offline-First Live Turn-by-Turn Navigation & Activity Recording (`liveNavigation.ts`, `activityStorage.ts`, `useAppStore.ts`, `useLiveExplore.ts`, `LiveExplore.tsx`, `ActivityOverlayMenu.tsx`)**:
+  - Upgraded `computeLiveNavStatus` with monotonic forward-window snapping (preventing loop/Eulerian routes from jumping prematurely to Finish), a "Then..." secondary cue preview, persistent `activeLiveRoute` across refreshes, and optional offline voice + haptic turn guidance (`speechSynthesis` + `vibrate`).
+  - Consolidated GPS tracking into a single shared session with Pause/Resume/Stop, live elapsed timer and distance readout, crash-safe IndexedDB auto-checkpointing (`active_session` store), and a **Finish & Save Activity** sheet that permanently clears Fog of War and saves locally first.
+  - Added an offline-first `pending` sync queue that merges unsynced local walks with cloud activities and automatically uploads them to `/api/activities` on startup, sign-in, and `online` reconnection. Localized in `en-US`, `pt-BR`, and `es-ES` with unit tests in `tests/liveNavigation.test.ts`.
+
+### Changed
+- **Native-Style Mobile UX Redesign (`MobileBottomNav.tsx`, `TopNav.tsx`, `Toolbar.tsx`, `Planner.tsx`, `Analytics.tsx`, `LiveExplore.tsx`, `MapContainer.tsx`, `GapFillBar.tsx`, `NavigateBar.tsx`, `Sidebar.tsx`, `RouteTimeline.tsx`, `Settings.tsx`, `style.css`)**:
+  - Added a fixed mobile **Bottom Tab Bar** (`Planner`, `Live`, `Analytics`, `Settings`) with ≥ 48 px icon + label touch targets and safe-area padding, removing crowded top-bar links on mobile while keeping desktop `TopNav` intact.
+  - **Planner**: Full-bleed mobile map with floating `44×44 px` top-right Layers & Account pills, bottom-anchored thumb-zone Planning Dock with labeled `44 px` mode buttons (**Draw**, **Loop**, **A → B**), sport toggle, and Plan CTA, plus contextual bottom bars (`GapFillBar`, `NavigateBar`, `Sidebar`, `RouteTimeline`) and thumb-zone GPS Locate button.
+  - **Analytics**: Replaced the fixed 50/50 split with a **3-state Bottom Sheet** (`Peek` / `Half` / `Expanded`), compact inline KPI strip + refresh button, and auto-peek on city selection so the map stays unobstructed.
+  - **Live Mode**: Upgraded to `44 px` safe-area top controls (`← Planner` + quick **Fog of War** toggle), thumb-zone `44×44 px` GPS Re-center button, `44 px` bottom Start/Stop CTA, and collision-free MapLibre attribution offsets.
+
 ## [2.24.0] - 2026-12-26
 ### Added
 - **Completed City-Block (*Quadra*) Fog Clearing (`blockCompletion.ts`, `MapLibreFogLayer.ts`, `streetCompletion.ts`, `MapContainer.tsx`)**: Extracts minimal closed planar faces from the Overture road graph, verifies that ≥ 95% of the block perimeter is completed with no uncompleted interior streets/paths (capped at 8 ha), and triangulates completed block polygons directly into the WebGL2 Fog of War reveal mask so enclosed city blocks clear completely. Unit-tested in `tests/blockCompletion.test.ts`.

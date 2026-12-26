@@ -15,7 +15,7 @@ export const Loader: React.FC<Props> = ({ isLoading, title, subtitle, nonBlockin
     return (
       <div
         id="loader-overlay"
-        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[2000] pointer-events-none px-4 w-full max-w-sm flex justify-center"
+        className="fixed top-[calc(max(12px,env(safe-area-inset-top))+56px)] md:top-auto md:bottom-6 left-1/2 -translate-x-1/2 z-[2000] pointer-events-none px-4 w-full max-w-sm flex justify-center"
       >
         <div className="bg-gray-900/90 text-white backdrop-blur-md px-5 py-3 rounded-full shadow-2xl border border-white/15 flex items-center gap-3">
           <LoaderIcon className="text-emerald-400 w-5 h-5 shrink-0" />

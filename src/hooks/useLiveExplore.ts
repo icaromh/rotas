@@ -1,25 +1,53 @@
 import { useEffect, useRef, useState } from 'react';
-import { haversineMeters } from '../utils/routeTimeline';
+import { useAppStore, type LivePosition } from '../store/useAppStore';
+import { saveActiveLiveSession } from '../utils/activityStorage';
 
-export interface LivePosition {
-  lat: number;
-  lng: number;
-  accuracy?: number;
-}
+export type { LivePosition };
 
-const MIN_STEP_METERS = 4;
+const CHECKPOINT_EVERY_POINTS = 3;
 
 /**
- * Ephemeral in-memory live GPS tracker + Screen Wake Lock for clearing Fog of War
- * while walking/riding outdoors without recording or saving workouts.
+ * Shared live GPS tracker + Screen Wake Lock + crash-safe IndexedDB auto-checkpointing.
+ *
+ * Pass `driveGps = true` in the single owning page (`LiveExplore.tsx`) to run
+ * `navigator.geolocation.watchPosition`; consumers like `MapContainer.tsx` pass
+ * `driveGps = false` to read live position & trail from the shared store without
+ * spawning duplicate GPS watchers.
  */
-export function useLiveExplore(enabled: boolean) {
-  const [position, setPosition] = useState<LivePosition | null>(null);
-  const [trail, setTrail] = useState<{ lat: number; lng: number }[]>([]);
+export function useLiveExplore(enabled: boolean, driveGps = false) {
+  const position = useAppStore((s) => s.livePosition);
+  const trail = useAppStore((s) => s.liveTrail);
+  const livePaused = useAppStore((s) => s.livePaused);
+  const setLivePosition = useAppStore((s) => s.setLivePosition);
+  const appendLivePoint = useAppStore((s) => s.appendLivePoint);
+
   const [error, setError] = useState<string | null>(null);
   const wakeLockRef = useRef<any>(null);
+  const pausedRef = useRef(livePaused);
+  pausedRef.current = livePaused;
+  const lastCheckpointedLenRef = useRef(0);
+
+  // Auto-checkpoint recorded GPS trail to IndexedDB every few points
+  useEffect(() => {
+    if (!driveGps || !enabled || trail.length === 0) return;
+    if (
+      trail.length === 1 ||
+      trail.length - lastCheckpointedLenRef.current >= CHECKPOINT_EVERY_POINTS
+    ) {
+      lastCheckpointedLenRef.current = trail.length;
+      const state = useAppStore.getState();
+      void saveActiveLiveSession({
+        startedAt: state.liveStartedAt || new Date().toISOString(),
+        sport: state.sportMode,
+        routeName: state.activeLiveRoute?.name ?? null,
+        points: trail,
+      }).catch(() => {});
+    }
+  }, [driveGps, enabled, trail]);
 
   useEffect(() => {
+    if (!driveGps) return;
+
     if (!enabled) {
       setError(null);
       if (wakeLockRef.current) {
@@ -34,7 +62,7 @@ export function useLiveExplore(enabled: boolean) {
       return;
     }
 
-    // Request Screen Wake Lock so the phone stays awake while exploring
+    // Request Screen Wake Lock so the phone stays awake while navigating
     const acquireWakeLock = async () => {
       try {
         if ('wakeLock' in navigator && (navigator as any).wakeLock?.request) {
@@ -44,11 +72,22 @@ export function useLiveExplore(enabled: boolean) {
         // Wake lock is progressive enhancement; ignore if denied
       }
     };
-    acquireWakeLock();
+    void acquireWakeLock();
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible' && enabled) {
-        acquireWakeLock();
+        void acquireWakeLock();
+      } else if (document.visibilityState === 'hidden') {
+        // Persist latest trail immediately if app backgrounds
+        const state = useAppStore.getState();
+        if (state.liveTrail.length > 0) {
+          void saveActiveLiveSession({
+            startedAt: state.liveStartedAt || new Date().toISOString(),
+            sport: state.sportMode,
+            routeName: state.activeLiveRoute?.name ?? null,
+            points: state.liveTrail,
+          }).catch(() => {});
+        }
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -59,16 +98,14 @@ export function useLiveExplore(enabled: boolean) {
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
           accuracy: pos.coords.accuracy,
+          heading: Number.isFinite(pos.coords.heading) ? pos.coords.heading : null,
         };
-        setPosition(next);
+        setLivePosition(next);
         setError(null);
 
-        setTrail((prev) => {
-          if (prev.length === 0) return [{ lat: next.lat, lng: next.lng }];
-          const last = prev[prev.length - 1];
-          if (haversineMeters(last, next) < MIN_STEP_METERS) return prev;
-          return [...prev, { lat: next.lat, lng: next.lng }];
-        });
+        if (!pausedRef.current) {
+          appendLivePoint({ lat: next.lat, lng: next.lng, ts: pos.timestamp || Date.now() });
+        }
       },
       (err) => {
         setError(err.message || 'Unable to access GPS.');
@@ -88,7 +125,7 @@ export function useLiveExplore(enabled: boolean) {
         wakeLockRef.current = null;
       }
     };
-  }, [enabled]);
+  }, [driveGps, enabled, setLivePosition, appendLivePoint]);
 
   return { position, trail, error };
 }

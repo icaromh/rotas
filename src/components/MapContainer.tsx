@@ -66,6 +66,7 @@ interface Props {
   navigateEnd?: LatLng | null;
   isNavigateActive?: boolean;
   onNavigatePointPicked?: (pos: LatLng) => void;
+  locateButtonClassName?: string;
 }
 
 function polygonAreaKm2(pts: LatLng[]): number {
@@ -221,6 +222,7 @@ export const MapContainer: React.FC<Props> = ({
   navigateEnd = null,
   isNavigateActive = false,
   onNavigatePointPicked,
+  locateButtonClassName,
 }) => {
   const { t } = useTranslation();
   const mapRef = useRef<HTMLDivElement>(null);
@@ -587,10 +589,10 @@ export const MapContainer: React.FC<Props> = ({
 
       const northLat = center.lat + rKm / 111.32;
       const badge = document.createElement('div');
-      badge.style.cssText = `display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;border-radius:999px;padding:1px 7px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.18);pointer-events:none;${
+      badge.style.cssText = `display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.28);pointer-events:none;${
         isSelected
-          ? 'background:#4a6b46;color:#ffffff;'
-          : 'background:rgba(255,255,255,0.92);color:#4b5563;border:1px solid #d1d5db;'
+          ? 'background:#10b981;color:#ffffff;border:2px solid #ffffff;'
+          : 'background:rgba(15,23,42,0.85);color:#ffffff;border:1.5px solid rgba(255,255,255,0.75);'
       }`;
       badge.textContent = `~${loopKm} km`;
       gapFillMarkersRef.current.push(
@@ -613,7 +615,7 @@ export const MapContainer: React.FC<Props> = ({
 
     const pin = document.createElement('div');
     pin.style.cssText =
-      'width:16px;height:16px;border-radius:999px;background:#4a6b46;border:3px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.3);pointer-events:none;';
+      'width:18px;height:18px;border-radius:999px;background:#10b981;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.4);pointer-events:none;';
     gapFillMarkersRef.current.push(
       new maplibregl.Marker({ element: pin, anchor: 'center' })
         .setLngLat([center.lng, center.lat])
@@ -698,8 +700,21 @@ export const MapContainer: React.FC<Props> = ({
           type: 'fill',
           source: 'gapfill-rings',
           paint: {
-            'fill-color': '#4a6b46',
-            'fill-opacity': ['case', ['boolean', ['get', 'selected'], false], 0.12, 0],
+            'fill-color': '#10b981',
+            'fill-opacity': ['case', ['boolean', ['get', 'selected'], false], 0.14, 0],
+          },
+        });
+      }
+      if (!map.getLayer('gapfill-rings-line-dashed-case')) {
+        map.addLayer({
+          id: 'gapfill-rings-line-dashed-case',
+          type: 'line',
+          source: 'gapfill-rings',
+          filter: ['!', ['boolean', ['get', 'selected'], false]],
+          paint: {
+            'line-color': 'rgba(15, 23, 42, 0.55)',
+            'line-width': 3.5,
+            'line-dasharray': [3, 3],
           },
         });
       }
@@ -709,7 +724,25 @@ export const MapContainer: React.FC<Props> = ({
           type: 'line',
           source: 'gapfill-rings',
           filter: ['!', ['boolean', ['get', 'selected'], false]],
-          paint: { 'line-color': '#6b7280', 'line-width': 1.5, 'line-dasharray': [4, 4] },
+          paint: {
+            'line-color': '#ffffff',
+            'line-width': 2,
+            'line-opacity': 0.92,
+            'line-dasharray': [4, 4],
+          },
+        });
+      }
+      if (!map.getLayer('gapfill-rings-line-solid-case')) {
+        map.addLayer({
+          id: 'gapfill-rings-line-solid-case',
+          type: 'line',
+          source: 'gapfill-rings',
+          filter: ['boolean', ['get', 'selected'], false],
+          paint: {
+            'line-color': '#ffffff',
+            'line-width': 6,
+            'line-opacity': 0.92,
+          },
         });
       }
       if (!map.getLayer('gapfill-rings-line-solid')) {
@@ -718,7 +751,7 @@ export const MapContainer: React.FC<Props> = ({
           type: 'line',
           source: 'gapfill-rings',
           filter: ['boolean', ['get', 'selected'], false],
-          paint: { 'line-color': '#4a6b46', 'line-width': 2.5 },
+          paint: { 'line-color': '#10b981', 'line-width': 3.5 },
         });
       }
 
@@ -1344,14 +1377,19 @@ export const MapContainer: React.FC<Props> = ({
       </div>
 
       {/* Floating Controls (2D/3D only when experimental vector themes are enabled + GPS Locate) */}
-      <div className="absolute top-20 right-3 md:top-auto md:bottom-8 md:right-3 z-[1001] flex flex-col gap-2 pointer-events-auto">
+      <div
+        className={`absolute ${
+          locateButtonClassName ||
+          'bottom-[calc(12.25rem+env(safe-area-inset-bottom))] right-3 md:top-auto md:bottom-8 md:right-3'
+        } z-[1001] flex flex-col gap-2 pointer-events-auto`}
+      >
         {ENABLE_EXPERIMENTAL_MAP_THEMES && (
           <button
             type="button"
             id="toggle-3d-btn"
             onClick={handleToggle3D}
             title={t('map.toggle3d')}
-            className={`w-9 h-9 rounded-xl shadow-md border text-xs font-extrabold flex items-center justify-center transition-colors cursor-pointer ${
+            className={`w-11 h-11 md:w-9 md:h-9 rounded-2xl md:rounded-xl shadow-lg md:shadow-md border text-xs font-extrabold flex items-center justify-center transition-colors cursor-pointer ${
               is3D
                 ? 'bg-[#4a6b46] text-white border-[#4a6b46]'
                 : 'bg-white text-gray-800 border-gray-200 hover:bg-gray-50'
@@ -1365,18 +1403,18 @@ export const MapContainer: React.FC<Props> = ({
           id="locate-me-btn"
           onClick={handleLocateMe}
           title={liveExplore && !isFollowingLive ? t('live.recenter') : t('map.locateMe')}
-          className={`h-9 rounded-xl shadow-md border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+          className={`h-11 md:h-9 rounded-2xl md:rounded-xl shadow-lg md:shadow-md border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
             liveExplore && isFollowingLive
-              ? 'w-9 bg-blue-600 border-blue-600 text-white'
+              ? 'w-11 md:w-9 bg-blue-600 border-blue-600 text-white'
               : liveExplore && !isFollowingLive
-                ? 'px-3 bg-white hover:bg-blue-50 border-blue-300 text-blue-700 text-xs font-extrabold'
-                : 'w-9 bg-white hover:bg-gray-50 border-gray-200'
+                ? 'px-3.5 md:px-3 bg-white hover:bg-blue-50 border-blue-300 text-blue-700 text-xs font-extrabold'
+                : 'w-11 md:w-9 bg-white/95 hover:bg-gray-50 border-gray-200/80'
           }`}
         >
           <img
             src="/icons/gps-locate.svg"
-            width="16"
-            height="16"
+            width="18"
+            height="18"
             alt=""
             className={liveExplore && isFollowingLive ? 'invert brightness-0' : ''}
           />

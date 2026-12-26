@@ -51,7 +51,7 @@ export const GapFillBar: React.FC<Props> = ({
   return (
     <div
       id="gap-fill-bar"
-      className="fixed bottom-4 inset-x-3 md:bottom-6 md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-lg z-[1002] pointer-events-auto"
+      className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] inset-x-3 md:bottom-6 md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-lg z-[1002] pointer-events-auto"
     >
       <div className="bg-white/95 backdrop-blur-md shadow-2xl border border-gray-200/80 rounded-3xl p-4 flex flex-col gap-3">
         {/* Header + Click hint */}

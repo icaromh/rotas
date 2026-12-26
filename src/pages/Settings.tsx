@@ -120,7 +120,7 @@ export const Settings: React.FC = () => {
     <>
       <TopNav />
       <main className="flex-1 overflow-y-auto bg-[#f8f7f5] px-4 py-6 md:py-10 custom-scrollbar">
-        <div className="max-w-2xl mx-auto flex flex-col gap-6 pb-12">
+        <div className="max-w-2xl mx-auto flex flex-col gap-6 pb-24 md:pb-12">
           <div>
             <h1 className="text-2xl font-extrabold text-gray-900 tracking-tight">
               {t('settings.title')}

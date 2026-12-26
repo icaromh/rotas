@@ -88,6 +88,7 @@ export const Analytics: React.FC = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<'all' | 'completed'>('all');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [mobileSheetState, setMobileSheetState] = useState<'peek' | 'half' | 'expanded'>('half');
   const [isScanning, setIsScanning] = useState(false);
   const [scanStatus, setScanStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -648,6 +649,7 @@ export const Analytics: React.FC = () => {
 
   const handleFocusCity = (item: AnalyzedCity) => {
     setSelectedId(`${item.divisionId}:${item.sport}`);
+    setMobileSheetState('peek');
     const map = mapInstance.current;
 
     if (item.geometry && map) {
@@ -684,17 +686,93 @@ export const Analytics: React.FC = () => {
         hideFogToggle={true}
       />
 
-      <div className="flex-1 flex flex-col-reverse md:flex-row overflow-hidden bg-gray-100">
-        {/* Left / Bottom City Analytics Panel */}
-        <aside className="w-full md:w-96 h-[48vh] md:h-full bg-white border-t md:border-t-0 md:border-r border-gray-200 flex flex-col shrink-0 z-10 shadow-lg">
-          <div className="p-4 border-b border-gray-100 flex flex-col gap-3 shrink-0 bg-[#f8f7f5]">
-            <div>
-              <h1 className="text-lg font-extrabold text-gray-900">{t('coverage.title')}</h1>
-              <p className="text-xs text-gray-500">{t('coverage.subtitle')}</p>
+      <div className="flex-1 flex flex-col-reverse md:flex-row overflow-hidden bg-gray-100 relative pb-16 md:pb-0">
+        {/* Left (Desktop) / 3-State Bottom Sheet (Mobile) City Analytics Panel */}
+        <aside
+          className={`fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] inset-x-0 md:static md:inset-auto w-full md:w-96 ${
+            mobileSheetState === 'peek'
+              ? 'h-[116px]'
+              : mobileSheetState === 'expanded'
+                ? 'h-[78vh]'
+                : 'h-[50vh]'
+          } md:h-full bg-white border-t md:border-t-0 md:border-r border-gray-200 rounded-t-3xl md:rounded-none flex flex-col shrink-0 z-20 md:z-10 shadow-2xl md:shadow-lg transition-[height] duration-300 ease-out`}
+        >
+          {/* Mobile Sheet Handle */}
+          <button
+            type="button"
+            onClick={() =>
+              setMobileSheetState((prev) =>
+                prev === 'half' ? 'expanded' : prev === 'expanded' ? 'peek' : 'half'
+              )
+            }
+            aria-label="Toggle sheet height"
+            className="md:hidden w-full pt-2.5 pb-1 flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <span className="w-10 h-1.5 rounded-full bg-gray-300" />
+          </button>
+
+          <div className="px-4 pt-1 pb-3 md:p-4 border-b border-gray-100 flex flex-col gap-2.5 md:gap-3 shrink-0 bg-white md:bg-[#f8f7f5]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h1 className="text-base md:text-lg font-extrabold text-gray-900 truncate">
+                  {t('coverage.title')}
+                </h1>
+                <p className="hidden md:block text-xs text-gray-500">{t('coverage.subtitle')}</p>
+              </div>
+
+              {/* Compact Mobile Refresh Button (saves vertical height) */}
+              {summary.totalCities > 0 && (
+                <button
+                  type="button"
+                  onClick={handleAnalyzeCities}
+                  disabled={isScanning || activityCount === 0}
+                  aria-label={t('coverage.refreshCitiesButton')}
+                  className="md:hidden min-h-[40px] px-3 rounded-full bg-[#4a6b46]/10 active:bg-[#4a6b46]/20 text-[#4a6b46] text-xs font-extrabold flex items-center gap-1.5 shrink-0 disabled:opacity-50 cursor-pointer"
+                >
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={isScanning ? 'animate-spin' : ''}
+                  >
+                    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                    <path d="M21 3v5h-5" />
+                  </svg>
+                  <span>{isScanning ? t('coverage.scanning') : t('coverage.refreshCitiesButton').split(' ')[0]}</span>
+                </button>
+              )}
             </div>
 
+            {/* Compact Mobile Inline KPI Strip */}
             {summary.totalCities > 0 && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="md:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#f8f7f5] border border-gray-200/70 text-xs">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-sm font-extrabold text-[#15803d] tabular-nums">
+                    {summary.completedCount}/{summary.totalCities}
+                  </span>
+                  <span className="text-[11px] font-semibold text-gray-500">
+                    {t('coverage.completedCitiesLabel')}
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-1.5 tabular-nums">
+                  <span className="text-sm font-extrabold text-[#4a6b46]">
+                    {summary.pct.toFixed(1)}%
+                  </span>
+                  <span className="text-[11px] text-gray-500">
+                    ({summary.coveredKm.toFixed(0)}/{summary.totalKm.toFixed(0)} km)
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Desktop Full KPI Cards */}
+            {summary.totalCities > 0 && (
+              <div className="hidden md:grid grid-cols-2 gap-2">
                 <div className="p-3 rounded-2xl bg-white border border-gray-200/80 flex flex-col gap-0.5">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
                     {t('coverage.completedCitiesLabel')}
@@ -733,7 +811,9 @@ export const Analytics: React.FC = () => {
               disabled={isScanning || activityCount === 0}
               variant="primary"
               size="md"
-              className="w-full justify-center bg-[#4a6b46] hover:bg-[#3d593a] text-white text-xs md:text-sm"
+              className={`${
+                summary.totalCities > 0 ? 'hidden md:flex' : 'flex'
+              } w-full justify-center bg-[#4a6b46] hover:bg-[#3d593a] text-white text-xs md:text-sm`}
             >
               {isScanning
                 ? t('coverage.scanning')

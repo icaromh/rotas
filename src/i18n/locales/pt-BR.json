@@ -271,7 +271,27 @@
     "left": "restantes",
     "waitingGps": "Aguardando GPS...",
     "clearRoute": "Limpar rota",
-    "recenter": "Centralizar"
+    "recenter": "Centralizar",
+    "voiceToggle": "Guia por voz",
+    "voiceInDistance": "Em {{distance}}, {{cue}}",
+    "then": "Depois",
+    "recording": "Gravando",
+    "paused": "Pausado",
+    "pause": "Pausar",
+    "resume": "Retomar",
+    "finishTitle": "Salvar Atividade",
+    "activityNamePlaceholder": "Nome da atividade",
+    "defaultActivityName": "Exploração · {{date}}",
+    "saveActivity": "Salvar Atividade",
+    "saveShort": "Salvar",
+    "saving": "Salvando...",
+    "discard": "Descartar",
+    "savedAndSynced": "Atividade salva e sincronizada",
+    "savedOffline": "Salva offline · Sincroniza ao conectar",
+    "recoverSession": "Sessão não salva",
+    "unsavedWalkHint": "Toque em Retomar ou Salvar",
+    "pendingSyncCount": "{{count}} salva(s) offline · Aguardando sync",
+    "recordOfflineHint": "Grava offline · Limpa a névoa ao salvar"
   },
   "common": {
     "close": "Fechar"

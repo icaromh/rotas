@@ -428,9 +428,10 @@ export const Planner: React.FC = () => {
         stravaPaths={stravaPaths}
         showStravaPaths={showStravaPaths}
         setShowStravaPaths={setShowStravaPaths}
+        floatingMobile={true}
       />
       
-      <div className="flex-1 relative w-full h-full bg-gray-200 overflow-hidden">
+      <div className="planner-page flex-1 relative w-full h-full bg-gray-200 overflow-hidden">
         <MapContainer 
           onPolygonDrawn={handlePolygonDrawn}
           onPolygonDeleted={handlePolygonDeleted}
@@ -457,7 +458,7 @@ export const Planner: React.FC = () => {
           onNavigatePointPicked={handleNavigatePointPicked}
         />
 
-        <div className="absolute inset-0 pointer-events-none p-4 md:p-6 z-[1000] flex items-start gap-4">
+        <div className="absolute inset-0 pointer-events-none p-4 md:p-6 z-[1002] flex items-start gap-4">
           <Sidebar 
             onPreviewToggle={timeline.togglePreview}
             isPreviewing={timeline.isOpen}

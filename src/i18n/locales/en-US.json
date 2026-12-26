@@ -271,7 +271,27 @@
     "left": "left",
     "waitingGps": "Waiting for GPS...",
     "clearRoute": "Clear route",
-    "recenter": "Re-center"
+    "recenter": "Re-center",
+    "voiceToggle": "Voice guidance",
+    "voiceInDistance": "In {{distance}}, {{cue}}",
+    "then": "Then",
+    "recording": "Recording",
+    "paused": "Paused",
+    "pause": "Pause",
+    "resume": "Resume",
+    "finishTitle": "Save Activity",
+    "activityNamePlaceholder": "Activity name",
+    "defaultActivityName": "Exploration · {{date}}",
+    "saveActivity": "Save Activity",
+    "saveShort": "Save",
+    "saving": "Saving...",
+    "discard": "Discard",
+    "savedAndSynced": "Activity saved & synced",
+    "savedOffline": "Saved offline · Will sync when connected",
+    "recoverSession": "Unsaved Session",
+    "unsavedWalkHint": "Tap Resume or Save",
+    "pendingSyncCount": "{{count}} saved offline · Waiting to sync",
+    "recordOfflineHint": "Records offline · Clears fog permanently on save"
   },
   "common": {
     "close": "Close"
