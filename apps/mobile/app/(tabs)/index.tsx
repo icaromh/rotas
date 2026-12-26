@@ -52,6 +52,7 @@ export default function PlannerScreen() {
   const setSportMode = useMobileStore((s) => s.setSportMode);
   const activities = useMobileStore((s) => s.activities);
   const livePosition = useMobileStore((s) => s.livePosition);
+  const lastKnownCenter = useMobileStore((s) => s.lastKnownCenter);
   const setLivePosition = useMobileStore((s) => s.setLivePosition);
   const activeLiveRoute = useMobileStore((s) => s.activeLiveRoute);
   const setActiveLiveRoute = useMobileStore((s) => s.setActiveLiveRoute);
@@ -65,12 +66,15 @@ export default function PlannerScreen() {
   const setNoveltyPenalty = useMobileStore((s) => s.setNoveltyPenalty);
   const showToast = useMobileStore((s) => s.showToast);
 
+  const initialCenterCoord: [number, number] = lastKnownCenter ?? [2.1686, 41.3874];
+  const initialLatLng: LatLngPoint = { lat: initialCenterCoord[1], lng: initialCenterCoord[0] };
+
   const [mode, setMode] = useState<PlannerMode>('gapFill');
   const [targetKm, setTargetKm] = useState<number>(5);
-  const [gapFillCenter, setGapFillCenter] = useState<LatLngPoint>({ lat: 41.3874, lng: 2.1686 });
+  const [gapFillCenter, setGapFillCenter] = useState<LatLngPoint>(initialLatLng);
   const [drawPoints, setDrawPoints] = useState<LatLngPoint[]>([]);
   const [destination, setDestination] = useState<LatLngPoint | null>(null);
-  const [mapCenter, setMapCenter] = useState<LatLngPoint>({ lat: 41.3874, lng: 2.1686 });
+  const [mapCenter, setMapCenter] = useState<LatLngPoint>(initialLatLng);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [plannedRoute, setPlannedRoute] = useState<PlannedRouteResult | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
@@ -95,7 +99,9 @@ export default function PlannerScreen() {
     }
   }, []);
 
-  // Fetch initial GPS fix quietly on mount so blue dot & Gap Fill circle center immediately
+  // Fetch initial GPS fix quietly on mount; only pan camera if we moved > 250m from persisted last center
+  const initialLatRef = useRef(initialLatLng.lat);
+  const initialLngRef = useRef(initialLatLng.lng);
   useEffect(() => {
     let cancelled = false;
     void getCurrentFix()
@@ -104,7 +110,12 @@ export default function PlannerScreen() {
         setLivePosition(fix);
         setMapCenter({ lat: fix.lat, lng: fix.lng });
         setGapFillCenter({ lat: fix.lat, lng: fix.lng });
-        setFocusTarget({ lat: fix.lat, lng: fix.lng, zoom: zoomForGapKm(5), nonce: Date.now() });
+        const dLatM = (fix.lat - initialLatRef.current) * 111320;
+        const dLngM =
+          (fix.lng - initialLngRef.current) * 111320 * Math.cos((fix.lat * Math.PI) / 180);
+        if (Math.hypot(dLatM, dLngM) > 250) {
+          setFocusTarget({ lat: fix.lat, lng: fix.lng, zoom: zoomForGapKm(5), nonce: Date.now() });
+        }
       })
       .catch(() => {});
     return () => {
@@ -270,6 +281,8 @@ export default function PlannerScreen() {
         destinationPoint={mode === 'navigate' ? destination : null}
         gapFill={mode === 'gapFill' && !plannedRoute ? { center: gapFillCenter, targetKm } : null}
         focusTarget={focusTarget}
+        centerCoord={initialCenterCoord}
+        initialZoom={zoomForGapKm(5)}
         onCenterChange={setMapCenter}
         onMapPress={(pt) => {
           if (plannedRoute) return;

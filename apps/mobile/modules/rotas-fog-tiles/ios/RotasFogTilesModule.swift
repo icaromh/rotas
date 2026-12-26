@@ -314,6 +314,21 @@ private final class FogTileEngine {
   private let serverQueue = DispatchQueue(label: "cc.rotas.fogtiles.server", qos: .userInteractive, attributes: .concurrent)
   private var port: UInt16 = 0
 
+  // Diagnostic timing counters
+  private var statTotalPoints: Int = 0
+  private var statSetActivitiesMs: Double = 0
+  private var statRequests: Int = 0
+  private var statRamHits: Int = 0
+  private var statDiskHits: Int = 0
+  private var statEmptyHits: Int = 0
+  private var statRendered: Int = 0
+  private var statSendErrors: Int = 0
+  private var statSumRenderMs: Double = 0
+  private var statMaxRenderMs: Double = 0
+  private var statSumClipMs: Double = 0
+  private var statSumDrawMs: Double = 0
+  private var statSumEncodeMs: Double = 0
+
   init() {
     let (img, png) = makeSeamlessCloudAssets()
     self.cloudImage = img
@@ -388,19 +403,49 @@ private final class FogTileEngine {
     return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(v)"
   }
 
+  func getDebugStats() -> [String: Any] {
+    lock.lock()
+    defer { lock.unlock() }
+    let r = max(1, statRendered)
+    return [
+      "tracks": activities.count,
+      "points": statTotalPoints,
+      "setActMs": round(statSetActivitiesMs * 10) / 10,
+      "req": statRequests,
+      "ram": statRamHits,
+      "disk": statDiskHits,
+      "empty": statEmptyHits,
+      "ren": statRendered,
+      "err": statSendErrors,
+      "avgMs": statRendered > 0 ? round((statSumRenderMs / Double(r)) * 10) / 10 : 0,
+      "maxMs": round(statMaxRenderMs * 10) / 10,
+      "clipMs": statRendered > 0 ? round((statSumClipMs / Double(r)) * 10) / 10 : 0,
+      "drawMs": statRendered > 0 ? round((statSumDrawMs / Double(r)) * 10) / 10 : 0,
+      "encMs": statRendered > 0 ? round((statSumEncodeMs / Double(r)) * 10) / 10 : 0,
+      "port": Int(port),
+      "fp": activitiesFingerprint,
+    ]
+  }
+
   func setActivities(_ rawTracks: [[[Double]]]) -> String {
+    let t0 = CFAbsoluteTimeGetCurrent()
     var parsed = [MercatorPolyline]()
     parsed.reserveCapacity(rawTracks.count)
+    var totalPts = 0
     for track in rawTracks {
       if let poly = buildMercatorPolyline(from: track) {
         parsed.append(poly)
+        totalPts += poly.xs.count
       }
     }
 
     let nextFp = computeActivitiesFingerprint(parsed)
+    let parseMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
     let p = ensureStarted()
 
     lock.lock()
+    self.statTotalPoints = totalPts
+    self.statSetActivitiesMs = parseMs
     if nextFp == self.activitiesFingerprint && !self.activities.isEmpty {
       // Identical activity set — reuse RAM & disk tile caches with ZERO reload flash!
       let v = self.version
@@ -508,13 +553,21 @@ private final class FogTileEngine {
         content: response,
         contentContext: .finalMessage,
         isComplete: true,
-        completion: .contentProcessed { _ in }
+        completion: .contentProcessed { [weak self] sendErr in
+          if sendErr != nil {
+            self?.lock.lock()
+            self?.statSendErrors += 1
+            self?.lock.unlock()
+          }
+        }
       )
     }
   }
 
   private func renderTilePNG(z: Int, x: Int, y: Int) -> Data {
+    let tStart = CFAbsoluteTimeGetCurrent()
     lock.lock()
+    statRequests += 1
     let v = version
     let fp = activitiesFingerprint
     let acts = activities
@@ -526,6 +579,9 @@ private final class FogTileEngine {
     let isLiveDirty = (trail != nil || livePt != nil || !blocks.isEmpty)
     let cacheKey = "\(fp)-\(v)/\(z)/\(x)/\(y)" as NSString
     if let cached = tileCache.object(forKey: cacheKey) {
+      lock.lock()
+      statRamHits += 1
+      lock.unlock()
       return cached as Data
     }
 
@@ -538,6 +594,9 @@ private final class FogTileEngine {
 
     if let file = diskFile, let diskData = try? Data(contentsOf: file), !diskData.isEmpty {
       tileCache.setObject(diskData as NSData, forKey: cacheKey)
+      lock.lock()
+      statDiskHits += 1
+      lock.unlock()
       return diskData
     }
 
@@ -583,12 +642,17 @@ private final class FogTileEngine {
 
     // Fast path: untouched tile returns pre-encoded seamless cloud PNG immediately!
     if intersectingTracks.isEmpty && intersectingBlocks.isEmpty && !hasLivePt {
+      lock.lock()
+      statEmptyHits += 1
+      lock.unlock()
       return emptyFogPNG
     }
 
     var buffer = [UInt8](repeating: 0, count: kTileSize * kTileSize * 4)
     let colorSpace = CGColorSpaceCreateDeviceRGB()
     let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
+    var clipMs: Double = 0
+    var drawMs: Double = 0
 
     let rendered: Bool = buffer.withUnsafeMutableBytes { rawBuf -> Bool in
       guard let basePtr = rawBuf.baseAddress,
@@ -615,6 +679,7 @@ private final class FogTileEngine {
       let originPxX = Double(x * kTileSize)
       let originPxY = Double(y * kTileSize)
 
+      let tClipStart = CFAbsoluteTimeGetCurrent()
       // Build clipped CGPath — ONLY segments whose bbox intersects this tile! (10-20x faster in dense areas)
       let trackPath = CGMutablePath()
       let minStepPx: Double = 2.0
@@ -661,6 +726,9 @@ private final class FogTileEngine {
           }
         }
       }
+
+      let tClipEnd = CFAbsoluteTimeGetCurrent()
+      clipMs = (tClipEnd - tClipStart) * 1000.0
 
       ctx.setBlendMode(.destinationOut)
       ctx.setLineCap(.round)
@@ -713,15 +781,28 @@ private final class FogTileEngine {
         }
       }
 
+      drawMs = (CFAbsoluteTimeGetCurrent() - tClipEnd) * 1000.0
       return true
     }
 
     guard rendered else { return emptyFogPNG }
 
     // Fast stored-block PNG encoding (< 0.25 ms vs 25 ms for UIImage.pngData())
+    let tEncStart = CFAbsoluteTimeGetCurrent()
     let pngData = buffer.withUnsafeBufferPointer { ptr in
       encodeFastPNG(rgbaPremul: ptr.baseAddress!, width: kTileSize, height: kTileSize)
     }
+    let encMs = (CFAbsoluteTimeGetCurrent() - tEncStart) * 1000.0
+    let totalMs = (CFAbsoluteTimeGetCurrent() - tStart) * 1000.0
+
+    lock.lock()
+    statRendered += 1
+    statSumRenderMs += totalMs
+    if totalMs > statMaxRenderMs { statMaxRenderMs = totalMs }
+    statSumClipMs += clipMs
+    statSumDrawMs += drawMs
+    statSumEncodeMs += encMs
+    lock.unlock()
 
     tileCache.setObject(pngData as NSData, forKey: cacheKey)
 
@@ -756,6 +837,10 @@ public class RotasFogTilesModule: Module {
         livePosition: livePosition,
         completedBlocks: completedBlocks
       )
+    }
+
+    AsyncFunction("getDebugStats") { () -> [String: Any] in
+      return self.engine.getDebugStats()
     }
   }
 }

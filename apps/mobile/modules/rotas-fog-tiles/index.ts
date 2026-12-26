@@ -1,5 +1,24 @@
 import { requireOptionalNativeModule } from 'expo';
 
+export interface FogDebugStats {
+  tracks: number;
+  points: number;
+  setActMs: number;
+  req: number;
+  ram: number;
+  disk: number;
+  empty: number;
+  ren: number;
+  err: number;
+  avgMs: number;
+  maxMs: number;
+  clipMs: number;
+  drawMs: number;
+  encMs: number;
+  port: number;
+  fp: string;
+}
+
 interface RotasFogTilesNativeModule {
   getTileUrlTemplate(): Promise<string>;
   setActivities(tracks: number[][][]): Promise<string>;
@@ -8,6 +27,7 @@ interface RotasFogTilesNativeModule {
     livePosition: number[] | null,
     completedBlocks: number[][][],
   ): Promise<string>;
+  getDebugStats(): Promise<FogDebugStats>;
 }
 
 const nativeModule = requireOptionalNativeModule<RotasFogTilesNativeModule>('RotasFogTiles');
@@ -31,4 +51,9 @@ export async function setFogLiveState(
 ): Promise<string | null> {
   if (!nativeModule) return null;
   return nativeModule.setLiveState(liveTrail, livePosition, completedBlocks);
+}
+
+export async function getFogDebugStats(): Promise<FogDebugStats | null> {
+  if (!nativeModule) return null;
+  return nativeModule.getDebugStats();
 }

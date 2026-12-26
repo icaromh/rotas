@@ -50,6 +50,7 @@ interface MobileStore {
   liveExplore: boolean;
   livePaused: boolean;
   livePosition: LivePosition | null;
+  lastKnownCenter: [number, number] | null; // [lng, lat] persisted across launches
   liveTrail: LiveTrailPoint[];
   liveStartedAt: string | null;
   liveDistanceKm: number;
@@ -116,14 +117,14 @@ export const useMobileStore = create<MobileStore>((set) => ({
   liveExplore: false,
   livePaused: false,
   livePosition: null,
+  lastKnownCenter: null,
   liveTrail: [],
   liveStartedAt: null,
   liveDistanceKm: 0,
   activeLiveRoute: null,
 
   setUser: (user) => set({ user }),
-  showToast: (message, tone = 'info') =>
-    set({ toast: { id: Date.now(), message, tone } }),
+  showToast: (message, tone = 'info') => set({ toast: { id: Date.now(), message, tone } }),
   clearToast: () => set({ toast: null }),
   setSportMode: (sportMode) => {
     set({ sportMode });
@@ -183,9 +184,11 @@ export const useMobileStore = create<MobileStore>((set) => ({
   },
   hydratePrefs: (prefs) =>
     set((s) => ({
-      sportMode: prefs.sportMode === 'bike' || prefs.sportMode === 'walk' ? prefs.sportMode : s.sportMode,
+      sportMode:
+        prefs.sportMode === 'bike' || prefs.sportMode === 'walk' ? prefs.sportMode : s.sportMode,
       fogMode: prefs.fogMode !== undefined ? prefs.fogMode === 'true' : s.fogMode,
-      voiceGuidance: prefs.voiceGuidance !== undefined ? prefs.voiceGuidance === 'true' : s.voiceGuidance,
+      voiceGuidance:
+        prefs.voiceGuidance !== undefined ? prefs.voiceGuidance === 'true' : s.voiceGuidance,
       bufferMeters:
         prefs.bufferMeters !== undefined && Number.isFinite(Number(prefs.bufferMeters))
           ? Number(prefs.bufferMeters)
@@ -208,6 +211,13 @@ export const useMobileStore = create<MobileStore>((set) => ({
         prefs.mapTheme === 'classic' || prefs.mapTheme === 'minimal' || prefs.mapTheme === 'dark'
           ? prefs.mapTheme
           : s.mapTheme,
+      lastKnownCenter:
+        prefs.lastLat &&
+        prefs.lastLng &&
+        Number.isFinite(Number(prefs.lastLat)) &&
+        Number.isFinite(Number(prefs.lastLng))
+          ? ([Number(prefs.lastLng), Number(prefs.lastLat)] as [number, number])
+          : s.lastKnownCenter,
       showActivityTracks:
         prefs.showActivityTracks !== undefined
           ? prefs.showActivityTracks === 'true'
@@ -217,14 +227,15 @@ export const useMobileStore = create<MobileStore>((set) => ({
           ? prefs.clearCompletedBlocks === 'true'
           : s.clearCompletedBlocks,
       noveltyPenalty:
-        prefs.noveltyPenalty === '2' || prefs.noveltyPenalty === '5' || prefs.noveltyPenalty === '10'
+        prefs.noveltyPenalty === '2' ||
+        prefs.noveltyPenalty === '5' ||
+        prefs.noveltyPenalty === '10'
           ? (Number(prefs.noveltyPenalty) as 2 | 5 | 10)
           : s.noveltyPenalty,
       language: prefs.language || s.language,
     })),
   setActivities: (activities) => set({ activities }),
-  prependActivity: (activity) =>
-    set((s) => ({ activities: [activity, ...s.activities] })),
+  prependActivity: (activity) => set((s) => ({ activities: [activity, ...s.activities] })),
   setPendingSyncCount: (pendingSyncCount) => set({ pendingSyncCount }),
   setLiveExplore: (liveExplore) =>
     set((s) => ({
@@ -233,7 +244,15 @@ export const useMobileStore = create<MobileStore>((set) => ({
       liveStartedAt: liveExplore && !s.liveStartedAt ? new Date().toISOString() : s.liveStartedAt,
     })),
   setLivePaused: (livePaused) => set({ livePaused }),
-  setLivePosition: (livePosition) => set({ livePosition }),
+  setLivePosition: (livePosition) => {
+    if (livePosition) {
+      set({ livePosition, lastKnownCenter: [livePosition.lng, livePosition.lat] });
+      void savePref('lastLat', String(livePosition.lat)).catch(() => {});
+      void savePref('lastLng', String(livePosition.lng)).catch(() => {});
+    } else {
+      set({ livePosition });
+    }
+  },
   appendLivePoint: (pt) =>
     set((s) => {
       if (s.liveTrail.length === 0) {
