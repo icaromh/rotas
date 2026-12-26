@@ -164,3 +164,86 @@ export function downloadGpx(path: Point[], filename = 'rotas-optimized.gpx'): vo
   a.click();
   URL.revokeObjectURL(url);
 }
+
+export interface RecordedTrackPoint {
+  lat: number;
+  lng: number;
+  ts: number;
+}
+
+/**
+ * Builds a Strava-compatible GPX 1.1 XML string from a live-recorded GPS track,
+ * including `<metadata><time>`, activity `<type>` (`walking` | `cycling`),
+ * and per-point UTC `<time>` timestamps required by Strava.
+ */
+export function buildRecordedGpxContent(
+  points: RecordedTrackPoint[],
+  options: { name: string; sport: 'walk' | 'bike'; startedAt?: string }
+): string {
+  const startIso =
+    options.startedAt ||
+    (points.length > 0 ? new Date(points[0].ts).toISOString() : new Date().toISOString());
+  const stravaType = options.sport === 'bike' ? 'cycling' : 'walking';
+
+  let gpx = '<?xml version="1.0" encoding="UTF-8"?>\n';
+  gpx += '<gpx version="1.1" creator="Rotas App" xmlns="http://www.topografix.com/GPX/1/1">\n';
+  gpx += '  <metadata>\n';
+  gpx += `    <name>${escapeXml(options.name)}</name>\n`;
+  gpx += `    <time>${escapeXml(startIso)}</time>\n`;
+  gpx += '  </metadata>\n';
+  gpx += '  <trk>\n';
+  gpx += `    <name>${escapeXml(options.name)}</name>\n`;
+  gpx += `    <type>${stravaType}</type>\n`;
+  gpx += '    <trkseg>\n';
+  for (const p of points) {
+    const ptTime = new Date(p.ts).toISOString();
+    gpx += `      <trkpt lat="${p.lat}" lon="${p.lng}">\n`;
+    gpx += `        <time>${ptTime}</time>\n`;
+    gpx += '      </trkpt>\n';
+  }
+  gpx += '    </trkseg>\n';
+  gpx += '  </trk>\n';
+  gpx += '</gpx>';
+  return gpx;
+}
+
+/**
+ * Exports a recorded activity as a Strava-compatible `.gpx` file.
+ * Uses the native Web Share sheet on iOS/mobile when file sharing is supported
+ * (letting users send directly to Strava or Files), falling back to download.
+ */
+export async function exportRecordedGpx(
+  points: RecordedTrackPoint[],
+  options: { name: string; sport: 'walk' | 'bike'; startedAt?: string }
+): Promise<void> {
+  if (points.length < 2) return;
+
+  const content = buildRecordedGpxContent(points, options);
+  const slug = options.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40);
+  const datePart = (options.startedAt || new Date().toISOString()).slice(0, 10);
+  const filename = `${slug || `rotas-${options.sport}`}-${datePart}.gpx`;
+
+  if (typeof File !== 'undefined' && typeof navigator !== 'undefined' && navigator.share) {
+    try {
+      const file = new File([content], filename, { type: 'application/gpx+xml' });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: options.name });
+        return;
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
+
+  const blob = new Blob([content], { type: 'application/gpx+xml' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}

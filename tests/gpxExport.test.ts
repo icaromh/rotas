@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { buildGpxContent, extractTurnWaypoints } from '../src/utils/gpxExport';
+import { buildGpxContent, buildRecordedGpxContent, extractTurnWaypoints } from '../src/utils/gpxExport';
 
 describe('buildGpxContent (GPX export)', () => {
   const samplePath = [
@@ -102,5 +102,23 @@ describe('buildGpxContent (GPX export)', () => {
     expect(gpx).toContain('<sym>Right</sym>');
     expect(gpx).toContain('<sym>U-Turn</sym>');
     expect(gpx).toContain('<sym>Flag, Checkered</sym>');
+  });
+
+  it('buildRecordedGpxContent outputs Strava-compatible timestamps and sport type', () => {
+    const t0 = Date.UTC(2026, 11, 26, 18, 0, 0);
+    const t1 = Date.UTC(2026, 11, 26, 18, 1, 30);
+    const gpx = buildRecordedGpxContent(
+      [
+        { lat: 41.387, lng: 2.168, ts: t0 },
+        { lat: 41.388, lng: 2.169, ts: t1 },
+      ],
+      { name: 'Evening Walk', sport: 'walk' }
+    );
+
+    expect(gpx).toContain('<metadata>');
+    expect(gpx).toContain('<time>2026-12-26T18:00:00.000Z</time>');
+    expect(gpx).toContain('<time>2026-12-26T18:01:30.000Z</time>');
+    expect(gpx).toContain('<type>walking</type>');
+    expect(gpx).toContain('<name>Evening Walk</name>');
   });
 });

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [2.27.0] - 2026-12-26
+### Changed
+- **Sentence-Case UI Typography (`en-US.json`, `pt-BR.json`, `es-ES.json`)**: Converted all Title Case UI labels, buttons, headings, and navigation items across English, Portuguese, and Spanish to clean Sentence case while preserving proper nouns and acronyms (`Rotas`, `Strava`, `GPX`, `GPS`, `OpenStreetMap`, `GitHub`).
+
+### Added
+- **Strava-Compatible GPX Export for Recorded Live Activities (`gpxExport.ts`, `LiveExplore.tsx`, `en-US.json`, `pt-BR.json`, `es-ES.json`)**: Added `buildRecordedGpxContent` and `exportRecordedGpx` (with `<metadata><time>`, `<type>walking|cycling</type>`, per-point UTC `<time>` timestamps, and native iOS/mobile Web Share file sheet support) plus an **Export GPX (Strava)** button in the Stop confirmation modal. Unit-tested in `tests/gpxExport.test.ts`.
+
 ## [2.26.5] - 2026-12-26
 ### Fixed
 - **Live Mode GPS Button Clearance (`LiveExplore.tsx`, `style.css`)**: Raised the floating GPS re-center button and MapLibre attribution offset to `calc(10rem + env(safe-area-inset-bottom))` so they sit cleanly above the Live Recording HUD without overlapping the timer.

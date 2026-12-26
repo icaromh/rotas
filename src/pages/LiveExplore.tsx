@@ -3,10 +3,10 @@ import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { MapContainer } from '../components/MapContainer';
 import { MobileBottomNav } from '../components/MobileBottomNav';
-import { BikeIcon, WalkIcon, XIcon } from '../components/icons';
+import { BikeIcon, DownloadIcon, WalkIcon, XIcon } from '../components/icons';
 import { useAppStore } from '../store/useAppStore';
 import { useLiveExplore } from '../hooks/useLiveExplore';
-import { extractTurnWaypoints } from '../utils/gpxExport';
+import { exportRecordedGpx, extractTurnWaypoints } from '../utils/gpxExport';
 import {
   computeLiveNavStatus,
   formatCueDistance,
@@ -597,6 +597,25 @@ export const LiveExplore: React.FC = () => {
                 className="w-full h-11 rounded-xl bg-[#4a6b46] hover:bg-[#3d593a] text-white text-sm font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
               >
                 {isSaving ? t('live.saving') : t('live.saveActivity')}
+              </button>
+
+              <button
+                type="button"
+                id="live-export-gpx-btn"
+                onClick={() =>
+                  void exportRecordedGpx(liveTrail, {
+                    name:
+                      saveTitle.trim() ||
+                      t('live.defaultActivityName', { date: new Date().toISOString().slice(0, 10) }),
+                    sport: saveSport,
+                    startedAt: liveStartedAt || undefined,
+                  })
+                }
+                disabled={isSaving || liveTrail.length < 2}
+                className="w-full h-11 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-800 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <DownloadIcon size={16} />
+                <span>{t('live.exportGpx')}</span>
               </button>
 
               <div className="grid grid-cols-2 gap-2">
