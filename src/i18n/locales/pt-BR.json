@@ -264,7 +264,7 @@
     "generateButton": "Traçar por Ruas Novas"
   },
   "live": {
-    "start": "Iniciar Ao Vivo",
+    "start": "Gravar",
     "followRoute": "Navegar ao Vivo",
     "followShort": "Ao Vivo",
     "offRoute": "Fora da Rota",
@@ -280,6 +280,13 @@
     "pause": "Pausar",
     "resume": "Retomar",
     "finishTitle": "Salvar Atividade",
+    "finishConfirmTitle": "Encerrar e Salvar Rota?",
+    "finishConfirmSubtitle": "Confira o resumo da sua atividade antes de salvar no seu mapa.",
+    "summaryDistance": "Distância (km)",
+    "summaryDuration": "Duração",
+    "summaryPace": "Ritmo médio",
+    "summarySpeed": "Vel. média",
+    "tooShortToSave": "Ainda não há movimento GPS suficiente para salvar uma rota.",
     "activityNamePlaceholder": "Nome da atividade",
     "defaultActivityName": "Exploração · {{date}}",
     "saveActivity": "Salvar Atividade",

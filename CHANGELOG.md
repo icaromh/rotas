@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [2.26.0] - 2026-12-26
+### Changed
+- **Sat-Nav Live Camera, Blue Navigation Arrow & Real-Time Route Completion (`MapContainer.tsx`, `LiveExplore.tsx`, `vite.config.ts`)**:
+  - Tilts the camera to `45°` with course-up heading rotation and lower-third padding (`top: 46%`, `bottom: 130px`) during active Live recording/navigation so the cursor sits comfortably above the bottom Stop HUD with maximum forward visibility.
+  - Switches the live GPS cursor to a heading-aligned blue navigation arrow (`#2563eb` with thick white outline) when following a route, and dynamically splits the route into muted completed segments behind you and vibrant emerald remaining segments ahead.
+  - Raised Workbox `maximumFileSizeToCacheInBytes` to `4 MiB` so PWA precaching succeeds cleanly.
+- **Live Recording UX & Stop Confirmation Summary (`LiveExplore.tsx`, `en-US.json`, `pt-BR.json`, `es-ES.json`)**: Kept `MobileBottomNav` visible on `/live` while idle and hid it automatically once recording starts, renamed **Start Live** to **Record** (`Gravar` / `Grabar`), and upgraded **Stop** to always open a confirmation & activity summary modal showing Distance, Duration, Avg Pace/Speed, editable title, sport toggle, and Save / Cancel / Discard actions.
+
 ## [2.25.0] - 2026-12-26
 ### Added
 - **Offline-First Live Turn-by-Turn Navigation & Activity Recording (`liveNavigation.ts`, `activityStorage.ts`, `useAppStore.ts`, `useLiveExplore.ts`, `LiveExplore.tsx`, `ActivityOverlayMenu.tsx`)**:

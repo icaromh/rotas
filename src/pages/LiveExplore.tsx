@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { MapContainer } from '../components/MapContainer';
+import { MobileBottomNav } from '../components/MobileBottomNav';
 import { BikeIcon, WalkIcon, XIcon } from '../components/icons';
 import { useAppStore } from '../store/useAppStore';
 import { useLiveExplore } from '../hooks/useLiveExplore';
@@ -228,20 +229,20 @@ export const LiveExplore: React.FC = () => {
   };
 
   const handleRequestStop = () => {
-    setLiveExplore(false);
-    setLivePaused(false);
-    if (liveTrail.length >= 2) {
-      const dateStr = new Date().toLocaleDateString(i18n.language || 'en-US', {
-        month: 'short',
-        day: 'numeric',
-      });
-      setSaveTitle(activeLiveRoute?.name || t('live.defaultActivityName', { date: dateStr }));
-      setSaveSport(sportMode);
-      setIsFinishSheetOpen(true);
-    } else {
-      clearLiveSession();
-      void clearActiveLiveSession();
-      setElapsedSec(0);
+    setLivePaused(true);
+    const dateStr = new Date().toLocaleDateString(i18n.language || 'en-US', {
+      month: 'short',
+      day: 'numeric',
+    });
+    setSaveTitle(activeLiveRoute?.name || t('live.defaultActivityName', { date: dateStr }));
+    setSaveSport(sportMode);
+    setIsFinishSheetOpen(true);
+  };
+
+  const handleCancelStop = () => {
+    setIsFinishSheetOpen(false);
+    if (liveExplore) {
+      setLivePaused(false);
     }
   };
 
@@ -298,6 +299,20 @@ export const LiveExplore: React.FC = () => {
   };
 
   const hasUnsavedTrail = !liveExplore && liveTrail.length >= 2 && !isFinishSheetOpen;
+  const showBottomNav = !liveExplore && !isFinishSheetOpen;
+
+  // Average pace (min/km for walk) or speed (km/h for bike)
+  const paceOrSpeedLabel = useMemo(() => {
+    if (liveDistanceKm < 0.02 || elapsedSec < 5) return '—';
+    if (saveSport === 'bike') {
+      const kmh = liveDistanceKm / (elapsedSec / 3600);
+      return `${kmh.toFixed(1)} km/h`;
+    }
+    const minPerKm = (elapsedSec / 60) / liveDistanceKm;
+    const mins = Math.floor(minPerKm);
+    const secs = Math.round((minPerKm - mins) * 60);
+    return `${mins}:${String(secs).padStart(2, '0')} /km`;
+  }, [liveDistanceKm, elapsedSec, saveSport]);
 
   return (
     <div className="live-explore-page flex-1 relative w-full h-full bg-gray-200 overflow-hidden">
@@ -306,12 +321,16 @@ export const LiveExplore: React.FC = () => {
         onPolygonDeleted={() => {}}
         setGlobalLoader={() => {}}
         currentPolylineData={activeLiveRoute?.path || []}
-        timelineDistanceKm={null}
+        timelineDistanceKm={liveExplore && navStatus ? navStatus.progressKm : null}
         isSharedView={true}
         isDoneMode={Boolean(activeLiveRoute)}
         stravaPaths={stravaPaths}
         showStravaPaths={true}
-        locateButtonClassName="bottom-[calc(7.5rem+env(safe-area-inset-bottom))] right-3 md:bottom-8 md:right-3"
+        locateButtonClassName={
+          showBottomNav
+            ? 'bottom-[calc(10.5rem+env(safe-area-inset-bottom))] right-3 md:bottom-8 md:right-3'
+            : 'bottom-[calc(7.5rem+env(safe-area-inset-bottom))] right-3 md:bottom-8 md:right-3'
+        }
       />
 
       {/* Minimal Floating Top Bar (Safe-Area Aware, ≥44px touch targets) */}
@@ -320,7 +339,9 @@ export const LiveExplore: React.FC = () => {
           to="/"
           id="live-exit-btn"
           aria-label={t('nav.planner')}
-          className="pointer-events-auto min-h-[44px] flex items-center gap-1.5 bg-white/95 hover:bg-white text-gray-800 backdrop-blur-md shadow-lg border border-gray-200/80 rounded-full px-4 text-sm font-extrabold transition-colors"
+          className={`${
+            showBottomNav ? 'hidden md:flex' : 'flex'
+          } pointer-events-auto min-h-[44px] items-center gap-1.5 bg-white/95 hover:bg-white text-gray-800 backdrop-blur-md shadow-lg border border-gray-200/80 rounded-full px-4 text-sm font-extrabold transition-colors`}
         >
           <svg
             width="16"
@@ -486,16 +507,55 @@ export const LiveExplore: React.FC = () => {
         </div>
       )}
 
-      {/* Finish & Save Activity Bottom Sheet */}
+      {/* Finish & Save Confirmation Modal with Route Summary */}
       {isFinishSheetOpen ? (
-        <div className="fixed bottom-[max(16px,env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-[1004] w-[92%] max-w-md pointer-events-auto">
-          <div className="bg-white/98 backdrop-blur-md shadow-2xl border border-gray-200/80 rounded-3xl p-4 flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-gray-900">{t('live.finishTitle')}</h2>
-              <span className="text-xs font-bold text-[#4a6b46] bg-[#4a6b46]/10 px-2.5 py-1 rounded-full tabular-nums">
-                {liveDistanceKm.toFixed(2)} km · {formatDuration(elapsedSec)}
-              </span>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="live-finish-title"
+          className="fixed inset-0 z-[1005] bg-black/45 backdrop-blur-xs flex items-end md:items-center justify-center p-3 pb-[max(16px,env(safe-area-inset-bottom))] pointer-events-auto"
+        >
+          <div className="w-full max-w-md bg-white shadow-2xl border border-gray-200/80 rounded-3xl p-5 flex flex-col gap-4">
+            <div className="flex flex-col gap-1">
+              <h2 id="live-finish-title" className="text-lg font-extrabold text-gray-900">
+                {t('live.finishConfirmTitle')}
+              </h2>
+              <p className="text-xs text-gray-500">{t('live.finishConfirmSubtitle')}</p>
             </div>
+
+            {/* Activity Summary Grid */}
+            <div className="grid grid-cols-3 gap-2 bg-[#f8f7f5] p-3 rounded-2xl border border-gray-200/70 text-center">
+              <div className="flex flex-col">
+                <span className="text-base font-extrabold text-gray-900 tabular-nums">
+                  {liveDistanceKm.toFixed(2)}
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                  {t('live.summaryDistance')}
+                </span>
+              </div>
+              <div className="flex flex-col border-x border-gray-200/80">
+                <span className="text-base font-extrabold text-gray-900 tabular-nums">
+                  {formatDuration(elapsedSec)}
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                  {t('live.summaryDuration')}
+                </span>
+              </div>
+              <div className="flex flex-col">
+                <span className="text-base font-extrabold text-[#4a6b46] tabular-nums">
+                  {paceOrSpeedLabel}
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                  {saveSport === 'bike' ? t('live.summarySpeed') : t('live.summaryPace')}
+                </span>
+              </div>
+            </div>
+
+            {liveTrail.length < 2 && (
+              <p className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                {t('live.tooShortToSave')}
+              </p>
+            )}
 
             <input
               type="text"
@@ -528,30 +588,47 @@ export const LiveExplore: React.FC = () => {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleDiscardSession}
-                disabled={isSaving}
-                className="h-11 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-bold cursor-pointer"
-              >
-                {t('live.discard')}
-              </button>
+            <div className="flex flex-col gap-2 pt-1">
               <button
                 type="button"
                 id="live-save-activity-btn"
                 onClick={handleSaveActivity}
-                disabled={isSaving}
-                className="h-11 rounded-xl bg-[#4a6b46] hover:bg-[#3d593a] text-white text-sm font-extrabold shadow-xs cursor-pointer disabled:opacity-60"
+                disabled={isSaving || liveTrail.length < 2}
+                className="w-full h-11 rounded-xl bg-[#4a6b46] hover:bg-[#3d593a] text-white text-sm font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
               >
                 {isSaving ? t('live.saving') : t('live.saveActivity')}
               </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleCancelStop}
+                  disabled={isSaving}
+                  className="h-11 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm font-bold cursor-pointer"
+                >
+                  {t('draw.cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDiscardSession}
+                  disabled={isSaving}
+                  className="h-11 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-sm font-bold cursor-pointer"
+                >
+                  {t('live.discard')}
+                </button>
+              </div>
             </div>
           </div>
         </div>
       ) : (
         /* Standalone Live GPS Bottom HUD */
-        <div className="fixed bottom-[max(16px,env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-[1002] w-[92%] max-w-md pointer-events-auto">
+        <div
+          className={`fixed ${
+            showBottomNav
+              ? 'bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'
+              : 'bottom-[max(16px,env(safe-area-inset-bottom))]'
+          } md:bottom-6 left-1/2 -translate-x-1/2 z-[1002] w-[92%] max-w-md pointer-events-auto`}
+        >
           <div className="bg-white/95 backdrop-blur-md shadow-2xl border border-gray-200/80 rounded-3xl p-3.5 md:p-4 flex flex-col gap-2.5">
             {liveExplore ? (
               <>
@@ -594,7 +671,7 @@ export const LiveExplore: React.FC = () => {
             ) : (
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-3 h-3 rounded-full shrink-0 bg-gray-300" />
+                  <span className="w-3 h-3 rounded-full shrink-0 bg-red-500/80" />
                   <div className="flex flex-col min-w-0">
                     <span className="text-sm font-extrabold text-gray-900 truncate">
                       {hasUnsavedTrail ? t('live.recoverSession') : t('activities.liveExplore')}
@@ -633,6 +710,8 @@ export const LiveExplore: React.FC = () => {
           </div>
         </div>
       )}
+
+      {showBottomNav && <MobileBottomNav />}
     </div>
   );
 };

@@ -264,7 +264,7 @@
     "generateButton": "Route via New Streets"
   },
   "live": {
-    "start": "Start Live",
+    "start": "Record",
     "followRoute": "Navigate Live",
     "followShort": "Go Live",
     "offRoute": "Off Route",
@@ -280,6 +280,13 @@
     "pause": "Pause",
     "resume": "Resume",
     "finishTitle": "Save Activity",
+    "finishConfirmTitle": "Finish & Save Route?",
+    "finishConfirmSubtitle": "Review your recorded activity below before saving it to your map.",
+    "summaryDistance": "Distance (km)",
+    "summaryDuration": "Duration",
+    "summaryPace": "Avg Pace",
+    "summarySpeed": "Avg Speed",
+    "tooShortToSave": "Not enough GPS movement recorded yet to save a route.",
     "activityNamePlaceholder": "Activity name",
     "defaultActivityName": "Exploration · {{date}}",
     "saveActivity": "Save Activity",

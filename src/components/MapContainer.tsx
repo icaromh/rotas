@@ -161,6 +161,31 @@ function setGeoJSONSource(map: maplibregl.Map, id: string, data: GeoJSON.Feature
   if (src) src.setData(data);
 }
 
+function getNavigationArrowSvg(): string {
+  return `<svg width="40" height="40" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 3px 6px rgba(15,23,42,0.42))">
+    <path d="M18 4L30 29L18 23.5L6 29L18 4Z" fill="#2563eb" stroke="#ffffff" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function computeBearingDeg(from: LatLng, to: LatLng): number {
+  const lat1 = (from.lat * Math.PI) / 180;
+  const lat2 = (to.lat * Math.PI) / 180;
+  const dLng = ((to.lng - from.lng) * Math.PI) / 180;
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+function getLiveNavPadding(map: maplibregl.Map): maplibregl.PaddingOptions {
+  const h = map.getCanvas().clientHeight || window.innerHeight || 800;
+  return {
+    top: Math.round(h * 0.46),
+    bottom: 130,
+    left: 0,
+    right: 0,
+  };
+}
+
 /**
  * Registers a crisp right-pointing directional chevron image in MapLibre for route-flow arrows.
  */
@@ -532,21 +557,27 @@ export const MapContainer: React.FC<Props> = ({
     setGeoJSONSource(map, 'route-traveled', pointsToLineFC(slice.traveledPath));
 
     if (map.getLayer('route-remaining-line')) {
+      const isLiveNav = liveExploreRef.current && shared;
       map.setPaintProperty(
         'route-remaining-line',
         'line-color',
-        theme === 'pixel' ? '#6ee7b7' : '#fb7185'
+        isLiveNav ? '#16a34a' : theme === 'pixel' ? '#6ee7b7' : '#fb7185'
       );
+      map.setPaintProperty('route-remaining-line', 'line-width', isLiveNav ? 6 : 4);
+      map.setPaintProperty('route-remaining-line', 'line-opacity', isLiveNav ? 0.96 : 0.78);
     }
     if (map.getLayer('route-traveled-line')) {
+      const isLiveNav = liveExploreRef.current && shared;
       map.setPaintProperty(
         'route-traveled-line',
         'line-color',
-        theme === 'pixel' ? '#059669' : '#991b1b'
+        isLiveNav ? '#64748b' : theme === 'pixel' ? '#059669' : '#991b1b'
       );
+      map.setPaintProperty('route-traveled-line', 'line-width', isLiveNav ? 4 : 5);
+      map.setPaintProperty('route-traveled-line', 'line-opacity', isLiveNav ? 0.45 : 1);
     }
 
-    if (slice.currentPosition) {
+    if (slice.currentPosition && !liveExploreRef.current) {
       const el = document.createElement('div');
       if (theme === 'pixel') {
         el.innerHTML = getPixelExplorerSvg(sportModeRef.current);
@@ -1165,7 +1196,7 @@ export const MapContainer: React.FC<Props> = ({
     refreshCompletedStreets,
   ]);
 
-  // Sync live GPS trail into fog, marker & smooth Auto-Follow centering
+  // Sync live GPS trail into fog, blue navigation arrow, 45° tilt & lower-third follow camera
   useEffect(() => {
     const map = mapInstance.current;
     livePositionRef.current = livePosition;
@@ -1181,6 +1212,14 @@ export const MapContainer: React.FC<Props> = ({
     }
 
     if (!liveExplore) {
+      if (hasCenteredLiveRef.current) {
+        map.easeTo({
+          pitch: is3DVectorTheme(mapTheme) ? 48 : 0,
+          bearing: 0,
+          padding: { top: 0, bottom: 0, left: 0, right: 0 },
+          duration: 450,
+        });
+      }
       hasCenteredLiveRef.current = false;
       isFollowingLiveRef.current = true;
       setIsFollowingLive(true);
@@ -1189,32 +1228,64 @@ export const MapContainer: React.FC<Props> = ({
 
     if (!livePosition) return;
 
+    // Derive heading from GPS sensor or last two recorded trail points
+    let heading: number | null =
+      typeof livePosition.heading === 'number' && Number.isFinite(livePosition.heading)
+        ? livePosition.heading
+        : null;
+    if (heading === null && liveTrail.length >= 2) {
+      const prev = liveTrail[liveTrail.length - 2];
+      const curr = liveTrail[liveTrail.length - 1];
+      if (Math.hypot(curr.lat - prev.lat, curr.lng - prev.lng) > 0.00002) {
+        heading = computeBearingDeg(prev, curr);
+      }
+    }
+
+    const isNavigatingRoute = polylineRef.current.length >= 2;
     const el = document.createElement('div');
     if (mapTheme === 'pixel') {
       el.innerHTML = getPixelExplorerSvg(sportMode);
       liveMarkerRef.current = new maplibregl.Marker({ element: el, anchor: 'bottom' })
         .setLngLat([livePosition.lng, livePosition.lat])
         .addTo(map);
+    } else if (isNavigatingRoute) {
+      el.innerHTML = getNavigationArrowSvg();
+      liveMarkerRef.current = new maplibregl.Marker({
+        element: el,
+        anchor: 'center',
+        rotationAlignment: 'map',
+        pitchAlignment: 'map',
+      })
+        .setLngLat([livePosition.lng, livePosition.lat])
+        .setRotation(heading ?? map.getBearing())
+        .addTo(map);
     } else {
       el.style.cssText =
-        'width:16px;height:16px;border-radius:999px;background:#2563eb;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(37,99,235,0.5);';
+        'width:18px;height:18px;border-radius:999px;background:#2563eb;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(37,99,235,0.55);';
       liveMarkerRef.current = new maplibregl.Marker({ element: el, anchor: 'center' })
         .setLngLat([livePosition.lng, livePosition.lat])
         .addTo(map);
     }
 
+    const navPadding = getLiveNavPadding(map);
     if (!hasCenteredLiveRef.current) {
       hasCenteredLiveRef.current = true;
       isFollowingLiveRef.current = true;
       setIsFollowingLive(true);
       map.flyTo({
         center: [livePosition.lng, livePosition.lat],
-        zoom: Math.max(map.getZoom(), 16.5),
-        duration: 600,
+        zoom: Math.max(map.getZoom(), 17),
+        pitch: 45,
+        ...(heading !== null ? { bearing: heading } : {}),
+        padding: navPadding,
+        duration: 650,
       });
     } else if (isFollowingLiveRef.current) {
       map.easeTo({
         center: [livePosition.lng, livePosition.lat],
+        pitch: 45,
+        ...(heading !== null ? { bearing: heading } : {}),
+        padding: navPadding,
         duration: 500,
       });
     }
@@ -1344,13 +1415,15 @@ export const MapContainer: React.FC<Props> = ({
     const map = mapInstance.current;
     if (!map) return;
 
-    // In Live GPS mode, immediately re-lock auto-follow and fly back to the live dot
+    // In Live GPS mode, immediately re-lock 45° auto-follow with lower-third offset
     if (liveExplore && livePositionRef.current) {
       isFollowingLiveRef.current = true;
       setIsFollowingLive(true);
       map.flyTo({
         center: [livePositionRef.current.lng, livePositionRef.current.lat],
-        zoom: Math.max(map.getZoom(), 16.5),
+        zoom: Math.max(map.getZoom(), 17),
+        pitch: 45,
+        padding: getLiveNavPadding(map),
         duration: 500,
       });
       return;

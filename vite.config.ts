@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'prompt',
         workbox: {
+          maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           cleanupOutdatedCaches: true,
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [

@@ -264,7 +264,7 @@
     "generateButton": "Trazar por Calles Nuevas"
   },
   "live": {
-    "start": "Iniciar En Vivo",
+    "start": "Grabar",
     "followRoute": "Navegar en Vivo",
     "followShort": "En Vivo",
     "offRoute": "Fuera de Ruta",
@@ -280,6 +280,13 @@
     "pause": "Pausar",
     "resume": "Reanudar",
     "finishTitle": "Guardar Actividad",
+    "finishConfirmTitle": "¿Finalizar y Guardar Ruta?",
+    "finishConfirmSubtitle": "Revisa el resumen de tu actividad antes de guardarla en tu mapa.",
+    "summaryDistance": "Distancia (km)",
+    "summaryDuration": "Duración",
+    "summaryPace": "Ritmo medio",
+    "summarySpeed": "Vel. media",
+    "tooShortToSave": "Aún no hay suficiente movimiento GPS registrado para guardar una ruta.",
     "activityNamePlaceholder": "Nombre de la actividad",
     "defaultActivityName": "Exploración · {{date}}",
     "saveActivity": "Guardar Actividad",
