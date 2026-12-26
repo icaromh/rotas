@@ -1,7 +1,6 @@
 import React from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { RefreshIcon } from './icons';
-import { Button } from './ui/Button';
 import { useTranslation } from 'react-i18next';
 
 export const PwaToast: React.FC = () => {
@@ -18,19 +17,39 @@ export const PwaToast: React.FC = () => {
   if (!needRefresh) return null;
 
   return (
-    <div id="pwa-toast" className="fixed bottom-4 right-4 z-[9999] bg-white border border-gray-200 shadow-xl rounded-xl p-4 flex flex-col gap-3 max-w-sm w-[calc(100%-2rem)] mx-auto md:w-auto md:mx-0 animate-in slide-in-from-bottom-5">
+    <div
+      id="pwa-toast"
+      role="status"
+      aria-live="polite"
+      className="fixed top-[calc(env(safe-area-inset-top)+64px)] inset-x-3 md:inset-x-auto md:top-auto md:bottom-6 md:right-6 z-[9999] bg-white/95 backdrop-blur-md border border-gray-200/80 shadow-2xl rounded-3xl p-4 flex flex-col gap-3.5 md:w-80 mx-auto max-w-sm"
+    >
       <div className="flex items-start gap-3">
-        <div className="bg-blue-100 p-2 rounded-full text-blue-600 shrink-0 mt-0.5">
+        <div className="w-10 h-10 rounded-2xl bg-[#4a6b46]/12 text-[#4a6b46] flex items-center justify-center shrink-0">
           <RefreshIcon size={18} />
         </div>
-        <div>
-          <h3 className="font-bold text-gray-900 text-sm">{t('pwa.title')}</h3>
-          <p className="text-xs text-gray-500 mt-0.5">{t('pwa.description')}</p>
+        <div className="min-w-0">
+          <h3 className="font-extrabold text-gray-900 text-sm leading-snug">{t('pwa.title')}</h3>
+          <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">{t('pwa.description')}</p>
         </div>
       </div>
-      <div className="flex gap-2 justify-end mt-1">
-        <Button id="pwa-close-btn" onClick={() => setNeedRefresh(false)} variant="ghost" size="sm" className="text-xs">{t('pwa.later')}</Button>
-        <Button id="pwa-reload-btn" onClick={() => updateServiceWorker?.(true)} variant="primary" size="sm" className="text-xs shadow-sm">{t('pwa.reload')}</Button>
+
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          id="pwa-close-btn"
+          onClick={() => setNeedRefresh(false)}
+          className="h-10 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold transition-colors cursor-pointer"
+        >
+          {t('pwa.later')}
+        </button>
+        <button
+          type="button"
+          id="pwa-reload-btn"
+          onClick={() => updateServiceWorker?.(true)}
+          className="h-10 rounded-xl bg-[#4a6b46] hover:bg-[#3d593a] text-white text-xs font-extrabold shadow-xs transition-colors cursor-pointer"
+        >
+          {t('pwa.reload')}
+        </button>
       </div>
     </div>
   );
