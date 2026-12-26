@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -57,6 +57,15 @@ export default function AnalyticsScreen() {
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [loadingCityName, setLoadingCityName] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const hasAutoFocusedRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const discoverCitiesFromActivities = useCallback(async (): Promise<CachedCityAnalyticsRow[]> => {
     if (activities.length === 0) return [];
@@ -141,12 +150,14 @@ export default function AnalyticsScreen() {
       setIsRefreshing(true);
       try {
         const local = await loadCachedCities().catch(() => []);
+        if (!mountedRef.current) return;
         if (local.length > 0) {
           setCities(local);
         }
         let latestRows = local;
         if (user) {
           const cloud = await fetchCloudCoverage().catch(() => []);
+          if (!mountedRef.current) return;
           if (cloud.length > 0) {
             const byKey = new Map(local.map((l) => [`${l.divisionId}:${l.sport}`, l]));
             latestRows = cloud
@@ -160,12 +171,14 @@ export default function AnalyticsScreen() {
         }
         if ((manual || latestRows.length === 0) && activities.length > 0) {
           const discovered = await discoverCitiesFromActivities();
+          if (!mountedRef.current) return;
           if (discovered.length > 0) {
             latestRows = discovered;
             setCities(discovered);
           }
         }
-        if (latestRows[0]?.bbox && !selectedId) {
+        if (latestRows[0]?.bbox && !hasAutoFocusedRef.current) {
+          hasAutoFocusedRef.current = true;
           const [w, s, e, n] = latestRows[0].bbox;
           setFocusTarget({ lat: (s + n) / 2, lng: (w + e) / 2, zoom: 11.8, nonce: Date.now() });
         }
@@ -173,12 +186,12 @@ export default function AnalyticsScreen() {
           showToast(t('mobile.analyticsUpdated'), 'success');
         }
       } catch {
-        if (manual) showToast(t('mobile.analyticsRefreshError'), 'error');
+        if (manual && mountedRef.current) showToast(t('mobile.analyticsRefreshError'), 'error');
       } finally {
-        setIsRefreshing(false);
+        if (mountedRef.current) setIsRefreshing(false);
       }
     },
-    [user, selectedId, activities.length, discoverCitiesFromActivities, showToast]
+    [user, activities.length, discoverCitiesFromActivities, showToast, t]
   );
 
   useEffect(() => {

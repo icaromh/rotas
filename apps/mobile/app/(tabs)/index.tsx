@@ -100,14 +100,19 @@ export default function PlannerScreen() {
 
   // Fetch initial GPS fix quietly on mount so blue dot & Gap Fill circle center immediately
   useEffect(() => {
-    void getCurrentFix().then((fix) => {
-      if (fix) {
+    let cancelled = false;
+    void getCurrentFix()
+      .then((fix) => {
+        if (cancelled || !fix) return;
         setLivePosition(fix);
         setMapCenter({ lat: fix.lat, lng: fix.lng });
         setGapFillCenter({ lat: fix.lat, lng: fix.lng });
         setFocusTarget({ lat: fix.lat, lng: fix.lng, zoom: zoomForGapKm(5), nonce: Date.now() });
-      }
-    });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [setLivePosition]);
 
   const handleLocateMe = async () => {

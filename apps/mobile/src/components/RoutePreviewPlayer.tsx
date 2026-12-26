@@ -43,10 +43,18 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
 
   const speed = SPEEDS[speedIdx];
   const lastFrameRef = useRef<number | null>(null);
+  const distanceRef = useRef<number>(0);
   const onPositionChangeRef = useRef(onPositionChange);
   onPositionChangeRef.current = onPositionChange;
 
+  // Reset playback cleanly if the route path changes
   useEffect(() => {
+    distanceRef.current = 0;
+    setDistanceKm(0);
+  }, [path]);
+
+  useEffect(() => {
+    distanceRef.current = distanceKm;
     const slice = slicePathAtDistance(path, cumulativeKm, distanceKm);
     onPositionChangeRef.current(slice.currentPosition, followCamera);
   }, [path, cumulativeKm, distanceKm, followCamera]);
@@ -58,19 +66,22 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
     }
 
     let rafId = 0;
+    let active = true;
     const baseKmPerSec = sport === 'bike' ? 0.08 : 0.035;
 
     const tick = (now: number) => {
+      if (!active) return;
       if (lastFrameRef.current !== null) {
         const dtSec = Math.min(0.1, (now - lastFrameRef.current) / 1000);
-        setDistanceKm((prev) => {
-          const next = prev + dtSec * baseKmPerSec * speed;
-          if (next >= totalKm) {
-            setIsPlaying(false);
-            return totalKm;
-          }
-          return next;
-        });
+        const next = distanceRef.current + dtSec * baseKmPerSec * speed;
+        if (next >= totalKm) {
+          distanceRef.current = totalKm;
+          setDistanceKm(totalKm);
+          setIsPlaying(false);
+          return;
+        }
+        distanceRef.current = next;
+        setDistanceKm(next);
       }
       lastFrameRef.current = now;
       rafId = requestAnimationFrame(tick);
@@ -78,6 +89,7 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
 
     rafId = requestAnimationFrame(tick);
     return () => {
+      active = false;
       cancelAnimationFrame(rafId);
       lastFrameRef.current = null;
     };

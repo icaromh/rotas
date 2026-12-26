@@ -135,12 +135,14 @@ export const RotasMap: React.FC<Props> = ({
   // Imperatively fly camera when focusTarget changes (e.g., Locate Me or generated route)
   useEffect(() => {
     if (!focusTarget || !cameraRef.current) return;
-    void cameraRef.current.setStop({
-      center: [focusTarget.lng, focusTarget.lat],
-      zoom: focusTarget.zoom ?? 16,
-      duration: 500,
-      easing: 'ease',
-    });
+    void cameraRef.current
+      .setStop({
+        center: [focusTarget.lng, focusTarget.lat],
+        zoom: focusTarget.zoom ?? 16,
+        duration: 500,
+        easing: 'ease',
+      })
+      .catch(() => {});
   }, [focusTarget]);
 
   // Apply mapTheme (Classic / Minimal / Dark) & filter noisy layers when Fog or Analytics is active

@@ -131,13 +131,30 @@ export default function LiveScreen() {
   const lastProgressIdxRef = useRef<number | undefined>(undefined);
   const announcedRef = useRef<Set<string>>(new Set());
 
+  // Reset route progress & announced voice cues whenever activeLiveRoute changes
+  useEffect(() => {
+    lastProgressIdxRef.current = undefined;
+    announcedRef.current.clear();
+  }, [activeLiveRoute]);
+
   // Recover crash-checkpointed session on mount
   useEffect(() => {
-    void loadActiveSession().then((saved) => {
-      if (saved && saved.points.length >= 2 && useMobileStore.getState().liveTrail.length === 0) {
-        restoreLiveSession(saved.startedAt, saved.points);
-      }
-    });
+    let cancelled = false;
+    void loadActiveSession()
+      .then((saved) => {
+        if (
+          !cancelled &&
+          saved &&
+          saved.points.length >= 2 &&
+          useMobileStore.getState().liveTrail.length === 0
+        ) {
+          restoreLiveSession(saved.startedAt, saved.points);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [restoreLiveSession]);
 
   // Elapsed timer + iOS Live Activity updates
