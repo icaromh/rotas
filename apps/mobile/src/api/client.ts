@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import type { BboxTuple, LocalActivity } from '@rotas/core';
+import { API_BASE } from './config';
 import {
   loadPendingActivities,
   markActivitiesSynced,
@@ -7,7 +8,7 @@ import {
 } from '../storage/db';
 
 const TOKEN_KEY = 'rotas_bearer_token';
-const API_BASE = (process.env.EXPO_PUBLIC_API_BASE_URL || 'https://rotas.cc').replace(/\/$/, '');
+const USER_KEY = 'rotas_cached_user';
 
 export interface AuthUser {
   id: string;
@@ -16,6 +17,7 @@ export interface AuthUser {
 }
 
 let cachedToken: string | null = null;
+let cachedUser: AuthUser | null = null;
 
 export async function getAuthToken(): Promise<string | null> {
   if (cachedToken) return cachedToken;
@@ -32,6 +34,27 @@ export async function setAuthToken(token: string | null): Promise<void> {
   }
 }
 
+export async function getCachedUser(): Promise<AuthUser | null> {
+  if (cachedUser) return cachedUser;
+  const raw = await SecureStore.getItemAsync(USER_KEY).catch(() => null);
+  if (!raw) return null;
+  try {
+    cachedUser = JSON.parse(raw) as AuthUser;
+    return cachedUser;
+  } catch {
+    return null;
+  }
+}
+
+export async function setCachedUser(user: AuthUser | null): Promise<void> {
+  cachedUser = user;
+  if (user) {
+    await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
+  } else {
+    await SecureStore.deleteItemAsync(USER_KEY).catch(() => {});
+  }
+}
+
 async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const token = await getAuthToken();
   const headers = new Headers(init.headers);
@@ -45,10 +68,29 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
 export async function fetchCurrentUser(): Promise<AuthUser | null> {
   const token = await getAuthToken();
   if (!token) return null;
-  const res = await apiFetch('/api/auth/me');
-  if (!res.ok) return null;
-  const data = (await res.json()) as { user: AuthUser | null };
-  return data.user;
+  try {
+    const res = await apiFetch('/api/auth/me');
+    if (res.status === 401 || res.status === 403) {
+      await setAuthToken(null);
+      await setCachedUser(null);
+      return null;
+    }
+    if (!res.ok) {
+      // Transient server error — keep offline cached session
+      return await getCachedUser();
+    }
+    const data = (await res.json()) as { user: AuthUser | null };
+    if (!data.user) {
+      await setAuthToken(null);
+      await setCachedUser(null);
+      return null;
+    }
+    await setCachedUser(data.user);
+    return data.user;
+  } catch {
+    // Offline / network error — keep cached session
+    return await getCachedUser();
+  }
 }
 
 export async function loginWithEmail(email: string, password: string): Promise<AuthUser> {
@@ -62,6 +104,7 @@ export async function loginWithEmail(email: string, password: string): Promise<A
     throw new Error(data.error || 'Login failed.');
   }
   if (data.token) await setAuthToken(data.token);
+  await setCachedUser(data.user);
   return data.user;
 }
 
@@ -80,12 +123,14 @@ export async function registerWithEmail(
     throw new Error(data.error || 'Registration failed.');
   }
   if (data.token) await setAuthToken(data.token);
+  await setCachedUser(data.user);
   return data.user;
 }
 
 export async function logoutMobile(): Promise<void> {
   await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
   await setAuthToken(null);
+  await setCachedUser(null);
 }
 
 export async function fetchCloudActivities(): Promise<LocalActivity[]> {

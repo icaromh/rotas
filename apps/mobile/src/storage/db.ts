@@ -57,6 +57,10 @@ async function getDb(): Promise<SQLite.SQLiteDatabase> {
           payload_json TEXT NOT NULL,
           updated_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS kv_prefs (
+          key TEXT PRIMARY KEY NOT NULL,
+          value TEXT NOT NULL
+        );
       `);
       return db;
     })();
@@ -242,4 +246,26 @@ export async function loadCachedCities(): Promise<CachedCityAnalyticsRow[]> {
 export async function clearCachedCities(): Promise<void> {
   const db = await getDb();
   await db.runAsync('DELETE FROM city_analytics');
+}
+
+export async function loadAllPrefs(): Promise<Record<string, string>> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ key: string; value: string }>(
+    'SELECT key, value FROM kv_prefs'
+  );
+  const out: Record<string, string> = {};
+  for (const r of rows) {
+    out[r.key] = r.value;
+  }
+  return out;
+}
+
+export async function savePref(key: string, value: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    `INSERT INTO kv_prefs (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    key,
+    value
+  );
 }

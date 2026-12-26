@@ -1,4 +1,4 @@
-import '../src/i18n';
+import i18n from '../src/i18n';
 import React, { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -6,14 +6,20 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
   fetchCurrentUser,
+  getCachedUser,
   refreshAndCacheActivities,
   syncPendingActivitiesToCloud,
 } from '../src/api/client';
-import { loadLocalActivities, loadPendingActivities } from '../src/storage/db';
+import {
+  loadAllPrefs,
+  loadLocalActivities,
+  loadPendingActivities,
+} from '../src/storage/db';
 import { useMobileStore } from '../src/store/useMobileStore';
 
 export default function RootLayout() {
   const setUser = useMobileStore((s) => s.setUser);
+  const hydratePrefs = useMobileStore((s) => s.hydratePrefs);
   const setActivities = useMobileStore((s) => s.setActivities);
   const setPendingSyncCount = useMobileStore((s) => s.setPendingSyncCount);
 
@@ -21,18 +27,30 @@ export default function RootLayout() {
     let cancelled = false;
 
     const bootstrap = async () => {
-      // 1. Hydrate activities immediately from local SQLite (100% offline-ready)
-      const local = await loadLocalActivities().catch(() => []);
-      const pending = await loadPendingActivities().catch(() => []);
-      if (!cancelled) {
-        setActivities(local);
-        setPendingSyncCount(pending.length);
-      }
+      // 1. Hydrate preferences, cached user, and activities immediately (offline-first)
+      const [prefs, cachedUser, local, pending] = await Promise.all([
+        loadAllPrefs().catch(() => ({} as Record<string, string>)),
+        getCachedUser().catch(() => null),
+        loadLocalActivities().catch(() => []),
+        loadPendingActivities().catch(() => []),
+      ]);
+      if (cancelled) return;
 
-      // 2. Authenticate via Bearer token in iOS Keychain and sync pending uploads
-      const user = await fetchCurrentUser().catch(() => null);
-      if (cancelled || !user) return;
+      hydratePrefs(prefs);
+      if (prefs.language) {
+        void i18n.changeLanguage(prefs.language);
+      }
+      if (cachedUser) {
+        setUser(cachedUser);
+      }
+      setActivities(local);
+      setPendingSyncCount(pending.length);
+
+      // 2. Verify Bearer token in background (only logs out on explicit 401/403)
+      const user = await fetchCurrentUser().catch(() => cachedUser);
+      if (cancelled) return;
       setUser(user);
+      if (!user) return;
 
       await syncPendingActivitiesToCloud().catch(() => {});
       const cloud = await refreshAndCacheActivities().catch(() => local);
@@ -47,7 +65,7 @@ export default function RootLayout() {
     return () => {
       cancelled = true;
     };
-  }, [setUser, setActivities, setPendingSyncCount]);
+  }, [setUser, hydratePrefs, setActivities, setPendingSyncCount]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

@@ -1,5 +1,6 @@
 import type { LocalActivity } from '@rotas/core';
 import { getAuthToken } from '../api/client';
+import { API_BASE } from '../api/config';
 import { useMobileStore } from '../store/useMobileStore';
 
 export interface LatLngPoint {
@@ -17,8 +18,6 @@ export interface PlannedRouteResult {
 }
 
 export const MAX_PLAN_DISTANCE_KM = 20;
-
-const API_BASE = (process.env.EXPO_PUBLIC_API_BASE_URL || 'https://rotas.cc').replace(/\/$/, '');
 
 async function requestBackendPlan(payload: Record<string, unknown>): Promise<PlannedRouteResult> {
   const token = await getAuthToken();

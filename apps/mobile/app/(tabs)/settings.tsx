@@ -57,6 +57,7 @@ export default function SettingsScreen() {
   const setVoiceGuidance = useMobileStore((s) => s.setVoiceGuidance);
   const stravaColor = useMobileStore((s) => s.stravaColor);
   const setStravaColor = useMobileStore((s) => s.setStravaColor);
+  const setLanguage = useMobileStore((s) => s.setLanguage);
   const activities = useMobileStore((s) => s.activities);
   const setActivities = useMobileStore((s) => s.setActivities);
   const pendingSyncCount = useMobileStore((s) => s.pendingSyncCount);
@@ -83,7 +84,7 @@ export default function SettingsScreen() {
     try {
       const u =
         authMode === 'register'
-          ? await registerWithEmail(email.trim(), password, name.trim())
+          ? await registerWithEmail(name.trim(), email.trim(), password)
           : await loginWithEmail(email.trim(), password);
       setUser(u);
       await syncPendingActivitiesToCloud().catch(() => {});
@@ -434,7 +435,10 @@ export default function SettingsScreen() {
             {LANGUAGES.map((l) => (
               <Pressable
                 key={l.code}
-                onPress={() => void i18n.changeLanguage(l.code)}
+                onPress={() => {
+                  setLanguage(l.code);
+                  void i18n.changeLanguage(l.code);
+                }}
                 style={[styles.choiceBtn, i18n.language === l.code && styles.choiceActive]}
               >
                 <Text style={styles.choiceText}>{l.label}</Text>

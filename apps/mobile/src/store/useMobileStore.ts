@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { haversineMeters, type LocalActivity } from '@rotas/core';
 import type { AuthUser } from '../api/client';
+import { savePref } from '../storage/db';
 
 export interface ActiveLiveRoute {
   path: { lat: number; lng: number }[];
@@ -32,6 +33,7 @@ interface MobileStore {
   closeLoop: boolean;
   stravaColor: string;
   stravaOpacity: number;
+  language: string | null;
   activities: LocalActivity[];
   pendingSyncCount: number;
   liveExplore: boolean;
@@ -52,6 +54,8 @@ interface MobileStore {
   setCloseLoop: (loop: boolean) => void;
   setStravaColor: (color: string) => void;
   setStravaOpacity: (opacity: number) => void;
+  setLanguage: (lang: string) => void;
+  hydratePrefs: (prefs: Record<string, string>) => void;
   setActivities: (activities: LocalActivity[]) => void;
   prependActivity: (activity: LocalActivity) => void;
   setPendingSyncCount: (count: number) => void;
@@ -84,6 +88,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
   closeLoop: true,
   stravaColor: '#f97316',
   stravaOpacity: 0.8,
+  language: null,
   activities: [],
   pendingSyncCount: 0,
   liveExplore: false,
@@ -95,15 +100,71 @@ export const useMobileStore = create<MobileStore>((set) => ({
   activeLiveRoute: null,
 
   setUser: (user) => set({ user }),
-  setSportMode: (sportMode) => set({ sportMode }),
-  setFogMode: (fogMode) => set({ fogMode }),
-  setVoiceGuidance: (voiceGuidance) => set({ voiceGuidance }),
-  setBufferMeters: (bufferMeters) => set({ bufferMeters }),
-  setSafetyPreference: (safetyPreference) => set({ safetyPreference }),
-  setAvoidCompleted: (avoidCompleted) => set({ avoidCompleted }),
-  setCloseLoop: (closeLoop) => set({ closeLoop }),
-  setStravaColor: (stravaColor) => set({ stravaColor }),
-  setStravaOpacity: (stravaOpacity) => set({ stravaOpacity }),
+  setSportMode: (sportMode) => {
+    set({ sportMode });
+    void savePref('sportMode', sportMode).catch(() => {});
+  },
+  setFogMode: (fogMode) => {
+    set({ fogMode });
+    void savePref('fogMode', String(fogMode)).catch(() => {});
+  },
+  setVoiceGuidance: (voiceGuidance) => {
+    set({ voiceGuidance });
+    void savePref('voiceGuidance', String(voiceGuidance)).catch(() => {});
+  },
+  setBufferMeters: (bufferMeters) => {
+    set({ bufferMeters });
+    void savePref('bufferMeters', String(bufferMeters)).catch(() => {});
+  },
+  setSafetyPreference: (safetyPreference) => {
+    set({ safetyPreference });
+    void savePref('safetyPreference', safetyPreference).catch(() => {});
+  },
+  setAvoidCompleted: (avoidCompleted) => {
+    set({ avoidCompleted });
+    void savePref('avoidCompleted', String(avoidCompleted)).catch(() => {});
+  },
+  setCloseLoop: (closeLoop) => {
+    set({ closeLoop });
+    void savePref('closeLoop', String(closeLoop)).catch(() => {});
+  },
+  setStravaColor: (stravaColor) => {
+    set({ stravaColor });
+    void savePref('stravaColor', stravaColor).catch(() => {});
+  },
+  setStravaOpacity: (stravaOpacity) => {
+    set({ stravaOpacity });
+    void savePref('stravaOpacity', String(stravaOpacity)).catch(() => {});
+  },
+  setLanguage: (language) => {
+    set({ language });
+    void savePref('language', language).catch(() => {});
+  },
+  hydratePrefs: (prefs) =>
+    set((s) => ({
+      sportMode: prefs.sportMode === 'bike' || prefs.sportMode === 'walk' ? prefs.sportMode : s.sportMode,
+      fogMode: prefs.fogMode !== undefined ? prefs.fogMode === 'true' : s.fogMode,
+      voiceGuidance: prefs.voiceGuidance !== undefined ? prefs.voiceGuidance === 'true' : s.voiceGuidance,
+      bufferMeters:
+        prefs.bufferMeters !== undefined && Number.isFinite(Number(prefs.bufferMeters))
+          ? Number(prefs.bufferMeters)
+          : s.bufferMeters,
+      safetyPreference:
+        prefs.safetyPreference === 'any' ||
+        prefs.safetyPreference === 'safe' ||
+        prefs.safetyPreference === 'strict'
+          ? prefs.safetyPreference
+          : s.safetyPreference,
+      avoidCompleted:
+        prefs.avoidCompleted !== undefined ? prefs.avoidCompleted === 'true' : s.avoidCompleted,
+      closeLoop: prefs.closeLoop !== undefined ? prefs.closeLoop === 'true' : s.closeLoop,
+      stravaColor: prefs.stravaColor || s.stravaColor,
+      stravaOpacity:
+        prefs.stravaOpacity !== undefined && Number.isFinite(Number(prefs.stravaOpacity))
+          ? Number(prefs.stravaOpacity)
+          : s.stravaOpacity,
+      language: prefs.language || s.language,
+    })),
   setActivities: (activities) => set({ activities }),
   prependActivity: (activity) =>
     set((s) => ({ activities: [activity, ...s.activities] })),

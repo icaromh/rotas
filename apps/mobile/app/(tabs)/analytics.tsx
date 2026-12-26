@@ -22,9 +22,8 @@ import {
   type CachedCityAnalyticsRow,
 } from '../../src/storage/db';
 import { fetchCloudCoverage } from '../../src/api/client';
+import { API_BASE } from '../../src/api/config';
 import { useMobileStore } from '../../src/store/useMobileStore';
-
-const API_BASE = (process.env.EXPO_PUBLIC_API_BASE_URL || 'https://rotas.cc').replace(/\/$/, '');
 
 function getPct(c: CachedCityAnalyticsRow): number {
   return c.totalMeters > 0 ? (c.coveredMeters / c.totalMeters) * 100 : 0;
