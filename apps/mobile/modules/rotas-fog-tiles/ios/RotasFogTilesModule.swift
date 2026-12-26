@@ -2,6 +2,7 @@ import ExpoModulesCore
 import Foundation
 import Network
 import CoreGraphics
+import UIKit
 
 private let kTileSize: Int = 256
 private let kEarthCircumferenceM: Double = 40_075_016.686
@@ -247,10 +248,6 @@ private func makeSeamlessCloudAssets() -> (CGImage, Data) {
     }
   }
 
-  let pngData = pixels.withUnsafeBufferPointer { ptr in
-    encodeFastPNG(rgbaPremul: ptr.baseAddress!, width: w, height: h)
-  }
-
   let colorSpace = CGColorSpaceCreateDeviceRGB()
   let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
   let provider = CGDataProvider(data: Data(pixels) as CFData)!
@@ -267,6 +264,11 @@ private func makeSeamlessCloudAssets() -> (CGImage, Data) {
     shouldInterpolate: true,
     intent: .defaultIntent
   )!
+
+  // Compress the one-time empty cloud tile (~12 KB) for ultra-fast loopback transfer
+  let pngData = UIImage(cgImage: cgImage).pngData() ?? pixels.withUnsafeBufferPointer { ptr in
+    encodeFastPNG(rgbaPremul: ptr.baseAddress!, width: w, height: h)
+  }
 
   return (cgImage, pngData)
 }
@@ -341,6 +343,7 @@ private final class FogTileEngine {
 
     let readySem = DispatchSemaphore(value: 0)
     var startedPort: UInt16 = 0
+    var signaled = false
 
     nwListener.stateUpdateHandler = { state in
       switch state {
@@ -348,9 +351,15 @@ private final class FogTileEngine {
         if let p = nwListener.port?.rawValue {
           startedPort = p
         }
-        readySem.signal()
+        if !signaled {
+          signaled = true
+          readySem.signal()
+        }
       case .failed, .cancelled:
-        readySem.signal()
+        if !signaled {
+          signaled = true
+          readySem.signal()
+        }
       default:
         break
       }
@@ -455,7 +464,7 @@ private final class FogTileEngine {
 
   private func handleConnection(_ connection: NWConnection) {
     connection.start(queue: serverQueue)
-    connection.receive(minimumIncompleteLength: 1, maximumLength: 2048) { [weak self] data, _, _, error in
+    connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, _, error in
       guard let self = self, let data = data, error == nil,
             let req = String(data: data, encoding: .utf8) else {
         connection.cancel()
@@ -480,9 +489,12 @@ private final class FogTileEngine {
             let yStr = segments[3].split(separator: ".").first,
             let y = Int(yStr) else {
         let notFound = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        connection.send(content: notFound.data(using: .utf8), completion: .contentProcessed { _ in
-          connection.cancel()
-        })
+        connection.send(
+          content: notFound.data(using: .utf8),
+          contentContext: .finalMessage,
+          isComplete: true,
+          completion: .contentProcessed { _ in }
+        )
         return
       }
 
@@ -490,9 +502,14 @@ private final class FogTileEngine {
       let header = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: \(png.count)\r\nCache-Control: public, max-age=86400\r\nConnection: close\r\n\r\n"
       var response = Data(header.utf8)
       response.append(png)
-      connection.send(content: response, completion: .contentProcessed { _ in
-        connection.cancel()
-      })
+      // CRITICAL: Use .finalMessage + isComplete: true (graceful TCP FIN) instead of connection.cancel()
+      // (which sends TCP RST before NSURLSession drains the socket buffer and drops tiles!)
+      connection.send(
+        content: response,
+        contentContext: .finalMessage,
+        isComplete: true,
+        completion: .contentProcessed { _ in }
+      )
     }
   }
 
