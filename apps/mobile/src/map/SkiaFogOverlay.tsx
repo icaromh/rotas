@@ -95,7 +95,7 @@ function preprojectLatLngs(pts: LatLng[]): Float64Array {
 function bakeCloudMistImage(width: number, height: number): SkImage | null {
   const bw = Math.max(1, Math.ceil(width * 0.5));
   const bh = Math.max(1, Math.ceil(height * 0.5));
-  const surface = Skia.Surface.MakeOffscreen(bw, bh);
+  const surface = Skia.Surface.MakeOffscreen(bw, bh) ?? Skia.Surface.Make(bw, bh);
   if (!surface) return null;
 
   const canvas = surface.getCanvas();
@@ -126,8 +126,13 @@ function bakeCloudMistImage(width: number, height: number): SkImage | null {
 
   surface.flush();
   const snapshot = surface.makeImageSnapshot();
+  // Convert GPU-backed offscreen texture to a portable raster SkImage so Metal <Canvas> can draw it
+  const portable = snapshot.makeNonTextureImage();
+  if (portable && portable !== snapshot) {
+    snapshot.dispose();
+  }
   surface.dispose();
-  return snapshot;
+  return portable ?? snapshot;
 }
 
 interface PrecomputedActivity {
