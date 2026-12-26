@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,6 +28,21 @@ export default function SharedPreviewScreen() {
   const [previewPos, setPreviewPos] = useState<{ lat: number; lng: number } | null>(null);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const lastPreviewCamRef = useRef<number>(0);
+
+  const handlePreviewPositionChange = useCallback(
+    (pos: { lat: number; lng: number } | null, follow: boolean) => {
+      setPreviewPos(pos);
+      if (pos && follow) {
+        const now = Date.now();
+        if (now - lastPreviewCamRef.current >= 250) {
+          lastPreviewCamRef.current = now;
+          setFocusTarget({ lat: pos.lat, lng: pos.lng, zoom: 15.5, nonce: now });
+        }
+      }
+    },
+    []
+  );
 
   const centerCoord: [number, number] =
     path.length > 0 ? [path[0].lng, path[0].lat] : [2.1686, 41.3874];
@@ -87,12 +102,7 @@ export default function SharedPreviewScreen() {
           routeName={t('mobile.sharedRouteTitle')}
           path={path}
           sport={sportMode}
-          onPositionChange={(pos, follow) => {
-            setPreviewPos(pos);
-            if (pos && follow) {
-              setFocusTarget({ lat: pos.lat, lng: pos.lng, zoom: 15.5, nonce: Date.now() });
-            }
-          }}
+          onPositionChange={handlePreviewPositionChange}
           onClose={() => router.back()}
         />
       ) : (

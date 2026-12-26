@@ -43,11 +43,13 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
 
   const speed = SPEEDS[speedIdx];
   const lastFrameRef = useRef<number | null>(null);
+  const onPositionChangeRef = useRef(onPositionChange);
+  onPositionChangeRef.current = onPositionChange;
 
   useEffect(() => {
     const slice = slicePathAtDistance(path, cumulativeKm, distanceKm);
-    onPositionChange(slice.currentPosition, followCamera);
-  }, [path, cumulativeKm, distanceKm, followCamera, onPositionChange]);
+    onPositionChangeRef.current(slice.currentPosition, followCamera);
+  }, [path, cumulativeKm, distanceKm, followCamera]);
 
   useEffect(() => {
     if (!isPlaying || totalKm <= 0) {
@@ -117,7 +119,7 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
         </Pressable>
         <Pressable
           onPress={() => {
-            onPositionChange(null, false);
+            onPositionChangeRef.current(null, false);
             onClose();
           }}
           style={styles.iconChip}

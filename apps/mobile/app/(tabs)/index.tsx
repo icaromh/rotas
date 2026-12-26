@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -82,6 +82,21 @@ export default function PlannerScreen() {
   const [isExporting, setIsExporting] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
   const planAbortRef = useRef<AbortController | null>(null);
+  const lastPreviewCamRef = useRef<number>(0);
+
+  const handlePreviewPositionChange = useCallback(
+    (pos: LatLngPoint | null, follow: boolean) => {
+      setPreviewPosition(pos);
+      if (pos && follow) {
+        const now = Date.now();
+        if (now - lastPreviewCamRef.current >= 250) {
+          lastPreviewCamRef.current = now;
+          setFocusTarget({ lat: pos.lat, lng: pos.lng, zoom: 16, nonce: now });
+        }
+      }
+    },
+    []
+  );
 
   // Fetch initial GPS fix quietly on mount so blue dot & Gap Fill circle center immediately
   useEffect(() => {
@@ -317,12 +332,7 @@ export default function PlannerScreen() {
           routeName={plannedRoute.name}
           path={plannedRoute.path}
           sport={sportMode}
-          onPositionChange={(pos, follow) => {
-            setPreviewPosition(pos);
-            if (pos && follow) {
-              setFocusTarget({ lat: pos.lat, lng: pos.lng, zoom: 16, nonce: Date.now() });
-            }
-          }}
+          onPositionChange={handlePreviewPositionChange}
           onClose={() => {
             setIsPreviewing(false);
             setPreviewPosition(null);
