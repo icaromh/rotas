@@ -106,6 +106,137 @@ function createCircleRing(
   return ring;
 }
 
+const LiveUserLayer = React.memo(function LiveUserLayer({
+  livePosition,
+  isLiveRecording,
+  hasActiveRoute,
+}: {
+  livePosition: { lat: number; lng: number; heading?: number | null } | null;
+  isLiveRecording: boolean;
+  hasActiveRoute: boolean;
+}) {
+  const [rendered, setRendered] = useState(livePosition);
+  const currentRef = useRef(livePosition);
+
+  useEffect(() => {
+    if (!livePosition) {
+      currentRef.current = null;
+      setRendered(null);
+      return;
+    }
+    if (!currentRef.current) {
+      currentRef.current = livePosition;
+      setRendered(livePosition);
+      return;
+    }
+
+    const startPos = { ...currentRef.current };
+    const endPos = { ...livePosition };
+    const startTs = performance.now();
+    const durationMs = isLiveRecording ? 950 : 350;
+    let rafId = 0;
+    let lastEmit = 0;
+
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTs) / durationMs);
+      const lat = startPos.lat + (endPos.lat - startPos.lat) * t;
+      const lng = startPos.lng + (endPos.lng - startPos.lng) * t;
+      let heading = endPos.heading ?? startPos.heading ?? 0;
+      if (
+        typeof startPos.heading === 'number' &&
+        startPos.heading >= 0 &&
+        typeof endPos.heading === 'number' &&
+        endPos.heading >= 0
+      ) {
+        const delta = ((endPos.heading - startPos.heading + 540) % 360) - 180;
+        heading = (startPos.heading + delta * t + 360) % 360;
+      }
+      const next = { lat, lng, heading };
+      currentRef.current = next;
+
+      // Update GeoJSON at ~30 fps without re-rendering parent RotasMap
+      if (t >= 1 || now - lastEmit >= 33) {
+        lastEmit = now;
+        setRendered(next);
+      }
+      if (t < 1) {
+        rafId = requestAnimationFrame(step);
+      }
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [livePosition, isLiveRecording]);
+
+  const data = useMemo<GeoJSON.FeatureCollection>(() => {
+    if (!rendered) return { type: 'FeatureCollection', features: [] };
+    return {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: {
+            heading:
+              typeof rendered.heading === 'number' && rendered.heading >= 0 ? rendered.heading : 0,
+          },
+          geometry: {
+            type: 'Point',
+            coordinates: [rendered.lng, rendered.lat],
+          },
+        },
+      ],
+    };
+  }, [rendered]);
+
+  const showArrow = isLiveRecording && hasActiveRoute;
+
+  return (
+    <GeoJSONSource id="user-pos" data={data}>
+      {/* Always keep all user-pos layers mounted and toggle via layout.visibility
+          to prevent MapLibre Fabric layer-swap freezes when starting Live navigation */}
+      <Layer
+        id="user-pos-halo"
+        type="circle"
+        paint={{
+          'circle-radius': showArrow ? 17 : 11,
+          'circle-color': '#ffffff',
+          'circle-opacity': 0.95,
+        }}
+      />
+      <Layer
+        id="user-pos-dot"
+        type="circle"
+        layout={{
+          visibility: showArrow ? 'none' : 'visible',
+        }}
+        paint={{
+          'circle-radius': 7.5,
+          'circle-color': '#2563eb',
+        }}
+      />
+      <Layer
+        id="user-pos-nav-arrow"
+        type="symbol"
+        layout={{
+          visibility: showArrow ? 'visible' : 'none',
+          'text-field': '▲',
+          'text-font': ['Noto Sans Bold'],
+          'text-size': 20,
+          'text-rotate': ['get', 'heading'],
+          'text-rotation-alignment': 'map',
+          'text-allow-overlap': true,
+          'text-ignore-placement': true,
+        }}
+        paint={{
+          'text-color': '#2563eb',
+          'text-halo-color': '#ffffff',
+          'text-halo-width': 2,
+        }}
+      />
+    </GeoJSONSource>
+  );
+});
+
 export const RotasMap = forwardRef<RotasMapRef, Props>(
   (
     {
@@ -274,6 +405,54 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       () => (isLiveRecording ? { top: 280, bottom: 120, left: 0, right: 0 } : undefined),
       [isLiveRecording],
     );
+
+    // Imperatively glide camera smoothly during Live recording (avoids declarative <Camera> prop thrashing
+    // on unrelated parent re-renders like the 1-second elapsed timer)
+    const wasFollowingLiveRef = useRef(false);
+    const lastCamPosRef = useRef<{ lat: number; lng: number; bearing: number } | null>(null);
+    useEffect(() => {
+      if (!cameraRef.current) return;
+      if (!isLiveRecording) {
+        if (wasFollowingLiveRef.current) {
+          wasFollowingLiveRef.current = false;
+          lastCamPosRef.current = null;
+          void cameraRef.current
+            .setStop({ pitch: 0, bearing: 0, duration: 450, easing: 'ease' })
+            .catch(() => {});
+        }
+        return;
+      }
+      if (!livePosition) return;
+      const bearing =
+        typeof livePosition.heading === 'number' && livePosition.heading >= 0
+          ? livePosition.heading
+          : (lastCamPosRef.current?.bearing ?? 0);
+
+      const prev = lastCamPosRef.current;
+      if (prev) {
+        const dLatM = (livePosition.lat - prev.lat) * 111320;
+        const dLngM =
+          (livePosition.lng - prev.lng) * 111320 * Math.cos((livePosition.lat * Math.PI) / 180);
+        const movedM = Math.hypot(dLatM, dLngM);
+        const bearingDiff = Math.abs(((bearing - prev.bearing + 540) % 360) - 180);
+        if (movedM < 1.5 && bearingDiff < 5) return;
+      }
+
+      const isFirstLock = !wasFollowingLiveRef.current;
+      wasFollowingLiveRef.current = true;
+      lastCamPosRef.current = { lat: livePosition.lat, lng: livePosition.lng, bearing };
+
+      void cameraRef.current
+        .setStop({
+          center: [livePosition.lng, livePosition.lat],
+          zoom: 16,
+          pitch: 45,
+          bearing,
+          duration: isFirstLock ? 600 : 1050,
+          easing: isFirstLock ? 'ease' : 'linear',
+        })
+        .catch(() => {});
+    }, [isLiveRecording, livePosition]);
 
     // Imperatively fly camera when focusTarget changes (e.g., Locate Me or generated route)
     useEffect(() => {
@@ -517,23 +696,6 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       return { type: 'FeatureCollection', features };
     }, [gapFill]);
 
-    const userGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-      if (!livePosition) return { type: 'FeatureCollection', features: [] };
-      return {
-        type: 'FeatureCollection',
-        features: [
-          {
-            type: 'Feature',
-            properties: { heading: livePosition.heading ?? 0 },
-            geometry: {
-              type: 'Point',
-              coordinates: [livePosition.lng, livePosition.lat],
-            },
-          },
-        ],
-      };
-    }, [livePosition]);
-
     const handleViewportEvent = (event: any, isFinal: boolean) => {
       const { center, zoom: z, bearing, pitch } = event.nativeEvent || {};
       if (Array.isArray(center) && center.length >= 2 && typeof z === 'number') {
@@ -578,18 +740,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
           <Camera
             ref={cameraRef}
             initialViewState={{ center: centerCoord, zoom: initialZoom }}
-            center={
-              isLiveRecording && livePosition ? [livePosition.lng, livePosition.lat] : undefined
-            }
-            zoom={isLiveRecording ? 16 : undefined}
-            pitch={isLiveRecording ? 45 : 0}
-            bearing={
-              isLiveRecording && typeof livePosition?.heading === 'number'
-                ? livePosition.heading
-                : 0
-            }
             padding={activePadding}
-            duration={500}
           />
 
           {cityPolygons && (
@@ -936,49 +1087,11 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
           )}
 
           {!useSkiaFog && (
-            <GeoJSONSource id="user-pos" data={userGeoJson}>
-              {/* Always keep all user-pos layers mounted and toggle via layout.visibility
-                  to prevent MapLibre Fabric layer-swap freezes when starting Live navigation */}
-              <Layer
-                id="user-pos-halo"
-                type="circle"
-                paint={{
-                  'circle-radius': isLiveRecording && activeRoute.length >= 2 ? 17 : 11,
-                  'circle-color': '#ffffff',
-                  'circle-opacity': 0.95,
-                }}
-              />
-              <Layer
-                id="user-pos-dot"
-                type="circle"
-                layout={{
-                  visibility: isLiveRecording && activeRoute.length >= 2 ? 'none' : 'visible',
-                }}
-                paint={{
-                  'circle-radius': 7.5,
-                  'circle-color': '#2563eb',
-                }}
-              />
-              <Layer
-                id="user-pos-nav-arrow"
-                type="symbol"
-                layout={{
-                  visibility: isLiveRecording && activeRoute.length >= 2 ? 'visible' : 'none',
-                  'text-field': '▲',
-                  'text-font': ['Noto Sans Bold'],
-                  'text-size': 20,
-                  'text-rotate': ['get', 'heading'],
-                  'text-rotation-alignment': 'map',
-                  'text-allow-overlap': true,
-                  'text-ignore-placement': true,
-                }}
-                paint={{
-                  'text-color': '#2563eb',
-                  'text-halo-color': '#ffffff',
-                  'text-halo-width': 2,
-                }}
-              />
-            </GeoJSONSource>
+            <LiveUserLayer
+              livePosition={livePosition}
+              isLiveRecording={isLiveRecording}
+              hasActiveRoute={activeRoute.length >= 2}
+            />
           )}
         </Map>
 

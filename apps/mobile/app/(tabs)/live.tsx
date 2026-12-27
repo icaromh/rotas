@@ -557,28 +557,11 @@ export default function LiveScreen() {
               <Ionicons name="layers-outline" size={21} color="#1c1917" />
             </GlassSurface>
           </Pressable>
-
-          <Pressable
-            onPress={() => {
-              void Haptics.selectionAsync();
-              setFogMode(!fogMode);
-            }}
-            accessibilityLabel={t('activities.fogOfWar')}
-          >
-            <GlassSurface
-              isInteractive
-              tintColor={fogMode ? '#4a6b46' : undefined}
-              fallbackColor={fogMode ? '#4a6b46' : 'rgba(255,255,255,0.94)'}
-              style={styles.glassCircleBtn}
-            >
-              <Ionicons name="cloud-outline" size={20} color={fogMode ? '#ffffff' : '#1c1917'} />
-            </GlassSurface>
-          </Pressable>
         </GlassStack>
       </SafeAreaView>
 
-      {/* Komoot-inspired warm cream recording card floating above native Liquid Glass tab bar */}
-      <View style={styles.card}>
+      {/* Komoot-inspired warm cream recording card (drops to bottom: 24 while tab bar is hidden during recording) */}
+      <View style={[styles.card, liveExplore && styles.cardRecording]}>
         {liveExplore ? (
           <>
             <View style={styles.statsHeader}>
@@ -855,6 +838,9 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
     elevation: 8,
+  },
+  cardRecording: {
+    bottom: 28,
   },
   statsHeader: {
     flexDirection: 'row',

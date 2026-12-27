@@ -8,20 +8,80 @@ import { useMobileStore } from '../store/useMobileStore';
 export const ROTAS_BG_LOCATION_TASK = 'ROTAS_BACKGROUND_GPS_TASK';
 
 let foregroundSub: Location.LocationSubscription | null = null;
+let lastIngestTs = 0;
+let smoothedHeading: number | null = null;
+let smoothedLat: number | null = null;
+let smoothedLng: number | null = null;
+
+function lerpAngleDeg(from: number, to: number, alpha: number): number {
+  let delta = ((to - from + 540) % 360) - 180;
+  if (Math.abs(delta) < 1.5) return from;
+  return (from + delta * alpha + 360) % 360;
+}
+
+function approxMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const dLat = (lat2 - lat1) * 111320;
+  const dLng = (lng2 - lng1) * 111320 * Math.cos((lat1 * Math.PI) / 180);
+  return Math.hypot(dLat, dLng);
+}
 
 function ingestLocations(locations: Location.LocationObject[]): void {
   const store = useMobileStore.getState();
   for (const loc of locations) {
+    const rawLat = loc.coords.latitude;
+    const rawLng = loc.coords.longitude;
+    const accuracy = loc.coords.accuracy ?? undefined;
+    const speed = loc.coords.speed ?? -1;
+    const rawHeading = loc.coords.heading;
+    const ts = loc.timestamp || Date.now();
+
+    // Ignore wild low-accuracy GPS spikes once we already have a position
+    if (smoothedLat !== null && accuracy !== undefined && accuracy > 45) {
+      continue;
+    }
+
+    // Deduplicate overlapping foreground + background watcher ticks firing < 600ms apart
+    if (
+      smoothedLat !== null &&
+      smoothedLng !== null &&
+      ts - lastIngestTs < 600 &&
+      approxMeters(smoothedLat, smoothedLng, rawLat, rawLng) < 4
+    ) {
+      continue;
+    }
+    lastIngestTs = ts;
+
+    // Light EMA smoothing removes 1-2m stationary GPS jitter while keeping movement responsive
+    if (smoothedLat === null || smoothedLng === null) {
+      smoothedLat = rawLat;
+      smoothedLng = rawLng;
+    } else {
+      const jumpM = approxMeters(smoothedLat, smoothedLng, rawLat, rawLng);
+      // Snap immediately on large jumps (e.g., tunnel exit), lightly smooth small steps
+      const alpha = jumpM > 25 ? 1 : jumpM < 1.2 ? 0.15 : 0.65;
+      smoothedLat = smoothedLat + (rawLat - smoothedLat) * alpha;
+      smoothedLng = smoothedLng + (rawLng - smoothedLng) * alpha;
+    }
+
+    // iOS returns heading = -1 when invalid; only update heading when valid & actually moving
+    if (typeof rawHeading === 'number' && rawHeading >= 0 && rawHeading <= 360) {
+      if (smoothedHeading === null) {
+        smoothedHeading = rawHeading;
+      } else if (speed < 0 || speed >= 0.7) {
+        smoothedHeading = lerpAngleDeg(smoothedHeading, rawHeading, 0.25);
+      }
+    }
+
     const pt = {
-      lat: loc.coords.latitude,
-      lng: loc.coords.longitude,
-      ts: loc.timestamp || Date.now(),
+      lat: smoothedLat,
+      lng: smoothedLng,
+      ts,
     };
     store.setLivePosition({
       lat: pt.lat,
       lng: pt.lng,
-      accuracy: loc.coords.accuracy ?? undefined,
-      heading: loc.coords.heading,
+      accuracy,
+      heading: smoothedHeading,
     });
     if (store.liveExplore && !store.livePaused) {
       store.appendLivePoint(pt);
@@ -120,13 +180,13 @@ export async function startBackgroundGps(): Promise<boolean> {
     }
   }
 
-  // Always start a foreground watcher so Simulator and "While Using" users get live updates
+  // Always start a foreground watcher so Simulator and "While Using" users get smooth 1 Hz updates
   if (!foregroundSub) {
     foregroundSub = await Location.watchPositionAsync(
       {
         accuracy: Location.Accuracy.BestForNavigation,
-        distanceInterval: 3,
-        timeInterval: 1500,
+        distanceInterval: 2,
+        timeInterval: 1000,
       },
       (loc) => ingestLocations([loc]),
     );
@@ -165,6 +225,10 @@ export async function stopBackgroundGps(): Promise<void> {
     foregroundSub.remove();
     foregroundSub = null;
   }
+  smoothedLat = null;
+  smoothedLng = null;
+  smoothedHeading = null;
+  lastIngestTs = 0;
   const running = await Location.hasStartedLocationUpdatesAsync(ROTAS_BG_LOCATION_TASK).catch(
     () => false,
   );

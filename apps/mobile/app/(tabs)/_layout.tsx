@@ -12,7 +12,7 @@ export default function TabsLayout() {
   const liveExplore = useMobileStore((s) => s.liveExplore);
 
   return (
-    <NativeTabs tintColor="#4a6b46" badgeBackgroundColor="#ea580c">
+    <NativeTabs hidden={liveExplore} tintColor="#4a6b46" badgeBackgroundColor="#ea580c">
       <NativeTabs.Trigger name="live">
         <NativeTabs.Trigger.Icon
           sf={{ default: 'record.circle', selected: 'record.circle.fill' }}

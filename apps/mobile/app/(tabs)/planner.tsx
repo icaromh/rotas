@@ -54,7 +54,6 @@ export default function PlannerScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const fogMode = useMobileStore((s) => s.fogMode);
-  const setFogMode = useMobileStore((s) => s.setFogMode);
   const sportMode = useMobileStore((s) => s.sportMode);
   const setSportMode = useMobileStore((s) => s.setSportMode);
   const activities = useMobileStore((s) => s.activities);
@@ -457,23 +456,6 @@ export default function PlannerScreen() {
               style={styles.glassCircleBtn}
             >
               <Ionicons name="layers-outline" size={21} color="#1c1917" />
-            </GlassSurface>
-          </Pressable>
-
-          <Pressable
-            onPress={() => {
-              void Haptics.selectionAsync();
-              setFogMode(!fogMode);
-            }}
-            accessibilityLabel={t('activities.fogOfWar')}
-          >
-            <GlassSurface
-              isInteractive
-              tintColor={fogMode ? '#4a6b46' : undefined}
-              fallbackColor={fogMode ? '#4a6b46' : 'rgba(255,255,255,0.94)'}
-              style={styles.glassCircleBtn}
-            >
-              <Ionicons name="cloud-outline" size={20} color={fogMode ? '#ffffff' : '#1c1917'} />
             </GlassSurface>
           </Pressable>
         </GlassStack>
