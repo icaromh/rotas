@@ -236,3 +236,49 @@ export async function stopBackgroundGps(): Promise<void> {
     await Location.stopLocationUpdatesAsync(ROTAS_BG_LOCATION_TASK);
   }
 }
+
+/**
+ * Watches the iPhone's CoreLocation magnetometer/compass heading with smooth shortest-angle filtering.
+ * Returns a cleanup function to stop listening.
+ */
+export function subscribeDeviceHeading(onHeading: (headingDeg: number) => void): () => void {
+  let active = true;
+  let sub: Location.LocationSubscription | null = null;
+  let smoothDeg: number | null = null;
+  let lastEmitTs = 0;
+
+  void (async () => {
+    try {
+      const fg = await Location.getForegroundPermissionsAsync();
+      if (!active || fg.status !== 'granted') return;
+      sub = await Location.watchHeadingAsync((data) => {
+        if (!active) return;
+        const raw =
+          typeof data.trueHeading === 'number' && data.trueHeading >= 0
+            ? data.trueHeading
+            : data.magHeading;
+        if (typeof raw !== 'number' || raw < 0 || raw > 360) return;
+
+        if (smoothDeg === null) {
+          smoothDeg = raw;
+        } else {
+          smoothDeg = lerpAngleDeg(smoothDeg, raw, 0.28);
+        }
+
+        const now = Date.now();
+        if (now - lastEmitTs >= 80) {
+          lastEmitTs = now;
+          onHeading(smoothDeg);
+        }
+      });
+    } catch {
+      // Simulator or device without magnetometer
+    }
+  })();
+
+  return () => {
+    active = false;
+    sub?.remove();
+    sub = null;
+  };
+}

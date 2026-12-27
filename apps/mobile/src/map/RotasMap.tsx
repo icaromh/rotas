@@ -61,6 +61,7 @@ export interface RotasMapRef {
     easing?: 'linear' | 'ease' | 'fly',
   ) => void;
   fitBounds: (coords: { lat: number; lng: number }[]) => void;
+  snapToNorth: () => void;
 }
 
 interface Props {
@@ -68,6 +69,9 @@ interface Props {
   activities?: LocalActivity[];
   liveTrail?: { lat: number; lng: number }[];
   livePosition?: { lat: number; lng: number; heading?: number | null } | null;
+  deviceHeading?: number | null;
+  compassMode?: 'north' | 'heading';
+  onBearingChange?: (bearing: number) => void;
   activeRoute?: { lat: number; lng: number }[];
   completedRoute?: { lat: number; lng: number }[];
   drawnPolygon?: { lat: number; lng: number }[];
@@ -108,32 +112,51 @@ function createCircleRing(
 
 const LiveUserLayer = React.memo(function LiveUserLayer({
   livePosition,
+  deviceHeading,
   isLiveRecording,
   hasActiveRoute,
 }: {
   livePosition: { lat: number; lng: number; heading?: number | null } | null;
+  deviceHeading?: number | null;
   isLiveRecording: boolean;
   hasActiveRoute: boolean;
 }) {
-  const [rendered, setRendered] = useState(livePosition);
-  const currentRef = useRef(livePosition);
+  const effectiveHeading =
+    typeof deviceHeading === 'number' && deviceHeading >= 0
+      ? deviceHeading
+      : typeof livePosition?.heading === 'number' && livePosition.heading >= 0
+        ? livePosition.heading
+        : null;
+
+  const targetWithHeading = useMemo(
+    () =>
+      livePosition
+        ? { lat: livePosition.lat, lng: livePosition.lng, heading: effectiveHeading }
+        : null,
+    [livePosition, effectiveHeading],
+  );
+
+  const [rendered, setRendered] = useState(targetWithHeading);
+  const currentRef = useRef(targetWithHeading);
 
   useEffect(() => {
-    if (!livePosition) {
+    if (!targetWithHeading) {
       currentRef.current = null;
       setRendered(null);
       return;
     }
     if (!currentRef.current) {
-      currentRef.current = livePosition;
-      setRendered(livePosition);
+      currentRef.current = targetWithHeading;
+      setRendered(targetWithHeading);
       return;
     }
 
     const startPos = { ...currentRef.current };
-    const endPos = { ...livePosition };
+    const endPos = { ...targetWithHeading };
     const startTs = performance.now();
-    const durationMs = isLiveRecording ? 950 : 350;
+    const posChanged =
+      Math.abs(endPos.lat - startPos.lat) > 1e-6 || Math.abs(endPos.lng - startPos.lng) > 1e-6;
+    const durationMs = posChanged ? (isLiveRecording ? 950 : 350) : 140;
     let rafId = 0;
     let lastEmit = 0;
 
@@ -141,7 +164,7 @@ const LiveUserLayer = React.memo(function LiveUserLayer({
       const t = Math.min(1, (now - startTs) / durationMs);
       const lat = startPos.lat + (endPos.lat - startPos.lat) * t;
       const lng = startPos.lng + (endPos.lng - startPos.lng) * t;
-      let heading = endPos.heading ?? startPos.heading ?? 0;
+      let heading = endPos.heading ?? startPos.heading ?? null;
       if (
         typeof startPos.heading === 'number' &&
         startPos.heading >= 0 &&
@@ -166,7 +189,7 @@ const LiveUserLayer = React.memo(function LiveUserLayer({
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [livePosition, isLiveRecording]);
+  }, [targetWithHeading, isLiveRecording]);
 
   const data = useMemo<GeoJSON.FeatureCollection>(() => {
     if (!rendered) return { type: 'FeatureCollection', features: [] };
@@ -188,7 +211,8 @@ const LiveUserLayer = React.memo(function LiveUserLayer({
     };
   }, [rendered]);
 
-  const showArrow = isLiveRecording && hasActiveRoute;
+  const hasHeading = effectiveHeading !== null;
+  const showArrow = hasHeading || (isLiveRecording && hasActiveRoute);
 
   return (
     <GeoJSONSource id="user-pos" data={data}>
@@ -198,9 +222,9 @@ const LiveUserLayer = React.memo(function LiveUserLayer({
         id="user-pos-halo"
         type="circle"
         paint={{
-          'circle-radius': showArrow ? 17 : 11,
+          'circle-radius': showArrow ? 16 : 11,
           'circle-color': '#ffffff',
-          'circle-opacity': 0.95,
+          'circle-opacity': 0.92,
         }}
       />
       <Layer
@@ -221,7 +245,7 @@ const LiveUserLayer = React.memo(function LiveUserLayer({
           visibility: showArrow ? 'visible' : 'none',
           'text-field': '▲',
           'text-font': ['Noto Sans Bold'],
-          'text-size': 20,
+          'text-size': isLiveRecording && hasActiveRoute ? 21 : 18,
           'text-rotate': ['get', 'heading'],
           'text-rotation-alignment': 'map',
           'text-allow-overlap': true,
@@ -244,6 +268,9 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       activities = [],
       liveTrail = [],
       livePosition = null,
+      deviceHeading = null,
+      compassMode = 'north',
+      onBearingChange,
       activeRoute = [],
       completedRoute = [],
       drawnPolygon = [],
@@ -397,6 +424,12 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             },
           );
         },
+        snapToNorth: () => {
+          if (!cameraRef.current) return;
+          void cameraRef.current
+            .setStop({ bearing: 0, duration: 350, easing: 'ease' })
+            .catch(() => {});
+        },
       }),
       [],
     );
@@ -417,16 +450,24 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
           wasFollowingLiveRef.current = false;
           lastCamPosRef.current = null;
           void cameraRef.current
-            .setStop({ pitch: 0, bearing: 0, duration: 450, easing: 'ease' })
+            .setStop({
+              pitch: 0,
+              bearing: compassMode === 'north' ? 0 : undefined,
+              duration: 450,
+              easing: 'ease',
+            })
             .catch(() => {});
         }
         return;
       }
       if (!livePosition) return;
-      const bearing =
-        typeof livePosition.heading === 'number' && livePosition.heading >= 0
-          ? livePosition.heading
-          : (lastCamPosRef.current?.bearing ?? 0);
+      const headingCandidate =
+        typeof deviceHeading === 'number' && deviceHeading >= 0
+          ? deviceHeading
+          : typeof livePosition.heading === 'number' && livePosition.heading >= 0
+            ? livePosition.heading
+            : (lastCamPosRef.current?.bearing ?? 0);
+      const bearing = compassMode === 'heading' ? headingCandidate : 0;
 
       const prev = lastCamPosRef.current;
       if (prev) {
@@ -435,7 +476,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
           (livePosition.lng - prev.lng) * 111320 * Math.cos((livePosition.lat * Math.PI) / 180);
         const movedM = Math.hypot(dLatM, dLngM);
         const bearingDiff = Math.abs(((bearing - prev.bearing + 540) % 360) - 180);
-        if (movedM < 1.5 && bearingDiff < 5) return;
+        if (movedM < 1.5 && bearingDiff < 4) return;
       }
 
       const isFirstLock = !wasFollowingLiveRef.current;
@@ -452,7 +493,26 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
           easing: isFirstLock ? 'ease' : 'linear',
         })
         .catch(() => {});
-    }, [isLiveRecording, livePosition]);
+    }, [isLiveRecording, livePosition, compassMode, deviceHeading]);
+
+    // When idle (not recording) and compassMode === 'heading', smoothly rotate map bearing with iPhone compass
+    const lastHeadingCamRef = useRef<number | null>(null);
+    useEffect(() => {
+      if (!cameraRef.current || isLiveRecording) return;
+      if (compassMode !== 'heading') {
+        lastHeadingCamRef.current = null;
+        return;
+      }
+      if (typeof deviceHeading !== 'number' || deviceHeading < 0) return;
+      if (lastHeadingCamRef.current !== null) {
+        const diff = Math.abs(((deviceHeading - lastHeadingCamRef.current + 540) % 360) - 180);
+        if (diff < 2.5) return;
+      }
+      lastHeadingCamRef.current = deviceHeading;
+      void cameraRef.current
+        .setStop({ bearing: deviceHeading, duration: 220, easing: 'linear' })
+        .catch(() => {});
+    }, [compassMode, deviceHeading, isLiveRecording]);
 
     // Imperatively fly camera when focusTarget changes (e.g., Locate Me or generated route)
     useEffect(() => {
@@ -696,17 +756,26 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       return { type: 'FeatureCollection', features };
     }, [gapFill]);
 
+    const lastReportedBearingRef = useRef<number>(0);
     const handleViewportEvent = (event: any, isFinal: boolean) => {
       const { center, zoom: z, bearing, pitch } = event.nativeEvent || {};
       if (Array.isArray(center) && center.length >= 2 && typeof z === 'number') {
+        const nextBearing = typeof bearing === 'number' ? bearing : 0;
         const nextState: MapViewState = {
           center: [center[0], center[1]],
           zoom: z,
-          bearing: typeof bearing === 'number' ? bearing : 0,
+          bearing: nextBearing,
           pitch: typeof pitch === 'number' ? pitch : 0,
         };
         fogRef.current?.updateViewState(nextState);
         previewDotRef.current?.updateViewState(nextState);
+        if (
+          onBearingChange &&
+          (isFinal || Math.abs(nextBearing - lastReportedBearingRef.current) >= 1)
+        ) {
+          lastReportedBearingRef.current = nextBearing;
+          onBearingChange(nextBearing);
+        }
         if (isFinal && onCenterChange) {
           onCenterChange({ lng: center[0], lat: center[1] });
         }
@@ -1089,6 +1158,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
           {!useSkiaFog && (
             <LiveUserLayer
               livePosition={livePosition}
+              deviceHeading={deviceHeading}
               isLiveRecording={isLiveRecording}
               hasActiveRoute={activeRoute.length >= 2}
             />

@@ -113,6 +113,7 @@
     "areaLimitTitle": "Limite de área",
     "toggle3d": "Alternar 2D / 3D",
     "locateMe": "Minha localização (GPS)",
+    "compass": "Orientação da bússola",
     "polygonTooLarge": "O polígono possui {{areaKm2}} km², excedendo o limite de {{maxArea}} km². Desenhe uma área menor.",
     "polygonEditedTooLarge": "O polígono editado excede o limite de área. Seleção cancelada."
   },

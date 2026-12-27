@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { encodeRoute, haversineMeters } from '@rotas/core';
 import { RotasMap, type FocusTarget, type RotasMapRef } from '../../src/map/RotasMap';
 import { useMobileStore, type SavedPlace } from '../../src/store/useMobileStore';
-import { getCurrentFix } from '../../src/location/backgroundGps';
+import { getCurrentFix, subscribeDeviceHeading } from '../../src/location/backgroundGps';
 import {
   PlanCancelledError,
   generateAreaRoute,
@@ -32,6 +32,7 @@ import { PlanningOverlay } from '../../src/components/PlanningOverlay';
 import { RoutePreviewPlayer } from '../../src/components/RoutePreviewPlayer';
 import { LayersSheet } from '../../src/components/LayersSheet';
 import { GlassStack, GlassSurface } from '../../src/components/GlassSurface';
+import { CompassButton } from '../../src/components/CompassButton';
 import { PlaceSearchModal } from '../../src/components/PlaceSearchModal';
 import {
   RouteErrorModal,
@@ -55,7 +56,6 @@ export default function PlannerScreen() {
   const router = useRouter();
   const fogMode = useMobileStore((s) => s.fogMode);
   const sportMode = useMobileStore((s) => s.sportMode);
-  const setSportMode = useMobileStore((s) => s.setSportMode);
   const activities = useMobileStore((s) => s.activities);
   const livePosition = useMobileStore((s) => s.livePosition);
   const lastKnownCenter = useMobileStore((s) => s.lastKnownCenter);
@@ -84,7 +84,6 @@ export default function PlannerScreen() {
   const [destinationLabel, setDestinationLabel] = useState<string | null>(null);
   const [tappedWaypoint, setTappedWaypoint] = useState<LatLngPoint | null>(null);
   const [searchModalTarget, setSearchModalTarget] = useState<'start' | 'destination' | null>(null);
-  const [isSportMenuOpen, setIsSportMenuOpen] = useState(false);
 
   const [planError, setPlanError] = useState<RouteErrorState | null>(null);
   const [mapCenter, setMapCenter] = useState<LatLngPoint>(initialLatLng);
@@ -97,7 +96,27 @@ export default function PlannerScreen() {
   const [isLocating, setIsLocating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
+  const [compassMode, setCompassMode] = useState<'north' | 'heading'>('north');
+  const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
+  const [mapBearing, setMapBearing] = useState<number>(0);
   const planAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return subscribeDeviceHeading((deg) => {
+      setDeviceHeading(deg);
+    });
+  }, []);
+
+  const handleCompassPress = () => {
+    if (compassMode === 'heading') {
+      setCompassMode('north');
+      mapRef.current?.snapToNorth();
+    } else if (Math.abs(((mapBearing + 180) % 360) - 180) > 3) {
+      mapRef.current?.snapToNorth();
+    } else {
+      setCompassMode('heading');
+    }
+  };
   const mapRef = useRef<RotasMapRef>(null);
   const lastPreviewCamRef = useRef<number>(0);
 
@@ -332,6 +351,9 @@ export default function PlannerScreen() {
         fogEnabled={fogMode}
         activities={activities}
         livePosition={livePosition}
+        deviceHeading={deviceHeading}
+        compassMode={compassMode}
+        onBearingChange={setMapBearing}
         activeRoute={displayedRoute}
         drawnPolygon={mode === 'draw' && !plannedRoute ? drawPoints : []}
         destinationPoint={pinPoint}
@@ -341,10 +363,6 @@ export default function PlannerScreen() {
         initialZoom={14}
         onCenterChange={setMapCenter}
         onMapPress={(pt) => {
-          if (isSportMenuOpen) {
-            setIsSportMenuOpen(false);
-            return;
-          }
           if (plannedRoute) return;
           void Haptics.selectionAsync();
           if (mode === 'gapFill') {
@@ -356,55 +374,6 @@ export default function PlannerScreen() {
           }
         }}
       />
-
-      {/* Top-Left Floating Liquid Glass Sport Button + Popover (Komoot Screenshots 4 & 5) */}
-      <SafeAreaView style={styles.topLeft} edges={['top']} pointerEvents="box-none">
-        <Pressable
-          onPress={() => {
-            void Haptics.selectionAsync();
-            setIsSportMenuOpen((v) => !v);
-          }}
-          accessibilityLabel={t('sidebar.sport.title')}
-        >
-          <GlassSurface
-            isInteractive
-            fallbackColor="rgba(255,255,255,0.96)"
-            style={styles.glassCircleBtn}
-          >
-            <Ionicons name={sportMode === 'bike' ? 'bicycle' : 'walk'} size={22} color="#c2410c" />
-          </GlassSurface>
-        </Pressable>
-
-        {isSportMenuOpen && (
-          <GlassSurface fallbackColor="rgba(246, 244, 238, 0.96)" style={styles.sportPopover}>
-            {(
-              [
-                { id: 'walk' as const, icon: 'walk' as const, label: t('sidebar.sport.walk') },
-                { id: 'bike' as const, icon: 'bicycle' as const, label: t('sidebar.sport.bike') },
-              ] as const
-            ).map((opt) => {
-              const active = sportMode === opt.id;
-              return (
-                <Pressable
-                  key={opt.id}
-                  onPress={() => {
-                    void Haptics.selectionAsync();
-                    setSportMode(opt.id);
-                    setIsSportMenuOpen(false);
-                  }}
-                  style={styles.sportPopoverRow}
-                >
-                  <View style={styles.sportCheckSlot}>
-                    {active && <Ionicons name="checkmark" size={16} color="#1c1917" />}
-                  </View>
-                  <Ionicons name={opt.icon} size={20} color="#1c1917" />
-                  <Text style={styles.sportPopoverLabel}>{opt.label}</Text>
-                </Pressable>
-              );
-            })}
-          </GlassSurface>
-        )}
-      </SafeAreaView>
 
       {/* Right-side vertical Liquid Glass floating map controls (top-right, never collides with bottom dock) */}
       <SafeAreaView style={styles.topRight} edges={['top']} pointerEvents="box-none">
@@ -424,6 +393,13 @@ export default function PlannerScreen() {
               <Ionicons name="search" size={20} color="#1c1917" />
             </GlassSurface>
           </Pressable>
+
+          <CompassButton
+            mode={compassMode}
+            mapBearing={mapBearing}
+            onPress={handleCompassPress}
+            accessibilityLabel={t('map.compass')}
+          />
 
           <Pressable
             onPress={handleLocateMe}
@@ -877,13 +853,6 @@ export default function PlannerScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#f6f4ee' },
-  topLeft: {
-    position: 'absolute',
-    top: 8,
-    left: 14,
-    zIndex: 20,
-    gap: 10,
-  },
   glassCircleBtn: {
     width: 46,
     height: 46,
@@ -895,26 +864,6 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
   },
-  sportPopover: {
-    width: 196,
-    borderRadius: 22,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    shadowColor: '#000',
-    shadowOpacity: 0.16,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-  },
-  sportPopoverRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 11,
-    paddingHorizontal: 8,
-    borderRadius: 12,
-  },
-  sportCheckSlot: { width: 18, alignItems: 'center' },
-  sportPopoverLabel: { fontSize: 16, fontWeight: '600', color: '#1c1917' },
   topRight: {
     position: 'absolute',
     top: 8,

@@ -113,6 +113,7 @@
     "areaLimitTitle": "Area limit exceeded",
     "toggle3d": "Toggle 2D / 3D",
     "locateMe": "My location (GPS)",
+    "compass": "Compass orientation",
     "polygonTooLarge": "The polygon covers {{areaKm2}} km², exceeding the {{maxArea}} km² limit. Please draw a smaller area.",
     "polygonEditedTooLarge": "The edited polygon exceeds the area limit. Selection cancelled."
   },

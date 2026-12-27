@@ -2,9 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,17 +21,19 @@ import {
   simplifyCoordinates,
   type LocalActivity,
 } from '@rotas/core';
-import { RotasMap, type FocusTarget } from '../../src/map/RotasMap';
+import { RotasMap, type FocusTarget, type RotasMapRef } from '../../src/map/RotasMap';
 import { useMobileStore } from '../../src/store/useMobileStore';
 import { AsyncButton } from '../../src/components/AsyncButton';
 import { LayersSheet } from '../../src/components/LayersSheet';
 import { GlassStack, GlassSurface } from '../../src/components/GlassSurface';
 import { LiveTrackingModal } from '../../src/components/LiveTrackingModal';
+import { CompassButton } from '../../src/components/CompassButton';
 import {
   getCurrentFix,
   speakTurnCueNative,
   startBackgroundGps,
   stopBackgroundGps,
+  subscribeDeviceHeading,
 } from '../../src/location/backgroundGps';
 import {
   clearActiveSession,
@@ -66,13 +66,13 @@ export default function LiveScreen() {
   const { t, i18n } = useTranslation();
   const user = useMobileStore((s) => s.user);
   const sportMode = useMobileStore((s) => s.sportMode);
+  const setSportMode = useMobileStore((s) => s.setSportMode);
   const fogMode = useMobileStore((s) => s.fogMode);
   const setFogMode = useMobileStore((s) => s.setFogMode);
   const voiceGuidance = useMobileStore((s) => s.voiceGuidance);
   const setVoiceGuidance = useMobileStore((s) => s.setVoiceGuidance);
   const activities = useMobileStore((s) => s.activities);
   const prependActivity = useMobileStore((s) => s.prependActivity);
-  const pendingSyncCount = useMobileStore((s) => s.pendingSyncCount);
   const setPendingSyncCount = useMobileStore((s) => s.setPendingSyncCount);
 
   const liveExplore = useMobileStore((s) => s.liveExplore);
@@ -105,6 +105,28 @@ export default function LiveScreen() {
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [isLayersOpen, setIsLayersOpen] = useState(false);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
+  const [compassMode, setCompassMode] = useState<'north' | 'heading'>('north');
+  const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
+  const [mapBearing, setMapBearing] = useState<number>(0);
+  const mapRef = useRef<RotasMapRef>(null);
+
+  // Stream live iPhone magnetometer compass heading so user arrow & heading-up mode rotate smoothly
+  useEffect(() => {
+    return subscribeDeviceHeading((deg) => {
+      setDeviceHeading(deg);
+    });
+  }, []);
+
+  const handleCompassPress = () => {
+    if (compassMode === 'heading') {
+      setCompassMode('north');
+      mapRef.current?.snapToNorth();
+    } else if (Math.abs(((mapBearing + 180) % 360) - 180) > 3) {
+      mapRef.current?.snapToNorth();
+    } else {
+      setCompassMode('heading');
+    }
+  };
 
   // If GPS wasn't already locked during the splash screen, fetch it quietly now
   const hadInitialFixRef = useRef(livePosition !== null);
@@ -413,10 +435,14 @@ export default function LiveScreen() {
   return (
     <View style={styles.root}>
       <RotasMap
+        ref={mapRef}
         fogEnabled={fogMode}
         activities={activities}
         liveTrail={liveTrail}
         livePosition={livePosition}
+        deviceHeading={deviceHeading}
+        compassMode={compassMode}
+        onBearingChange={setMapBearing}
         centerCoord={
           livePosition
             ? [livePosition.lng, livePosition.lat]
@@ -524,6 +550,13 @@ export default function LiveScreen() {
             </GlassSurface>
           </Pressable>
 
+          <CompassButton
+            mode={compassMode}
+            mapBearing={mapBearing}
+            onPress={handleCompassPress}
+            accessibilityLabel={t('map.compass')}
+          />
+
           <Pressable
             onPress={handleLocateMe}
             disabled={isLocating}
@@ -609,136 +642,140 @@ export default function LiveScreen() {
             </View>
           </>
         ) : (
-          <>
-            <View style={styles.idleHeader}>
-              <View style={{ flex: 1 }}>
-                <View style={styles.timerRow}>
-                  <Text style={styles.idleTitle}>
-                    {hasUnsaved ? t('live.recoverSession') : t('activities.liveExplore')}
-                  </Text>
-                  <Ionicons
-                    name={sportMode === 'bike' ? 'bicycle' : 'walk'}
-                    size={19}
-                    color="#4a6b46"
-                    style={{ marginLeft: 8 }}
-                  />
-                </View>
-                <Text style={styles.subtitleText} numberOfLines={1}>
-                  {hasUnsaved
-                    ? `${liveDistanceKm.toFixed(2)} km · ${t('live.unsavedWalkHint')}`
-                    : pendingSyncCount > 0
-                      ? t('live.pendingSyncCount', { count: pendingSyncCount })
-                      : t('live.recordOfflineHint')}
-                </Text>
-              </View>
-            </View>
+          <View style={styles.idleBarRow}>
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setSportMode(sportMode === 'walk' ? 'bike' : 'walk');
+              }}
+              style={styles.sportToggleBtn}
+              hitSlop={8}
+            >
+              <Ionicons
+                name={sportMode === 'bike' ? 'bicycle' : 'walk'}
+                size={24}
+                color="#36492b"
+              />
+              <Text style={styles.sportToggleLabel}>
+                {sportMode === 'bike' ? t('sidebar.sport.bike') : t('sidebar.sport.walk')}
+              </Text>
+              <Ionicons name="chevron-down" size={18} color="#36492b" />
+            </Pressable>
 
             <AsyncButton
               label={hasUnsaved ? t('live.resume') : t('live.start')}
               loading={isStarting}
               onPress={handleRecord}
-              style={styles.oliveFullPillBtn}
+              style={styles.startPillBtn}
               textStyle={styles.pillBtnText}
-              icon={<Ionicons name="radio-button-on" size={18} color="#ffffff" />}
+              icon={<Ionicons name="play" size={18} color="#ffffff" />}
             />
-          </>
+          </View>
         )}
       </View>
 
-      {/* Stop Confirmation & Summary Modal */}
-      <Modal visible={isFinishOpen} transparent animationType="slide">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.modalBackdrop}
-        >
-          <ScrollView
-            contentContainerStyle={styles.modalScrollContent}
-            keyboardShouldPersistTaps="handled"
-            bounces={false}
-          >
-            <View style={styles.modalCard}>
+      {/* Stop Confirmation & Summary Native iOS Sheet */}
+      <Modal
+        visible={isFinishOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={handleCancelStop}
+      >
+        <SafeAreaView style={styles.sheetContainer} edges={['top', 'bottom']}>
+          <View style={styles.sheetHeader}>
+            <View style={{ flex: 1 }}>
               <Text style={styles.modalTitle}>{t('live.finishConfirmTitle')}</Text>
               <Text style={styles.modalSub}>{t('live.finishConfirmSubtitle')}</Text>
+            </View>
+            <Pressable onPress={handleCancelStop} style={styles.sheetCloseBtn} hitSlop={8}>
+              <Ionicons name="close" size={18} color="#1c1917" />
+            </Pressable>
+          </View>
 
-              <View style={styles.summaryGrid}>
-                <View style={styles.summaryCell}>
-                  <Text style={styles.summaryVal}>{liveDistanceKm.toFixed(2)}</Text>
-                  <Text style={styles.summaryLbl}>{t('live.summaryDistance')}</Text>
-                </View>
-                <View style={styles.summaryCell}>
-                  <Text style={styles.summaryVal}>{formatDuration(elapsedSec)}</Text>
-                  <Text style={styles.summaryLbl}>{t('live.summaryDuration')}</Text>
-                </View>
-                <View style={styles.summaryCell}>
-                  <Text style={[styles.summaryVal, { color: '#4a6b46' }]}>{paceOrSpeed}</Text>
-                  <Text style={styles.summaryLbl}>
-                    {saveSport === 'bike' ? t('live.summarySpeed') : t('live.summaryPace')}
-                  </Text>
-                </View>
+          <ScrollView
+            contentContainerStyle={styles.sheetContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            bounces={false}
+          >
+            <View style={styles.summaryGrid}>
+              <View style={styles.summaryCell}>
+                <Text style={styles.summaryVal}>{liveDistanceKm.toFixed(2)}</Text>
+                <Text style={styles.summaryLbl}>{t('live.summaryDistance')}</Text>
               </View>
-
-              <TextInput
-                value={saveTitle}
-                onChangeText={setSaveTitle}
-                placeholder={t('live.activityNamePlaceholder')}
-                returnKeyType="done"
-                style={styles.input}
-              />
-
-              <View style={styles.sportSwitch}>
-                <Pressable
-                  onPress={() => setSaveSport('walk')}
-                  style={[styles.sportChoice, saveSport === 'walk' && styles.sportChoiceActive]}
-                >
-                  <Text style={styles.sportChoiceText}>{t('sidebar.sport.walk')}</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => setSaveSport('bike')}
-                  style={[styles.sportChoice, saveSport === 'bike' && styles.sportChoiceActive]}
-                >
-                  <Text style={styles.sportChoiceText}>{t('sidebar.sport.bike')}</Text>
-                </Pressable>
+              <View style={styles.summaryCell}>
+                <Text style={styles.summaryVal}>{formatDuration(elapsedSec)}</Text>
+                <Text style={styles.summaryLbl}>{t('live.summaryDuration')}</Text>
               </View>
-
-              <AsyncButton
-                label={t('live.saveActivity')}
-                loading={isSaving}
-                loadingLabel={t('live.saving')}
-                disabled={liveTrail.length < 2}
-                onPress={handleSave}
-                style={styles.saveBtn}
-                textStyle={styles.saveBtnText}
-              />
-
-              <AsyncButton
-                label={t('live.exportGpx')}
-                loading={isExporting}
-                disabled={liveTrail.length < 2}
-                onPress={handleExportGpx}
-                style={styles.gpxBtn}
-                textStyle={styles.gpxBtnText}
-                spinnerColor="#1f2937"
-              />
-
-              <View style={styles.modalBtnRow}>
-                <Pressable
-                  onPress={handleCancelStop}
-                  style={[styles.modalBtn, { backgroundColor: '#eae6dc' }]}
-                >
-                  <Text style={styles.modalBtnDarkText}>{t('draw.cancel')}</Text>
-                </Pressable>
-                <AsyncButton
-                  label={t('live.discard')}
-                  loading={isDiscarding}
-                  onPress={handleDiscard}
-                  style={[styles.modalBtn, { backgroundColor: '#fef2f2' }]}
-                  textStyle={[styles.modalBtnDarkText, { color: '#b91c1c' }]}
-                  spinnerColor="#b91c1c"
-                />
+              <View style={styles.summaryCell}>
+                <Text style={[styles.summaryVal, { color: '#4a6b46' }]}>{paceOrSpeed}</Text>
+                <Text style={styles.summaryLbl}>
+                  {saveSport === 'bike' ? t('live.summarySpeed') : t('live.summaryPace')}
+                </Text>
               </View>
             </View>
+
+            <TextInput
+              value={saveTitle}
+              onChangeText={setSaveTitle}
+              placeholder={t('live.activityNamePlaceholder')}
+              returnKeyType="done"
+              style={styles.input}
+            />
+
+            <View style={styles.sportSwitch}>
+              <Pressable
+                onPress={() => setSaveSport('walk')}
+                style={[styles.sportChoice, saveSport === 'walk' && styles.sportChoiceActive]}
+              >
+                <Text style={styles.sportChoiceText}>{t('sidebar.sport.walk')}</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setSaveSport('bike')}
+                style={[styles.sportChoice, saveSport === 'bike' && styles.sportChoiceActive]}
+              >
+                <Text style={styles.sportChoiceText}>{t('sidebar.sport.bike')}</Text>
+              </Pressable>
+            </View>
+
+            <AsyncButton
+              label={t('live.saveActivity')}
+              loading={isSaving}
+              loadingLabel={t('live.saving')}
+              disabled={liveTrail.length < 2}
+              onPress={handleSave}
+              style={styles.saveBtn}
+              textStyle={styles.saveBtnText}
+            />
+
+            <AsyncButton
+              label={t('live.exportGpx')}
+              loading={isExporting}
+              disabled={liveTrail.length < 2}
+              onPress={handleExportGpx}
+              style={styles.gpxBtn}
+              textStyle={styles.gpxBtnText}
+              spinnerColor="#1f2937"
+            />
+
+            <View style={styles.modalBtnRow}>
+              <Pressable
+                onPress={handleCancelStop}
+                style={[styles.modalBtn, { backgroundColor: '#eae6dc' }]}
+              >
+                <Text style={styles.modalBtnDarkText}>{t('draw.cancel')}</Text>
+              </Pressable>
+              <AsyncButton
+                label={t('live.discard')}
+                loading={isDiscarding}
+                onPress={handleDiscard}
+                style={[styles.modalBtn, { backgroundColor: '#fef2f2' }]}
+                textStyle={[styles.modalBtnDarkText, { color: '#b91c1c' }]}
+                spinnerColor="#b91c1c"
+              />
+            </View>
           </ScrollView>
-        </KeyboardAvoidingView>
+        </SafeAreaView>
       </Modal>
 
       <LiveTrackingModal visible={isLiveTrackOpen} onClose={() => setIsLiveTrackOpen(false)} />
@@ -875,12 +912,28 @@ const styles = StyleSheet.create({
   },
   liveShareDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#4a6b46' },
   liveShareText: { fontSize: 11, fontWeight: '700', color: '#4a6b46' },
-  idleHeader: { flexDirection: 'row', alignItems: 'center' },
-  idleTitle: { fontSize: 19, fontWeight: '800', color: '#1c1917' },
-  pillBtnRow: { flexDirection: 'row', gap: 10 },
-  olivePillBtn: {
-    flex: 1,
-    height: 50,
+  idleBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  sportToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+  },
+  sportToggleLabel: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#36492b',
+    letterSpacing: -0.2,
+  },
+  startPillBtn: {
+    height: 52,
+    paddingHorizontal: 26,
     borderRadius: 999,
     backgroundColor: '#4a6b46',
     flexDirection: 'row',
@@ -888,7 +941,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  oliveFullPillBtn: {
+  pillBtnRow: { flexDirection: 'row', gap: 10 },
+  olivePillBtn: {
+    flex: 1,
     height: 50,
     borderRadius: 999,
     backgroundColor: '#4a6b46',
@@ -914,25 +969,34 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   pillBtnText: { color: '#ffffff', fontSize: 16, fontWeight: '700' },
-  modalBackdrop: {
+  sheetContainer: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  modalScrollContent: {
-    flexGrow: 1,
-    justifyContent: 'flex-end',
-    padding: 12,
-    paddingBottom: 24,
-  },
-  modalCard: {
     backgroundColor: '#f6f4ee',
-    borderRadius: 26,
-    padding: 18,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 12,
     gap: 12,
   },
-  modalTitle: { fontSize: 18, fontWeight: '800', color: '#1c1917' },
-  modalSub: { fontSize: 12, color: '#57534e' },
+  sheetCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#eae6dc',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetContent: {
+    paddingHorizontal: 20,
+    paddingBottom: 32,
+    gap: 14,
+  },
+  modalTitle: { fontSize: 20, fontWeight: '800', color: '#1c1917' },
+  modalSub: { fontSize: 13, color: '#57534e', marginTop: 3 },
   summaryGrid: {
     flexDirection: 'row',
     backgroundColor: '#ffffff',
