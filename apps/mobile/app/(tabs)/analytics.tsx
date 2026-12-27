@@ -201,6 +201,16 @@ async function fetchCityBoundaryFallback(
 }
 
 /**
+ * Converts LocalActivity GeoJSON `[lng, lat]` coordinates to `[lat, lng]` polylines
+ * as required by `buildActivitySegmentGrid`.
+ */
+function toLatLngPolylines(acts: LocalActivity[]): [number, number][][] {
+  return acts
+    .filter((a) => Array.isArray(a.coordinates) && a.coordinates.length >= 2)
+    .map((a) => a.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]));
+}
+
+/**
  * Fetches the street network for a [w, s, e, n] city bbox from our Overture Maps PMTiles Worker,
  * automatically splitting large cities (Lisboa, Porto Alegre, Vienna, Barcelona) into <=16-tile chunks.
  */
@@ -325,7 +335,7 @@ export default function AnalyticsScreen() {
         );
         if (visitedFeatures.length === 0) continue;
 
-        const grid = buildActivitySegmentGrid(cluster.activities.map((a) => a.coordinates));
+        const grid = buildActivitySegmentGrid(toLatLngPolylines(cluster.activities));
         for (const feat of visitedFeatures.slice(0, 6)) {
           if (!mountedRef.current) break;
           const normKey = normalizeName(feat.name);
@@ -561,7 +571,7 @@ export default function AnalyticsScreen() {
         nonce: Date.now(),
       });
 
-      const grid = buildActivitySegmentGrid(activitiesRef.current.map((a) => a.coordinates));
+      const grid = buildActivitySegmentGrid(toLatLngPolylines(activitiesRef.current));
       const cov = await computeCityCoverageChunked(geometry, bbox, city.sport, grid);
       const coveredSegments: [[number, number], [number, number]][] =
         cov?.coveredSegments || city.coveredSegments || [];

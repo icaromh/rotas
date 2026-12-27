@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### Changed
+- **Fix Swapped `[lng, lat]` Coordinate Order in Progress Coverage (`apps/mobile/app/(tabs)/analytics.tsx`)**:
+  - Converted `LocalActivity.coordinates` (`[lng, lat]`) to `[lat, lng]` before calling `buildActivitySegmentGrid` in both `discoverCitiesFromActivities` and `handleSelectCity`, fixing `0 m` covered results that prevented Porto Alegre, Florianópolis, Lisboa, and other cities from appearing in the Progress list and highlighting covered streets.
 
 ## [2.32.0] - 2026-12-27
 ### Changed
