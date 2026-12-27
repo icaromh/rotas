@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### Changed
+- **Exclude Regional Comarcas from City Progress (`worker/overture.ts`)**:
+  - Filtered out super-municipal administrative regions (such as Catalonia's *comarcas* `Barcelonès`, `Vallès Occidental`, `Baix Llobregat`) that Overture tags as `locality` by dropping any polygon that geometrically contains `>= 2` smaller municipalities, and bumped the Worker edge cache key to `/v4/`.
 
 ## [2.33.0] - 2026-12-27
 ### Changed

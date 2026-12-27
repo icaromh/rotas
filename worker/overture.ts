@@ -2,6 +2,48 @@ import { PMTiles } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 
+function pointInRing(lng: number, lat: number, ring: number[][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0];
+    const yi = ring[i][1];
+    const xj = ring[j][0];
+    const yj = ring[j][1];
+    const intersect = yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function pointInPolygonGeometry(
+  lat: number,
+  lng: number,
+  geom: { type: string; coordinates: any },
+): boolean {
+  if (geom.type === 'Polygon') {
+    const rings = geom.coordinates as number[][][];
+    if (!rings?.[0] || !pointInRing(lng, lat, rings[0])) return false;
+    for (let i = 1; i < rings.length; i++) {
+      if (pointInRing(lng, lat, rings[i])) return false;
+    }
+    return true;
+  }
+  if (geom.type === 'MultiPolygon') {
+    for (const poly of geom.coordinates as number[][][][]) {
+      if (!poly?.[0] || !pointInRing(lng, lat, poly[0])) continue;
+      let inHole = false;
+      for (let i = 1; i < poly.length; i++) {
+        if (pointInRing(lng, lat, poly[i])) {
+          inHole = true;
+          break;
+        }
+      }
+      if (!inHole) return true;
+    }
+  }
+  return false;
+}
+
 const STAC_CATALOG_URL = 'https://stac.overturemaps.org/catalog.json';
 const FALLBACK_RELEASE = '2026-11-18.0';
 const OVERTURE_TILES_BASE =
@@ -730,9 +772,49 @@ export async function fetchCitiesFromOverture(bbox: [number, number, number, num
     }
   }
 
+  // Exclude regional comarcas / super-municipalities (e.g. Barcelonès, Vallès Occidental,
+  // Baix Llobregat) that Overture tags as `locality` but geometrically contain >= 2 actual cities.
+  const entries = Array.from(byId.values()).map((entry) => {
+    const geom = entry.feature.geometry;
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    const rings: number[][][] =
+      geom.type === 'Polygon'
+        ? [geom.coordinates[0]]
+        : (geom.coordinates as number[][][][]).map((p) => p[0]);
+    for (const ring of rings) {
+      for (const [lng, lat] of ring || []) {
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+      }
+    }
+    return {
+      ...entry,
+      cLat: (minLat + maxLat) * 0.5,
+      cLng: (minLng + maxLng) * 0.5,
+    };
+  });
+
+  const citiesOnly = entries.filter((candidate) => {
+    let containedCities = 0;
+    for (const other of entries) {
+      if (other === candidate) continue;
+      if (other.areaKm2 >= candidate.areaKm2 * 0.85) continue;
+      if (pointInPolygonGeometry(other.cLat, other.cLng, candidate.feature.geometry)) {
+        containedCities += 1;
+        if (containedCities >= 2) return false;
+      }
+    }
+    return true;
+  });
+
   return {
     type: 'FeatureCollection',
-    features: Array.from(byId.values()).map((entry) => entry.feature),
+    features: citiesOnly.map((entry) => entry.feature),
     source: 'overture',
     release,
   };
@@ -781,7 +863,7 @@ export async function handleNeighborhoodsRequest(
     ];
 
     const cacheKey = new Request(
-      `https://rotas-neighborhoods-cache.internal/v3/${mode}/${quantizedBbox.join(',')}`,
+      `https://rotas-neighborhoods-cache.internal/v4/${mode}/${quantizedBbox.join(',')}`,
       { method: 'GET' },
     );
 
