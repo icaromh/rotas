@@ -60,6 +60,7 @@ export interface RotasMapRef {
     duration?: number,
     easing?: 'linear' | 'ease' | 'fly',
   ) => void;
+  fitBounds: (coords: { lat: number; lng: number }[]) => void;
 }
 
 interface Props {
@@ -206,6 +207,30 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
               easing,
             })
             .catch(() => {});
+        },
+        fitBounds: (coords) => {
+          if (!cameraRef.current || coords.length === 0) return;
+          let minLng = Infinity;
+          let maxLng = -Infinity;
+          let minLat = Infinity;
+          let maxLat = -Infinity;
+          for (const pt of coords) {
+            if (pt.lng < minLng) minLng = pt.lng;
+            if (pt.lng > maxLng) maxLng = pt.lng;
+            if (pt.lat < minLat) minLat = pt.lat;
+            if (pt.lat > maxLat) maxLat = pt.lat;
+          }
+          if (!Number.isFinite(minLng)) return;
+          // Ensure a minimum span so single-point or tiny routes don't over-zoom
+          const padLng = Math.max(0.0012, (maxLng - minLng) * 0.08);
+          const padLat = Math.max(0.0012, (maxLat - minLat) * 0.08);
+          cameraRef.current.fitBounds(
+            [minLng - padLng, minLat - padLat, maxLng + padLng, maxLat + padLat],
+            {
+              padding: { top: 96, right: 44, bottom: 260, left: 44 },
+              duration: 500,
+            },
+          );
         },
       }),
       [],
@@ -744,8 +769,22 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
                 type="line"
                 paint={{
                   'line-color': '#ffffff',
-                  'line-width': 8,
-                  'line-opacity': 0.9,
+                  'line-width': isLiveRecording
+                    ? ['interpolate', ['exponential', 1.6], ['zoom'], 12, 8, 15, 16, 17, 26, 19, 38]
+                    : [
+                        'interpolate',
+                        ['exponential', 1.6],
+                        ['zoom'],
+                        12,
+                        7,
+                        15,
+                        11,
+                        17,
+                        16,
+                        19,
+                        24,
+                      ],
+                  'line-opacity': 0.95,
                 }}
                 layout={{
                   'line-cap': 'round',
@@ -756,8 +795,22 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
                 id="active-route-line"
                 type="line"
                 paint={{
-                  'line-color': isLiveRecording ? '#16a34a' : '#2563eb',
-                  'line-width': 5,
+                  'line-color': '#2563eb',
+                  'line-width': isLiveRecording
+                    ? ['interpolate', ['exponential', 1.6], ['zoom'], 12, 5, 15, 11, 17, 19, 19, 28]
+                    : [
+                        'interpolate',
+                        ['exponential', 1.6],
+                        ['zoom'],
+                        12,
+                        4.5,
+                        15,
+                        7.5,
+                        17,
+                        11,
+                        19,
+                        17,
+                      ],
                 }}
                 layout={{
                   'line-cap': 'round',
@@ -774,7 +827,8 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
                 type="symbol"
                 layout={{
                   'text-field': '▲',
-                  'text-size': 12,
+                  'text-font': ['Noto Sans Bold'],
+                  'text-size': isLiveRecording ? 15 : 12,
                   'text-rotate': ['get', 'bearing'],
                   'text-rotation-alignment': 'map',
                   'text-allow-overlap': true,
@@ -782,7 +836,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
                 }}
                 paint={{
                   'text-color': '#ffffff',
-                  'text-halo-color': isLiveRecording ? '#15803d' : '#1d4ed8',
+                  'text-halo-color': '#1d4ed8',
                   'text-halo-width': 1.5,
                 }}
               />
@@ -806,6 +860,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
                 type="symbol"
                 layout={{
                   'text-field': ['get', 'label'],
+                  'text-font': ['Noto Sans Bold'],
                   'text-size': 10,
                   'text-allow-overlap': true,
                   'text-ignore-placement': true,
@@ -840,9 +895,9 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
                     id="user-pos-nav-halo"
                     type="circle"
                     paint={{
-                      'circle-radius': 15,
+                      'circle-radius': 17,
                       'circle-color': '#ffffff',
-                      'circle-opacity': 0.92,
+                      'circle-opacity': 0.96,
                     }}
                   />
                   <Layer
@@ -850,7 +905,8 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
                     type="symbol"
                     layout={{
                       'text-field': '▲',
-                      'text-size': 18,
+                      'text-font': ['Noto Sans Bold'],
+                      'text-size': 20,
                       'text-rotate': ['get', 'heading'],
                       'text-rotation-alignment': 'map',
                       'text-allow-overlap': true,

@@ -369,7 +369,13 @@
     "safetyBalanced": "Balanced",
     "safetyStrict": "Strict",
     "invalidSharedLink": "Invalid or empty shared route link.",
-    "sharedRouteTitle": "Shared route"
+    "sharedRouteTitle": "Shared route",
+    "searchDestinationPlaceholder": "Search an address or place...",
+    "noResults": "No places found",
+    "planErrorLostTitle": "Could not find a route",
+    "planErrorServerTitle": "Something went wrong",
+    "tryAgain": "Try again",
+    "dismiss": "Dismiss"
   },
   "results": {
     "navigateLive": "Navigate live",

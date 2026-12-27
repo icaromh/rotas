@@ -369,7 +369,13 @@
     "safetyBalanced": "Equilibrado",
     "safetyStrict": "Estrito",
     "invalidSharedLink": "Link de rota compartilhada inválido ou vazio.",
-    "sharedRouteTitle": "Rota compartilhada"
+    "sharedRouteTitle": "Rota compartilhada",
+    "searchDestinationPlaceholder": "Buscar endereço ou lugar...",
+    "noResults": "Nenhum lugar encontrado",
+    "planErrorLostTitle": "Não encontramos uma rota",
+    "planErrorServerTitle": "Algo deu errado",
+    "tryAgain": "Tentar novamente",
+    "dismiss": "Fechar"
   },
   "results": {
     "navigateLive": "Navegar ao vivo",

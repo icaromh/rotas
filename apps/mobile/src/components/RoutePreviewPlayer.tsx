@@ -28,7 +28,7 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
 
   const [isPlaying, setIsPlaying] = useState(true);
   const [speedIdx, setSpeedIdx] = useState(2); // default 5x
-  const [followCamera, setFollowCamera] = useState(true);
+  const [followCamera, setFollowCamera] = useState(false);
   const [distanceKm, setDistanceKm] = useState(0);
   const [barWidth, setBarWidth] = useState(240);
 

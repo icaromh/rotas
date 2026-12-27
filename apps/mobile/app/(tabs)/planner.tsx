@@ -2,11 +2,15 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   Share,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -31,6 +35,18 @@ import { AsyncButton } from '../../src/components/AsyncButton';
 import { PlanningOverlay } from '../../src/components/PlanningOverlay';
 import { RoutePreviewPlayer } from '../../src/components/RoutePreviewPlayer';
 import { LayersSheet } from '../../src/components/LayersSheet';
+import {
+  RouteErrorModal,
+  classifyPlanError,
+  type RouteErrorState,
+} from '../../src/components/RouteErrorModal';
+
+interface GeocoderResult {
+  place_id: string;
+  display_name: string;
+  lat: string;
+  lon: string;
+}
 
 type PlannerMode = 'gapFill' | 'draw' | 'navigate';
 
@@ -74,6 +90,11 @@ export default function PlannerScreen() {
   const [gapFillCenter, setGapFillCenter] = useState<LatLngPoint>(initialLatLng);
   const [drawPoints, setDrawPoints] = useState<LatLngPoint[]>([]);
   const [destination, setDestination] = useState<LatLngPoint | null>(null);
+  const [destinationLabel, setDestinationLabel] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchResults, setSearchResults] = useState<GeocoderResult[]>([]);
+  const [isSearching, setIsSearching] = useState<boolean>(false);
+  const [planError, setPlanError] = useState<RouteErrorState | null>(null);
   const [mapCenter, setMapCenter] = useState<LatLngPoint>(initialLatLng);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [plannedRoute, setPlannedRoute] = useState<PlannedRouteResult | null>(null);
@@ -149,6 +170,57 @@ export default function PlannerScreen() {
     }
   };
 
+  // Debounced Nominatim address/place search biased around current map center
+  const mapCenterRef = useRef(mapCenter);
+  mapCenterRef.current = mapCenter;
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (mode !== 'navigate' || q.length < 3) {
+      setSearchResults([]);
+      setIsSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setIsSearching(true);
+    const timer = setTimeout(() => {
+      const c = mapCenterRef.current;
+      const d = 0.12;
+      const viewbox = `${(c.lng - d).toFixed(4)},${(c.lat + d).toFixed(4)},${(c.lng + d).toFixed(4)},${(c.lat - d).toFixed(4)}`;
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=4&addressdetails=0&viewbox=${viewbox}&q=${encodeURIComponent(q)}`;
+      void fetch(url, {
+        headers: { 'User-Agent': 'RotasMobile/2.28 (https://www.rotas.cc)' },
+      })
+        .then((res) => (res.ok ? res.json() : []))
+        .then((rows: GeocoderResult[]) => {
+          if (!cancelled && Array.isArray(rows)) setSearchResults(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setSearchResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setIsSearching(false);
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, mode]);
+
+  const handleSelectSearchResult = (item: GeocoderResult) => {
+    const lat = Number(item.lat);
+    const lng = Number(item.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    void Haptics.selectionAsync();
+    Keyboard.dismiss();
+    const shortName = item.display_name.split(',').slice(0, 2).join(',').trim();
+    setDestination({ lat, lng });
+    setDestinationLabel(shortName);
+    setSearchQuery(shortName);
+    setSearchResults([]);
+    setFocusTarget({ lat, lng, zoom: 15.2, nonce: Date.now() });
+  };
+
   const handlePlanRoute = async () => {
     if (isPlanning) return;
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -191,16 +263,15 @@ export default function PlannerScreen() {
 
       setPlannedRoute(result);
       setActiveLiveRoute({ name: result.name, path: result.path, distanceKm: result.distanceKm });
-      const mid = result.path[Math.floor(result.path.length / 2)] || origin;
-      setFocusTarget({ lat: mid.lat, lng: mid.lng, zoom: 14.8, nonce: Date.now() });
+      mapRef.current?.fitBounds(result.path);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
       if (err instanceof PlanCancelledError) {
         showToast(t('mobile.planningCancelled'), 'info');
         return;
       }
-      const msg = err instanceof Error ? err.message : 'Failed to generate route.';
-      Alert.alert(t('toolbar.plan'), msg);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setPlanError(classifyPlanError(err));
     } finally {
       planAbortRef.current = null;
       setIsPlanning(false);
@@ -247,6 +318,9 @@ export default function PlannerScreen() {
     setActiveLiveRoute(null);
     setDrawPoints([]);
     setDestination(null);
+    setDestinationLabel(null);
+    setSearchQuery('');
+    setSearchResults([]);
   };
 
   const handleShareRoute = async () => {
@@ -294,7 +368,10 @@ export default function PlannerScreen() {
             setDrawPoints((prev) => [...prev, pt]);
           } else if (mode === 'navigate') {
             void Haptics.selectionAsync();
+            Keyboard.dismiss();
             setDestination(pt);
+            setDestinationLabel(null);
+            setSearchResults([]);
           }
         }}
       />
@@ -432,7 +509,10 @@ export default function PlannerScreen() {
 
           <View style={styles.actionRow}>
             <Pressable
-              onPress={() => setIsPreviewing(true)}
+              onPress={() => {
+                setIsPreviewing(true);
+                if (plannedRoute) mapRef.current?.fitBounds(plannedRoute.path);
+              }}
               style={[styles.regenBtn, { backgroundColor: '#e5efe4' }]}
             >
               <Ionicons name="play-circle-outline" size={16} color="#2f4c2c" />
@@ -455,184 +535,245 @@ export default function PlannerScreen() {
           </View>
         </View>
       ) : (
-        <View style={styles.dock}>
-          <View style={styles.modeRow}>
-            <Pressable
-              onPress={() => {
-                setMode('draw');
-                setDestination(null);
-              }}
-              style={[styles.modeBtn, mode === 'draw' && styles.modeBtnActive]}
-            >
-              <Ionicons
-                name="shapes-outline"
-                size={16}
-                color={mode === 'draw' ? '#ffffff' : '#1f2937'}
-              />
-              <Text style={[styles.modeLabel, mode === 'draw' && styles.modeLabelActive]}>
-                {t('toolbar.drawArea')}
-              </Text>
-            </Pressable>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={90}
+          style={styles.dockWrap}
+          pointerEvents="box-none"
+        >
+          <View style={styles.dockStatic}>
+            <View style={styles.modeRow}>
+              <Pressable
+                onPress={() => {
+                  setMode('draw');
+                  setDestination(null);
+                }}
+                style={[styles.modeBtn, mode === 'draw' && styles.modeBtnActive]}
+              >
+                <Ionicons
+                  name="shapes-outline"
+                  size={16}
+                  color={mode === 'draw' ? '#ffffff' : '#1f2937'}
+                />
+                <Text style={[styles.modeLabel, mode === 'draw' && styles.modeLabelActive]}>
+                  {t('toolbar.drawArea')}
+                </Text>
+              </Pressable>
 
-            <Pressable
-              onPress={() => {
-                setMode('gapFill');
-                setDrawPoints([]);
-                setDestination(null);
-              }}
-              style={[styles.modeBtn, mode === 'gapFill' && styles.modeBtnActive]}
-            >
-              <Ionicons
-                name="sparkles-outline"
-                size={16}
-                color={mode === 'gapFill' ? '#ffffff' : '#1f2937'}
-              />
-              <Text style={[styles.modeLabel, mode === 'gapFill' && styles.modeLabelActive]}>
-                {t('gapFill.toolbarButton')}
-              </Text>
-            </Pressable>
+              <Pressable
+                onPress={() => {
+                  setMode('gapFill');
+                  setDrawPoints([]);
+                  setDestination(null);
+                }}
+                style={[styles.modeBtn, mode === 'gapFill' && styles.modeBtnActive]}
+              >
+                <Ionicons
+                  name="sparkles-outline"
+                  size={16}
+                  color={mode === 'gapFill' ? '#ffffff' : '#1f2937'}
+                />
+                <Text style={[styles.modeLabel, mode === 'gapFill' && styles.modeLabelActive]}>
+                  {t('gapFill.toolbarButton')}
+                </Text>
+              </Pressable>
 
-            <Pressable
-              onPress={() => {
-                setMode('navigate');
-                setDrawPoints([]);
-              }}
-              style={[styles.modeBtn, mode === 'navigate' && styles.modeBtnActive]}
-            >
-              <Ionicons
-                name="navigate-outline"
-                size={16}
-                color={mode === 'navigate' ? '#ffffff' : '#1f2937'}
-              />
-              <Text style={[styles.modeLabel, mode === 'navigate' && styles.modeLabelActive]}>
-                {t('navigate.toolbarButton')}
-              </Text>
-            </Pressable>
-          </View>
-
-          {/* Mode-specific secondary row */}
-          {mode === 'gapFill' && (
-            <>
-              <View style={styles.chipRow}>
-                {GAP_DISTANCES.map((km) => (
-                  <Pressable
-                    key={km}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setTargetKm(km);
-                      setFocusTarget({
-                        lat: gapFillCenter.lat,
-                        lng: gapFillCenter.lng,
-                        zoom: zoomForGapKm(km),
-                        nonce: Date.now(),
-                      });
-                    }}
-                    style={[styles.distChip, targetKm === km && styles.distChipActive]}
-                  >
-                    <Text
-                      style={[styles.distChipLabel, targetKm === km && styles.distChipLabelActive]}
-                    >
-                      ~{km} km
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Text style={styles.hintText}>{t('mobile.tapCircleMoveHint')}</Text>
-            </>
-          )}
-
-          {mode === 'draw' && (
-            <View style={styles.hintRow}>
-              <Text style={styles.hintText}>
-                {drawPoints.length < 3
-                  ? t('mobile.tapAreaPoints', { count: drawPoints.length })
-                  : t('mobile.areaPointsReady', { count: drawPoints.length })}
-              </Text>
-              {drawPoints.length > 0 && (
-                <Pressable onPress={() => setDrawPoints((p) => p.slice(0, -1))}>
-                  <Text style={styles.undoText}>{t('draw.deleteLastPoint')}</Text>
-                </Pressable>
-              )}
+              <Pressable
+                onPress={() => {
+                  setMode('navigate');
+                  setDrawPoints([]);
+                }}
+                style={[styles.modeBtn, mode === 'navigate' && styles.modeBtnActive]}
+              >
+                <Ionicons
+                  name="navigate-outline"
+                  size={16}
+                  color={mode === 'navigate' ? '#ffffff' : '#1f2937'}
+                />
+                <Text style={[styles.modeLabel, mode === 'navigate' && styles.modeLabelActive]}>
+                  {t('navigate.toolbarButton')}
+                </Text>
+              </Pressable>
             </View>
-          )}
 
-          {mode === 'navigate' && (
-            <>
+            {/* Mode-specific secondary row */}
+            {mode === 'gapFill' && (
+              <>
+                <View style={styles.chipRow}>
+                  {GAP_DISTANCES.map((km) => (
+                    <Pressable
+                      key={km}
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        setTargetKm(km);
+                        setFocusTarget({
+                          lat: gapFillCenter.lat,
+                          lng: gapFillCenter.lng,
+                          zoom: zoomForGapKm(km),
+                          nonce: Date.now(),
+                        });
+                      }}
+                      style={[styles.distChip, targetKm === km && styles.distChipActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.distChipLabel,
+                          targetKm === km && styles.distChipLabelActive,
+                        ]}
+                      >
+                        ~{km} km
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={styles.hintText}>{t('mobile.tapCircleMoveHint')}</Text>
+              </>
+            )}
+
+            {mode === 'draw' && (
               <View style={styles.hintRow}>
                 <Text style={styles.hintText}>
-                  {destination
-                    ? t('mobile.destPinned', {
-                        lat: destination.lat.toFixed(4),
-                        lng: destination.lng.toFixed(4),
-                      })
-                    : t('mobile.tapToPinDest')}
+                  {drawPoints.length < 3
+                    ? t('mobile.tapAreaPoints', { count: drawPoints.length })
+                    : t('mobile.areaPointsReady', { count: drawPoints.length })}
                 </Text>
-              </View>
-              <View style={styles.chipRow}>
-                {[
-                  { val: 2 as const, label: t('mobile.detourDirect') },
-                  { val: 5 as const, label: t('mobile.detourBalanced') },
-                  { val: 10 as const, label: t('mobile.detourExplore') },
-                ].map((opt) => (
-                  <Pressable
-                    key={opt.val}
-                    onPress={() => setNoveltyPenalty(opt.val)}
-                    style={[styles.distChip, noveltyPenalty === opt.val && styles.distChipActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.distChipLabel,
-                        noveltyPenalty === opt.val && styles.distChipLabelActive,
-                      ]}
-                    >
-                      {opt.label}
-                    </Text>
+                {drawPoints.length > 0 && (
+                  <Pressable onPress={() => setDrawPoints((p) => p.slice(0, -1))}>
+                    <Text style={styles.undoText}>{t('draw.deleteLastPoint')}</Text>
                   </Pressable>
-                ))}
+                )}
               </View>
-            </>
-          )}
+            )}
 
-          <View style={styles.actionRow}>
-            <View style={styles.sportToggle}>
+            {mode === 'navigate' && (
+              <>
+                <View style={styles.searchBar}>
+                  <Ionicons name="search" size={16} color="#6b7280" />
+                  <TextInput
+                    value={searchQuery}
+                    onChangeText={(txt) => {
+                      setSearchQuery(txt);
+                      if (txt.trim().length === 0) {
+                        setDestination(null);
+                        setDestinationLabel(null);
+                      }
+                    }}
+                    placeholder={t('mobile.searchDestinationPlaceholder')}
+                    placeholderTextColor="#9ca3af"
+                    returnKeyType="search"
+                    style={styles.searchInput}
+                  />
+                  {isSearching ? (
+                    <ActivityIndicator size="small" color="#4a6b46" />
+                  ) : searchQuery.length > 0 ? (
+                    <Pressable
+                      onPress={() => {
+                        setSearchQuery('');
+                        setSearchResults([]);
+                        setDestination(null);
+                        setDestinationLabel(null);
+                      }}
+                      hitSlop={8}
+                    >
+                      <Ionicons name="close-circle" size={18} color="#9ca3af" />
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                {searchResults.length > 0 && (
+                  <View style={styles.searchResultsBox}>
+                    {searchResults.map((item) => (
+                      <Pressable
+                        key={String(item.place_id)}
+                        onPress={() => handleSelectSearchResult(item)}
+                        style={styles.searchResultRow}
+                      >
+                        <Ionicons name="location-outline" size={15} color="#4a6b46" />
+                        <Text style={styles.searchResultText} numberOfLines={1}>
+                          {item.display_name}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+
+                <View style={styles.hintRow}>
+                  <Text style={styles.hintText} numberOfLines={1}>
+                    {destination
+                      ? destinationLabel ||
+                        t('mobile.destPinned', {
+                          lat: destination.lat.toFixed(4),
+                          lng: destination.lng.toFixed(4),
+                        })
+                      : t('mobile.tapToPinDest')}
+                  </Text>
+                </View>
+                <View style={styles.chipRow}>
+                  {[
+                    { val: 2 as const, label: t('mobile.detourDirect') },
+                    { val: 5 as const, label: t('mobile.detourBalanced') },
+                    { val: 10 as const, label: t('mobile.detourExplore') },
+                  ].map((opt) => (
+                    <Pressable
+                      key={opt.val}
+                      onPress={() => setNoveltyPenalty(opt.val)}
+                      style={[styles.distChip, noveltyPenalty === opt.val && styles.distChipActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.distChipLabel,
+                          noveltyPenalty === opt.val && styles.distChipLabelActive,
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            )}
+
+            <View style={styles.actionRow}>
+              <View style={styles.sportToggle}>
+                <Pressable
+                  onPress={() => setSportMode('bike')}
+                  style={[styles.sportBtn, sportMode === 'bike' && styles.sportBtnActive]}
+                >
+                  <Ionicons
+                    name="bicycle"
+                    size={18}
+                    color={sportMode === 'bike' ? '#111827' : '#6b7280'}
+                  />
+                </Pressable>
+                <Pressable
+                  onPress={() => setSportMode('walk')}
+                  style={[styles.sportBtn, sportMode === 'walk' && styles.sportBtnActive]}
+                >
+                  <Ionicons
+                    name="walk"
+                    size={18}
+                    color={sportMode === 'walk' ? '#111827' : '#6b7280'}
+                  />
+                </Pressable>
+              </View>
+
               <Pressable
-                onPress={() => setSportMode('bike')}
-                style={[styles.sportBtn, sportMode === 'bike' && styles.sportBtnActive]}
+                onPress={handlePlanRoute}
+                style={[styles.planBtn, isPlanning && { opacity: 0.7 }]}
+                disabled={isPlanning}
               >
-                <Ionicons
-                  name="bicycle"
-                  size={18}
-                  color={sportMode === 'bike' ? '#111827' : '#6b7280'}
-                />
-              </Pressable>
-              <Pressable
-                onPress={() => setSportMode('walk')}
-                style={[styles.sportBtn, sportMode === 'walk' && styles.sportBtnActive]}
-              >
-                <Ionicons
-                  name="walk"
-                  size={18}
-                  color={sportMode === 'walk' ? '#111827' : '#6b7280'}
-                />
+                {isPlanning ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <Ionicons name="arrow-forward" size={17} color="#ffffff" />
+                    <Text style={styles.planLabel}>{t('toolbar.plan')}</Text>
+                  </>
+                )}
               </Pressable>
             </View>
-
-            <Pressable
-              onPress={handlePlanRoute}
-              style={[styles.planBtn, isPlanning && { opacity: 0.7 }]}
-              disabled={isPlanning}
-            >
-              {isPlanning ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <>
-                  <Ionicons name="arrow-forward" size={17} color="#ffffff" />
-                  <Text style={styles.planLabel}>{t('toolbar.plan')}</Text>
-                </>
-              )}
-            </Pressable>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       )}
 
       <PlanningOverlay
@@ -640,6 +781,14 @@ export default function PlannerScreen() {
         message={t('mobile.planningMessage')}
         cancelLabel={t('draw.cancel')}
         onCancel={handleCancelPlan}
+      />
+
+      <RouteErrorModal
+        error={planError}
+        onDismiss={() => setPlanError(null)}
+        onRetry={() => {
+          void handlePlanRoute();
+        }}
       />
 
       <LayersSheet visible={isLayersOpen} onClose={() => setIsLayersOpen(false)} />
@@ -706,6 +855,59 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15,
     shadowRadius: 12,
     elevation: 6,
+  },
+  dockWrap: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    bottom: 12,
+  },
+  dockStatic: {
+    backgroundColor: 'rgba(255,255,255,0.97)',
+    borderRadius: 24,
+    padding: 12,
+    gap: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#f3f4f6',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    height: 40,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    color: '#111827',
+    fontWeight: '600',
+  },
+  searchResultsBox: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    overflow: 'hidden',
+  },
+  searchResultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e5e7eb',
+  },
+  searchResultText: {
+    flex: 1,
+    fontSize: 12.5,
+    color: '#1f2937',
+    fontWeight: '600',
   },
   modeRow: { flexDirection: 'row', gap: 6 },
   modeBtn: {

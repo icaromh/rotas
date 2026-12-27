@@ -7,11 +7,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   version: '2.28.1',
   orientation: 'portrait',
   icon: './assets/icon.png',
-  splash: {
-    image: './assets/splash.png',
-    resizeMode: 'contain',
-    backgroundColor: '#f4f1ea',
-  },
   scheme: 'rotas',
   userInterfaceStyle: 'light',
   ios: {

@@ -4,6 +4,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { useMobileStore } from '../../src/store/useMobileStore';
 
+export const unstable_settings = {
+  initialRouteName: 'live',
+};
+
 export default function TabsLayout() {
   const { t } = useTranslation();
   const liveExplore = useMobileStore((s) => s.liveExplore);
@@ -27,21 +31,29 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen
-        name="index"
-        options={{
-          title: t('nav.planner'),
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="map-outline" size={size} color={typeof color === 'string' ? color : undefined} />
-          ),
-        }}
-      />
-      <Tabs.Screen
         name="live"
         options={{
           title: t('nav.live'),
           tabBarStyle: liveExplore ? { display: 'none' } : undefined,
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="navigate-outline" size={size} color={typeof color === 'string' ? color : undefined} />
+            <Ionicons
+              name="navigate-outline"
+              size={size}
+              color={typeof color === 'string' ? color : undefined}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="planner"
+        options={{
+          title: t('nav.planner'),
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons
+              name="map-outline"
+              size={size}
+              color={typeof color === 'string' ? color : undefined}
+            />
           ),
         }}
       />
@@ -50,7 +62,11 @@ export default function TabsLayout() {
         options={{
           title: t('nav.analytics'),
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="bar-chart-outline" size={size} color={typeof color === 'string' ? color : undefined} />
+            <Ionicons
+              name="bar-chart-outline"
+              size={size}
+              color={typeof color === 'string' ? color : undefined}
+            />
           ),
         }}
       />
@@ -59,7 +75,11 @@ export default function TabsLayout() {
         options={{
           title: t('nav.settings'),
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="settings-outline" size={size} color={typeof color === 'string' ? color : undefined} />
+            <Ionicons
+              name="settings-outline"
+              size={size}
+              color={typeof color === 'string' ? color : undefined}
+            />
           ),
         }}
       />
