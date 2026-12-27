@@ -484,81 +484,92 @@ export default function LiveScreen() {
         </SafeAreaView>
       )}
 
-      {/* Right-side vertical Liquid Glass floating map controls */}
-      <GlassStack spacing={10} style={[styles.rightControls, { bottom: liveExplore ? 290 : 256 }]}>
-        <Pressable
-          onPress={() => {
-            void Haptics.selectionAsync();
-            setIsLiveTrackOpen(true);
-          }}
-          accessibilityLabel={t('liveTrack.title')}
-        >
-          <GlassSurface
-            isInteractive
-            tintColor={liveTrack ? '#4a6b46' : undefined}
-            fallbackColor={liveTrack ? '#4a6b46' : 'rgba(255,255,255,0.94)'}
-            style={styles.glassCircleBtn}
+      {/* Right-side vertical Liquid Glass floating map controls (top-right, clears top banners & bottom card) */}
+      <SafeAreaView
+        style={[
+          styles.topRight,
+          activeLiveRoute
+            ? { top: liveExplore && livePaused ? 124 : 78 }
+            : liveExplore && livePaused
+              ? { top: 56 }
+              : null,
+        ]}
+        edges={['top']}
+        pointerEvents="box-none"
+      >
+        <GlassStack spacing={10} style={styles.rightControlsInner}>
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setIsLiveTrackOpen(true);
+            }}
+            accessibilityLabel={t('liveTrack.title')}
           >
-            <Ionicons name="radio-outline" size={21} color={liveTrack ? '#ffffff' : '#1c1917'} />
-          </GlassSurface>
-        </Pressable>
+            <GlassSurface
+              isInteractive
+              tintColor={liveTrack ? '#4a6b46' : undefined}
+              fallbackColor={liveTrack ? '#4a6b46' : 'rgba(255,255,255,0.94)'}
+              style={styles.glassCircleBtn}
+            >
+              <Ionicons name="radio-outline" size={21} color={liveTrack ? '#ffffff' : '#1c1917'} />
+            </GlassSurface>
+          </Pressable>
 
-        <Pressable
-          onPress={handleLocateMe}
-          disabled={isLocating}
-          accessibilityLabel={t('map.locateMe')}
-        >
-          <GlassSurface
-            isInteractive
-            fallbackColor="rgba(255,255,255,0.94)"
-            style={styles.glassCircleBtn}
+          <Pressable
+            onPress={handleLocateMe}
+            disabled={isLocating}
+            accessibilityLabel={t('map.locateMe')}
           >
-            {isLocating ? (
-              <ActivityIndicator size="small" color="#4a6b46" />
-            ) : (
-              <Ionicons name="locate" size={21} color="#1c1917" />
-            )}
-          </GlassSurface>
-        </Pressable>
+            <GlassSurface
+              isInteractive
+              fallbackColor="rgba(255,255,255,0.94)"
+              style={styles.glassCircleBtn}
+            >
+              {isLocating ? (
+                <ActivityIndicator size="small" color="#4a6b46" />
+              ) : (
+                <Ionicons name="locate" size={21} color="#1c1917" />
+              )}
+            </GlassSurface>
+          </Pressable>
 
-        <Pressable
-          onPress={() => {
-            void Haptics.selectionAsync();
-            setIsLayersOpen(true);
-          }}
-          accessibilityLabel={t('mobile.layersTitle')}
-        >
-          <GlassSurface
-            isInteractive
-            fallbackColor="rgba(255,255,255,0.94)"
-            style={styles.glassCircleBtn}
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setIsLayersOpen(true);
+            }}
+            accessibilityLabel={t('mobile.layersTitle')}
           >
-            <Ionicons name="layers-outline" size={21} color="#1c1917" />
-          </GlassSurface>
-        </Pressable>
+            <GlassSurface
+              isInteractive
+              fallbackColor="rgba(255,255,255,0.94)"
+              style={styles.glassCircleBtn}
+            >
+              <Ionicons name="layers-outline" size={21} color="#1c1917" />
+            </GlassSurface>
+          </Pressable>
 
-        <Pressable
-          onPress={() => {
-            void Haptics.selectionAsync();
-            setFogMode(!fogMode);
-          }}
-          accessibilityLabel={t('activities.fogOfWar')}
-        >
-          <GlassSurface
-            isInteractive
-            tintColor={fogMode ? '#4a6b46' : undefined}
-            fallbackColor={fogMode ? '#4a6b46' : 'rgba(255,255,255,0.94)'}
-            style={styles.glassCircleBtn}
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setFogMode(!fogMode);
+            }}
+            accessibilityLabel={t('activities.fogOfWar')}
           >
-            <Ionicons name="cloud-outline" size={20} color={fogMode ? '#ffffff' : '#1c1917'} />
-          </GlassSurface>
-        </Pressable>
-      </GlassStack>
+            <GlassSurface
+              isInteractive
+              tintColor={fogMode ? '#4a6b46' : undefined}
+              fallbackColor={fogMode ? '#4a6b46' : 'rgba(255,255,255,0.94)'}
+              style={styles.glassCircleBtn}
+            >
+              <Ionicons name="cloud-outline" size={20} color={fogMode ? '#ffffff' : '#1c1917'} />
+            </GlassSurface>
+          </Pressable>
+        </GlassStack>
+      </SafeAreaView>
 
       {/* Komoot-inspired warm cream recording card floating above native Liquid Glass tab bar */}
       <View style={styles.card}>
-        <View style={styles.dragHandle} />
-
         {liveExplore ? (
           <>
             <View style={styles.statsHeader}>
@@ -798,12 +809,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rightControls: {
+  topRight: {
     position: 'absolute',
+    top: 8,
     right: 14,
+    zIndex: 10,
+  },
+  rightControlsInner: {
     gap: 10,
     alignItems: 'center',
-    zIndex: 10,
   },
   glassCircleBtn: {
     width: 46,
@@ -824,7 +838,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f6f4ee',
     borderRadius: 26,
     paddingHorizontal: 18,
-    paddingTop: 10,
+    paddingTop: 14,
     paddingBottom: 16,
     gap: 14,
     shadowColor: '#000',
@@ -832,13 +846,6 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
     elevation: 8,
-  },
-  dragHandle: {
-    alignSelf: 'center',
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#d6d1c6',
   },
   statsHeader: {
     flexDirection: 'row',

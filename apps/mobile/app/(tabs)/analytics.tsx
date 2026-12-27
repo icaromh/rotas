@@ -458,22 +458,18 @@ export default function AnalyticsScreen() {
         </View>
       )}
 
-      <View style={[styles.sheet, sheetState === 'peek' ? { height: 142 } : { height: '50%' }]}>
-        <Pressable
-          onPress={() => setSheetState((s) => (s === 'half' ? 'peek' : 'half'))}
-          style={styles.handleWrap}
-        >
-          <View style={styles.handle} />
-        </Pressable>
-
+      <View style={[styles.sheet, sheetState === 'half' && styles.sheetExpanded]}>
         <View style={styles.kpiRow}>
-          <View style={{ flex: 1 }}>
+          <Pressable
+            onPress={() => setSheetState((s) => (s === 'half' ? 'peek' : 'half'))}
+            style={{ flex: 1 }}
+          >
             <Text style={styles.title}>{t('coverage.title')}</Text>
             <Text style={styles.kpiSub}>
               {summary.completed}/{summary.count} · {summary.pct.toFixed(1)}% (
               {summary.coveredKm.toFixed(0)}/{summary.totalKm.toFixed(0)} km)
             </Text>
-          </View>
+          </Pressable>
           <Pressable
             onPress={() => void hydrate(true)}
             style={styles.refreshBtn}
@@ -485,56 +481,70 @@ export default function AnalyticsScreen() {
               <Ionicons name="refresh" size={16} color="#4a6b46" />
             )}
           </Pressable>
-        </View>
-
-        <View style={styles.filterRow}>
-          {(['all', 'walk', 'bike'] as SportFilter[]).map((sf) => (
-            <Pressable
-              key={sf}
-              onPress={() => setSportFilter(sf)}
-              style={[styles.filterChip, sportFilter === sf && styles.filterChipActive]}
-            >
-              <Text style={[styles.filterText, sportFilter === sf && styles.filterTextActive]}>
-                {sf === 'all'
-                  ? t('mobile.filterAll')
-                  : sf === 'walk'
-                    ? t('mobile.filterWalk')
-                    : t('mobile.filterBike')}
-              </Text>
-            </Pressable>
-          ))}
-          <Pressable onPress={cycleSort} style={[styles.filterChip, { marginLeft: 'auto' }]}>
-            <Ionicons name="swap-vertical" size={12} color="#4b5563" />
-            <Text style={styles.filterText}>
-              {sortMode === 'pct' ? '%' : sortMode === 'distance' ? 'km' : 'A–Z'}
-            </Text>
+          <Pressable
+            onPress={() => setSheetState((s) => (s === 'half' ? 'peek' : 'half'))}
+            style={styles.toggleBtn}
+          >
+            <Ionicons
+              name={sheetState === 'half' ? 'chevron-down' : 'chevron-up'}
+              size={18}
+              color="#1c1917"
+            />
           </Pressable>
         </View>
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 120 }}>
-          {filteredCities.map((c) => {
-            const key = `${c.divisionId}:${c.sport}`;
-            const pct = getPct(c);
-            const active = key === selectedId;
-            return (
-              <Pressable
-                key={key}
-                onPress={() => void handleSelectCity(c)}
-                style={[styles.card, active && styles.cardActive]}
-              >
-                <View style={styles.cardTop}>
-                  <Text style={styles.cityName}>{c.divisionName}</Text>
-                  <Text style={[styles.pctPill, { backgroundColor: colorForPct(pct) }]}>
-                    {pct.toFixed(1)}%
+        {sheetState === 'half' && (
+          <>
+            <View style={styles.filterRow}>
+              {(['all', 'walk', 'bike'] as SportFilter[]).map((sf) => (
+                <Pressable
+                  key={sf}
+                  onPress={() => setSportFilter(sf)}
+                  style={[styles.filterChip, sportFilter === sf && styles.filterChipActive]}
+                >
+                  <Text style={[styles.filterText, sportFilter === sf && styles.filterTextActive]}>
+                    {sf === 'all'
+                      ? t('mobile.filterAll')
+                      : sf === 'walk'
+                        ? t('mobile.filterWalk')
+                        : t('mobile.filterBike')}
                   </Text>
-                </View>
-                <Text style={styles.cardSub}>
-                  {(c.coveredMeters / 1000).toFixed(1)} / {(c.totalMeters / 1000).toFixed(1)} km
+                </Pressable>
+              ))}
+              <Pressable onPress={cycleSort} style={[styles.filterChip, { marginLeft: 'auto' }]}>
+                <Ionicons name="swap-vertical" size={12} color="#57534e" />
+                <Text style={styles.filterText}>
+                  {sortMode === 'pct' ? '%' : sortMode === 'distance' ? 'km' : 'A–Z'}
                 </Text>
               </Pressable>
-            );
-          })}
-        </ScrollView>
+            </View>
+
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
+              {filteredCities.map((c) => {
+                const key = `${c.divisionId}:${c.sport}`;
+                const pct = getPct(c);
+                const active = key === selectedId;
+                return (
+                  <Pressable
+                    key={key}
+                    onPress={() => void handleSelectCity(c)}
+                    style={[styles.card, active && styles.cardActive]}
+                  >
+                    <View style={styles.cardTop}>
+                      <Text style={styles.cityName}>{c.divisionName}</Text>
+                      <Text style={[styles.pctPill, { backgroundColor: colorForPct(pct) }]}>
+                        {pct.toFixed(1)}%
+                      </Text>
+                    </View>
+                    <Text style={styles.cardSub}>
+                      {(c.coveredMeters / 1000).toFixed(1)} / {(c.totalMeters / 1000).toFixed(1)} km
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </>
+        )}
       </View>
     </View>
   );
@@ -561,38 +571,54 @@ const styles = StyleSheet.create({
   loadingText: { fontSize: 12, fontWeight: '700', color: '#111827' },
   sheet: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    left: 14,
+    right: 14,
+    bottom: 98,
+    backgroundColor: '#f6f4ee',
+    borderRadius: 26,
     paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 14,
     shadowColor: '#000',
-    shadowOpacity: 0.16,
-    shadowRadius: 12,
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
     elevation: 8,
   },
-  handleWrap: { alignItems: 'center', paddingVertical: 10 },
-  handle: { width: 40, height: 5, borderRadius: 3, backgroundColor: '#d1d5db' },
+  sheetExpanded: {
+    height: '46%',
+  },
   kpiRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
     gap: 8,
   },
-  title: { fontSize: 16, fontWeight: '800', color: '#111827' },
-  kpiSub: { fontSize: 12, fontWeight: '700', color: '#4a6b46', marginTop: 2 },
+  title: { fontSize: 16, fontWeight: '800', color: '#1c1917' },
+  kpiSub: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#4a6b46',
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
   refreshBtn: {
     width: 36,
     height: 36,
-    borderRadius: 12,
-    backgroundColor: '#f0fdf4',
+    borderRadius: 18,
+    backgroundColor: '#e5efe4',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterRow: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+  toggleBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#eae6dc',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterRow: { flexDirection: 'row', gap: 6, marginTop: 10, marginBottom: 10 },
   filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -600,21 +626,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: '#f3f4f6',
+    backgroundColor: '#eae6dc',
   },
   filterChipActive: { backgroundColor: '#e5efe4', borderWidth: 1, borderColor: '#4a6b46' },
-  filterText: { fontSize: 11, fontWeight: '700', color: '#4b5563' },
+  filterText: { fontSize: 11, fontWeight: '700', color: '#57534e' },
   filterTextActive: { color: '#2f4c2c' },
   card: {
     padding: 12,
-    borderRadius: 14,
-    backgroundColor: '#f9fafb',
+    borderRadius: 16,
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#f3f4f6',
+    borderColor: '#eae6dc',
   },
   cardActive: { borderColor: '#4a6b46', backgroundColor: '#f0fdf4' },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cityName: { fontSize: 14, fontWeight: '700', color: '#111827' },
+  cityName: { fontSize: 14, fontWeight: '700', color: '#1c1917' },
   pctPill: {
     color: '#ffffff',
     fontSize: 11,
@@ -623,6 +649,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 999,
     overflow: 'hidden',
+    fontVariant: ['tabular-nums'],
   },
-  cardSub: { fontSize: 12, color: '#6b7280', marginTop: 4 },
+  cardSub: { fontSize: 12, color: '#57534e', marginTop: 4, fontVariant: ['tabular-nums'] },
 });

@@ -9,6 +9,7 @@ interface Props {
   routeName: string;
   path: { lat: number; lng: number }[];
   sport: 'walk' | 'bike';
+  bottomOffset?: number;
   onPositionChange: (pos: { lat: number; lng: number } | null, follow: boolean) => void;
   onClose: () => void;
 }
@@ -19,6 +20,7 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
   routeName,
   path,
   sport,
+  bottomOffset = 98,
   onPositionChange,
   onClose,
 }) => {
@@ -112,7 +114,7 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
   };
 
   return (
-    <View style={styles.dock}>
+    <View style={[styles.dock, { bottom: bottomOffset }]}>
       <View style={styles.headerRow}>
         <View style={{ flex: 1 }}>
           <Text style={styles.title} numberOfLines={1}>
@@ -188,26 +190,32 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
 const styles = StyleSheet.create({
   dock: {
     position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 12,
-    backgroundColor: 'rgba(255,255,255,0.97)',
-    borderRadius: 24,
-    padding: 14,
+    left: 14,
+    right: 14,
+    backgroundColor: '#f6f4ee',
+    borderRadius: 26,
+    padding: 16,
     gap: 10,
     shadowColor: '#000',
-    shadowOpacity: 0.16,
-    shadowRadius: 12,
-    elevation: 6,
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
   },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { fontSize: 15, fontWeight: '800', color: '#111827' },
-  sub: { fontSize: 12, fontWeight: '600', color: '#4b5563', marginTop: 2 },
+  title: { fontSize: 15, fontWeight: '800', color: '#1c1917' },
+  sub: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#57534e',
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
   iconChip: {
     width: 34,
     height: 34,
-    borderRadius: 11,
-    backgroundColor: '#f3f4f6',
+    borderRadius: 17,
+    backgroundColor: '#eae6dc',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -216,7 +224,7 @@ const styles = StyleSheet.create({
   trackBg: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#e5e7eb',
+    backgroundColor: '#ddd7ca',
     justifyContent: 'center',
   },
   trackFill: {
@@ -237,22 +245,27 @@ const styles = StyleSheet.create({
   controlsRow: { flexDirection: 'row', gap: 8 },
   playBtn: {
     flex: 1,
-    height: 42,
-    borderRadius: 14,
+    height: 46,
+    borderRadius: 999,
     backgroundColor: '#4a6b46',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
-  playLabel: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
+  playLabel: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
   speedBtn: {
-    width: 64,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: '#f3f4f6',
+    width: 66,
+    height: 46,
+    borderRadius: 999,
+    backgroundColor: '#eae6dc',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  speedText: { fontSize: 14, fontWeight: '800', color: '#111827' },
+  speedText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#1c1917',
+    fontVariant: ['tabular-nums'],
+  },
 });

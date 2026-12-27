@@ -96,6 +96,7 @@ export default function SharedPreviewScreen() {
           routeName={t('mobile.sharedRouteTitle')}
           path={path}
           sport={sportMode}
+          bottomOffset={24}
           onPositionChange={handlePreviewPositionChange}
           onClose={() => router.back()}
         />

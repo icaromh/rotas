@@ -407,78 +407,77 @@ export default function PlannerScreen() {
         )}
       </SafeAreaView>
 
-      {/* Right-side vertical Liquid Glass floating map controls */}
-      <GlassStack
-        spacing={10}
-        style={[styles.rightControls, { bottom: plannedRoute ? 310 : tappedWaypoint ? 280 : 320 }]}
-      >
-        <Pressable
-          onPress={() => {
-            void Haptics.selectionAsync();
-            setSearchModalTarget('destination');
-          }}
-          accessibilityLabel={t('plannerUi.enterDestination')}
-        >
-          <GlassSurface
-            isInteractive
-            fallbackColor="rgba(255,255,255,0.94)"
-            style={styles.glassCircleBtn}
+      {/* Right-side vertical Liquid Glass floating map controls (top-right, never collides with bottom dock) */}
+      <SafeAreaView style={styles.topRight} edges={['top']} pointerEvents="box-none">
+        <GlassStack spacing={10} style={styles.rightControlsInner}>
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setSearchModalTarget('destination');
+            }}
+            accessibilityLabel={t('plannerUi.enterDestination')}
           >
-            <Ionicons name="search" size={20} color="#1c1917" />
-          </GlassSurface>
-        </Pressable>
+            <GlassSurface
+              isInteractive
+              fallbackColor="rgba(255,255,255,0.94)"
+              style={styles.glassCircleBtn}
+            >
+              <Ionicons name="search" size={20} color="#1c1917" />
+            </GlassSurface>
+          </Pressable>
 
-        <Pressable
-          onPress={handleLocateMe}
-          disabled={isLocating}
-          accessibilityLabel={t('map.locateMe')}
-        >
-          <GlassSurface
-            isInteractive
-            fallbackColor="rgba(255,255,255,0.94)"
-            style={styles.glassCircleBtn}
+          <Pressable
+            onPress={handleLocateMe}
+            disabled={isLocating}
+            accessibilityLabel={t('map.locateMe')}
           >
-            {isLocating ? (
-              <ActivityIndicator size="small" color="#4a6b46" />
-            ) : (
-              <Ionicons name="locate" size={21} color="#1c1917" />
-            )}
-          </GlassSurface>
-        </Pressable>
+            <GlassSurface
+              isInteractive
+              fallbackColor="rgba(255,255,255,0.94)"
+              style={styles.glassCircleBtn}
+            >
+              {isLocating ? (
+                <ActivityIndicator size="small" color="#4a6b46" />
+              ) : (
+                <Ionicons name="locate" size={21} color="#1c1917" />
+              )}
+            </GlassSurface>
+          </Pressable>
 
-        <Pressable
-          onPress={() => {
-            void Haptics.selectionAsync();
-            setIsLayersOpen(true);
-          }}
-          accessibilityLabel={t('mobile.layersTitle')}
-        >
-          <GlassSurface
-            isInteractive
-            fallbackColor="rgba(255,255,255,0.94)"
-            style={styles.glassCircleBtn}
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setIsLayersOpen(true);
+            }}
+            accessibilityLabel={t('mobile.layersTitle')}
           >
-            <Ionicons name="layers-outline" size={21} color="#1c1917" />
-          </GlassSurface>
-        </Pressable>
+            <GlassSurface
+              isInteractive
+              fallbackColor="rgba(255,255,255,0.94)"
+              style={styles.glassCircleBtn}
+            >
+              <Ionicons name="layers-outline" size={21} color="#1c1917" />
+            </GlassSurface>
+          </Pressable>
 
-        <Pressable
-          onPress={() => {
-            void Haptics.selectionAsync();
-            setFogMode(!fogMode);
-          }}
-          accessibilityLabel={t('activities.fogOfWar')}
-        >
-          <GlassSurface
-            isInteractive
-            tintColor={fogMode ? '#4a6b46' : undefined}
-            fallbackColor={fogMode ? '#4a6b46' : 'rgba(255,255,255,0.94)'}
-            style={styles.glassCircleBtn}
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setFogMode(!fogMode);
+            }}
+            accessibilityLabel={t('activities.fogOfWar')}
           >
-            <Ionicons name="cloud-outline" size={20} color={fogMode ? '#ffffff' : '#1c1917'} />
-          </GlassSurface>
-        </Pressable>
-      </GlassStack>
+            <GlassSurface
+              isInteractive
+              tintColor={fogMode ? '#4a6b46' : undefined}
+              fallbackColor={fogMode ? '#4a6b46' : 'rgba(255,255,255,0.94)'}
+              style={styles.glassCircleBtn}
+            >
+              <Ionicons name="cloud-outline" size={20} color={fogMode ? '#ffffff' : '#1c1917'} />
+            </GlassSurface>
+          </Pressable>
+        </GlassStack>
+      </SafeAreaView>
 
       {/* Bottom Dock: Preview Player OR Planned Result OR Waypoint Card OR Clean A->B Sheet */}
       {plannedRoute && isPreviewing ? (
@@ -494,7 +493,6 @@ export default function PlannerScreen() {
         />
       ) : plannedRoute ? (
         <View style={styles.dock}>
-          <View style={styles.dragHandle} />
           <View style={styles.previewHeader}>
             <View style={{ flex: 1 }}>
               <Text style={styles.previewTitle}>{plannedRoute.name}</Text>
@@ -601,7 +599,6 @@ export default function PlannerScreen() {
       ) : tappedWaypoint ? (
         /* Tap-on-map Waypoint Card (Komoot Screenshot 6) */
         <View style={styles.dock}>
-          <View style={styles.dragHandle} />
           <View style={styles.waypointHeader}>
             <View>
               <Text style={styles.waypointTitle}>{t('plannerUi.waypoint')}</Text>
@@ -659,8 +656,6 @@ export default function PlannerScreen() {
       ) : (
         /* Clean Komoot-style A->B + Mode Dock (Screenshot 4) */
         <View style={styles.dock}>
-          <View style={styles.dragHandle} />
-
           {/* Mode Selector Pills */}
           <View style={styles.modeRow}>
             {(
@@ -938,12 +933,15 @@ const styles = StyleSheet.create({
   },
   sportCheckSlot: { width: 18, alignItems: 'center' },
   sportPopoverLabel: { fontSize: 16, fontWeight: '600', color: '#1c1917' },
-  rightControls: {
+  topRight: {
     position: 'absolute',
+    top: 8,
     right: 14,
+    zIndex: 15,
+  },
+  rightControlsInner: {
     gap: 10,
     alignItems: 'center',
-    zIndex: 10,
   },
   dock: {
     position: 'absolute',
@@ -953,7 +951,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f6f4ee',
     borderRadius: 26,
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 14,
     paddingBottom: 16,
     gap: 10,
     shadowColor: '#000',
@@ -961,13 +959,6 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
     elevation: 8,
-  },
-  dragHandle: {
-    alignSelf: 'center',
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#d6d1c6',
   },
   modeRow: { flexDirection: 'row', gap: 6 },
   modeChip: {
