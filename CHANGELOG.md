@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.31.0] - 2026-12-27
 ### Changed
 - **Cloudflare Edge Rate Limiting (`wrangler.jsonc`, `worker/index.ts`)**:
   - Added native Cloudflare Workers `ratelimits` bindings: `AUTH_RATE_LIMITER` (20 req/min per IP on `/api/auth/login` and `/api/auth/register`) and `PLAN_RATE_LIMITER` (30 req/min per IP on `/api/plan` and `/api/overpass`), returning `429 Too Many Requests` with `Retry-After: 60`.
