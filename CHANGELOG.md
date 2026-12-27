@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+### Changed
+- **Mobile UI Polish & Record Tab (`apps/mobile/`, `src/i18n/locales/`, `packages/core/src/locales/`)**:
+  - Renamed the primary recording tab from `Live` to `Record` (`Gravar` in `pt-BR`, `Grabar` in `es-ES`).
+  - Added a clear `N` North indicator to `CompassButton`, hid the Live Tracking broadcast button when not actively recording, updated the Draw mode icon (`pencil-outline`), replaced the tiny Undo link with full-size Undo/Clear pill buttons, removed the redundant arrow icon on `Plan`, and replaced the user cursor with native-style blue dot + directional vision cone (and centered chevron arrow during active navigation).
+
 ### Added
 - **Komoot-Inspired Liquid Glass UI & Secure Live Tracking (`apps/mobile/`, `worker/liveTrack.ts`, `src/pages/Track.tsx`, `migrations/0003_live_tracking.sql`)**:
   - **Native iOS Liquid Glass**: Upgraded tab navigation to `NativeTabs` (`expo-router/native-tabs`) with SF Symbols and live recording badge, and wrapped floating map controls in `GlassSurface` / `GlassStack` (`expo-glass-effect`) with warm frosted fallback.

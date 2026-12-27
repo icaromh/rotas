@@ -630,7 +630,7 @@ export default function PlannerScreen() {
                 },
                 {
                   id: 'draw' as const,
-                  icon: 'shapes-outline' as const,
+                  icon: 'pencil-outline' as const,
                   label: t('toolbar.drawArea'),
                 },
               ] as const
@@ -750,7 +750,6 @@ export default function PlannerScreen() {
                     onPress={() => handlePlanRoute()}
                     style={styles.planPillBtn}
                     textStyle={styles.planLabel}
-                    icon={<Ionicons name="arrow-forward" size={17} color="#ffffff" />}
                   />
                 </>
               )}
@@ -790,25 +789,41 @@ export default function PlannerScreen() {
                 onPress={() => handlePlanRoute()}
                 style={styles.planPillBtn}
                 textStyle={styles.planLabel}
-                icon={<Ionicons name="arrow-forward" size={17} color="#ffffff" />}
               />
             </>
           )}
 
           {mode === 'draw' && (
             <>
-              <View style={styles.hintRow}>
-                <Text style={styles.hintText}>
-                  {drawPoints.length < 3
-                    ? t('mobile.tapAreaPoints', { count: drawPoints.length })
-                    : t('mobile.areaPointsReady', { count: drawPoints.length })}
-                </Text>
-                {drawPoints.length > 0 && (
-                  <Pressable onPress={() => setDrawPoints((p) => p.slice(0, -1))}>
-                    <Text style={styles.undoText}>{t('draw.deleteLastPoint')}</Text>
+              <Text style={styles.hintText}>
+                {drawPoints.length < 3
+                  ? t('mobile.tapAreaPoints', { count: drawPoints.length })
+                  : t('mobile.areaPointsReady', { count: drawPoints.length })}
+              </Text>
+              {drawPoints.length > 0 && (
+                <View style={styles.drawActionsRow}>
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setDrawPoints((p) => p.slice(0, -1));
+                    }}
+                    style={styles.drawActionBtn}
+                  >
+                    <Ionicons name="arrow-undo-outline" size={16} color="#1c1917" />
+                    <Text style={styles.drawActionLabel}>{t('draw.deleteLastPoint')}</Text>
                   </Pressable>
-                )}
-              </View>
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setDrawPoints([]);
+                    }}
+                    style={styles.drawClearBtn}
+                  >
+                    <Ionicons name="trash-outline" size={15} color="#b91c1c" />
+                    <Text style={styles.drawClearLabel}>{t('plannerUi.clear')}</Text>
+                  </Pressable>
+                </View>
+              )}
               <AsyncButton
                 label={t('toolbar.plan')}
                 loading={isPlanning}
@@ -816,7 +831,6 @@ export default function PlannerScreen() {
                 onPress={() => handlePlanRoute()}
                 style={styles.planPillBtn}
                 textStyle={styles.planLabel}
-                icon={<Ionicons name="arrow-forward" size={17} color="#ffffff" />}
               />
             </>
           )}
@@ -967,9 +981,30 @@ const styles = StyleSheet.create({
   distChipActive: { backgroundColor: '#4a6b46' },
   distChipLabel: { fontSize: 12, fontWeight: '700', color: '#1c1917' },
   distChipLabelActive: { color: '#ffffff' },
-  hintRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   hintText: { fontSize: 12, color: '#57534e', fontWeight: '500', textAlign: 'center' },
-  undoText: { fontSize: 12, color: '#ea580c', fontWeight: '700' },
+  drawActionsRow: { flexDirection: 'row', gap: 8 },
+  drawActionBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 999,
+    backgroundColor: '#eae6dc',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  drawActionLabel: { fontSize: 13, fontWeight: '700', color: '#1c1917' },
+  drawClearBtn: {
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: '#fef2f2',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  drawClearLabel: { fontSize: 13, fontWeight: '700', color: '#b91c1c' },
   planPillBtn: {
     height: 48,
     borderRadius: 999,

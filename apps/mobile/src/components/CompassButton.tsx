@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { GlassSurface } from './GlassSurface';
 
@@ -12,7 +12,7 @@ interface CompassButtonProps {
 
 /**
  * Interactive Liquid Glass compass button:
- * - Needle always rotates by `-mapBearing` so the red/orange tip points to North.
+ * - Rotates by `-mapBearing` with a clear `N` label + burnt-orange North pointer.
  * - Active olive tint when in `heading` mode (map follows iPhone orientation).
  */
 export function CompassButton({
@@ -39,13 +39,10 @@ export function CompassButton({
         style={styles.circleBtn}
       >
         <View style={[styles.needleWrap, { transform: [{ rotate: needleRotation }] }]}>
-          {/* North pointer (burnt orange / bright coral) */}
+          <Text style={[styles.northLabel, { color: isHeading ? '#fdba74' : '#ea580c' }]}>N</Text>
           <View
             style={[styles.triangleUp, { borderBottomColor: isHeading ? '#fdba74' : '#ea580c' }]}
           />
-          {/* Center pivot */}
-          <View style={[styles.pivot, { backgroundColor: isHeading ? '#ffffff' : '#1c1917' }]} />
-          {/* South pointer */}
           <View
             style={[
               styles.triangleDown,
@@ -74,28 +71,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  northLabel: {
+    fontSize: 9,
+    fontWeight: '900',
+    lineHeight: 10,
+    marginBottom: 1,
+  },
   triangleUp: {
     width: 0,
     height: 0,
-    borderLeftWidth: 4.5,
-    borderRightWidth: 4.5,
-    borderBottomWidth: 10,
+    borderLeftWidth: 4,
+    borderRightWidth: 4,
+    borderBottomWidth: 8,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
-  },
-  pivot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    marginVertical: -1,
-    zIndex: 2,
   },
   triangleDown: {
     width: 0,
     height: 0,
-    borderLeftWidth: 4.5,
-    borderRightWidth: 4.5,
-    borderTopWidth: 10,
+    borderLeftWidth: 4,
+    borderRightWidth: 4,
+    borderTopWidth: 8,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
   },

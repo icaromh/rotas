@@ -12,11 +12,17 @@ import {
   Camera,
   GeoJSONSource,
   RasterSource,
+  Images,
   Layer,
   Marker,
   type CameraRef,
   type StyleSpecification,
 } from '@maplibre/maplibre-react-native';
+
+const MAP_SPRITE_IMAGES = {
+  'user-beam': require('../../assets/map/user-beam.png'),
+  'nav-arrow': require('../../assets/map/nav-arrow.png'),
+};
 import { CLASSIC_VECTOR_STYLE, type LocalActivity } from '@rotas/core';
 import {
   isNativeFogTilesAvailable,
@@ -211,50 +217,64 @@ const LiveUserLayer = React.memo(function LiveUserLayer({
     };
   }, [rendered]);
 
-  const hasHeading = effectiveHeading !== null;
-  const showArrow = hasHeading || (isLiveRecording && hasActiveRoute);
+  const isNavMode = isLiveRecording && hasActiveRoute;
+  const showBeam = !isNavMode && effectiveHeading !== null;
 
   return (
     <GeoJSONSource id="user-pos" data={data}>
       {/* Always keep all user-pos layers mounted and toggle via layout.visibility
           to prevent MapLibre Fabric layer-swap freezes when starting Live navigation */}
       <Layer
+        id="user-pos-beam"
+        type="symbol"
+        layout={{
+          visibility: showBeam ? 'visible' : 'none',
+          'icon-image': 'user-beam',
+          'icon-size': 0.52,
+          'icon-rotate': ['get', 'heading'],
+          'icon-rotation-alignment': 'map',
+          'icon-pitch-alignment': 'map',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        }}
+      />
+      <Layer
         id="user-pos-halo"
         type="circle"
+        layout={{
+          visibility: isNavMode ? 'none' : 'visible',
+        }}
         paint={{
-          'circle-radius': showArrow ? 16 : 11,
-          'circle-color': '#ffffff',
-          'circle-opacity': 0.92,
+          'circle-radius': 14,
+          'circle-color': '#2563eb',
+          'circle-opacity': 0.16,
         }}
       />
       <Layer
         id="user-pos-dot"
         type="circle"
         layout={{
-          visibility: showArrow ? 'none' : 'visible',
+          visibility: isNavMode ? 'none' : 'visible',
         }}
         paint={{
-          'circle-radius': 7.5,
+          'circle-radius': 8,
           'circle-color': '#2563eb',
+          'circle-stroke-width': 3,
+          'circle-stroke-color': '#ffffff',
         }}
       />
       <Layer
         id="user-pos-nav-arrow"
         type="symbol"
         layout={{
-          visibility: showArrow ? 'visible' : 'none',
-          'text-field': '▲',
-          'text-font': ['Noto Sans Bold'],
-          'text-size': isLiveRecording && hasActiveRoute ? 21 : 18,
-          'text-rotate': ['get', 'heading'],
-          'text-rotation-alignment': 'map',
-          'text-allow-overlap': true,
-          'text-ignore-placement': true,
-        }}
-        paint={{
-          'text-color': '#2563eb',
-          'text-halo-color': '#ffffff',
-          'text-halo-width': 2,
+          visibility: isNavMode ? 'visible' : 'none',
+          'icon-image': 'nav-arrow',
+          'icon-size': 0.34,
+          'icon-rotate': ['get', 'heading'],
+          'icon-rotation-alignment': 'map',
+          'icon-pitch-alignment': 'map',
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
         }}
       />
     </GeoJSONSource>
@@ -811,6 +831,8 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             initialViewState={{ center: centerCoord, zoom: initialZoom }}
             padding={activePadding}
           />
+
+          <Images images={MAP_SPRITE_IMAGES} />
 
           {cityPolygons && (
             <GeoJSONSource id="analytics-cities" data={cityPolygons}>

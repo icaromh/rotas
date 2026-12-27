@@ -533,22 +533,28 @@ export default function LiveScreen() {
         pointerEvents="box-none"
       >
         <GlassStack spacing={10} style={styles.rightControlsInner}>
-          <Pressable
-            onPress={() => {
-              void Haptics.selectionAsync();
-              setIsLiveTrackOpen(true);
-            }}
-            accessibilityLabel={t('liveTrack.title')}
-          >
-            <GlassSurface
-              isInteractive
-              tintColor={liveTrack ? '#4a6b46' : undefined}
-              fallbackColor={liveTrack ? '#4a6b46' : 'rgba(255,255,255,0.94)'}
-              style={styles.glassCircleBtn}
+          {liveExplore && (
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setIsLiveTrackOpen(true);
+              }}
+              accessibilityLabel={t('liveTrack.title')}
             >
-              <Ionicons name="radio-outline" size={21} color={liveTrack ? '#ffffff' : '#1c1917'} />
-            </GlassSurface>
-          </Pressable>
+              <GlassSurface
+                isInteractive
+                tintColor={liveTrack ? '#4a6b46' : undefined}
+                fallbackColor={liveTrack ? '#4a6b46' : 'rgba(255,255,255,0.94)'}
+                style={styles.glassCircleBtn}
+              >
+                <Ionicons
+                  name="radio-outline"
+                  size={21}
+                  color={liveTrack ? '#ffffff' : '#1c1917'}
+                />
+              </GlassSurface>
+            </Pressable>
+          )}
 
           <CompassButton
             mode={compassMode}
