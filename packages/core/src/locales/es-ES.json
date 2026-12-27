@@ -446,7 +446,8 @@
     "savePromptTitle": "Guardar ruta",
     "savePromptBody": "Elige un nombre para esta ruta planificada.",
     "routeSaved": "Ruta guardada localmente.",
-    "deleteTitle": "¿Eliminar ruta guardada?"
+    "deleteTitle": "¿Eliminar ruta guardada?",
+    "view": "Ver"
   },
   "progress": {
     "citiesTab": "Ciudades",

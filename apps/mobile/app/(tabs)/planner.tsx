@@ -98,6 +98,7 @@ export default function PlannerScreen() {
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [plannedRoute, setPlannedRoute] = useState<PlannedRouteResult | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
+  const [isViewingRecorded, setIsViewingRecorded] = useState(false);
   const [isLayersOpen, setIsLayersOpen] = useState(false);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [isSavingRoute, setIsSavingRoute] = useState(false);
@@ -121,7 +122,9 @@ export default function PlannerScreen() {
     setPendingPreviewRoute(null);
     setTappedWaypoint(null);
     setPlannerSport(r.sport);
-    setSavedRouteId(r.isSavedPlan === false ? null : r.id);
+    const isRecorded = r.isSavedPlan === false;
+    setIsViewingRecorded(isRecorded);
+    setSavedRouteId(isRecorded ? null : r.id);
     setPlannedRoute({
       name: r.name,
       path: r.path,
@@ -130,13 +133,15 @@ export default function PlannerScreen() {
       newKm: 0,
       repeatKm: 0,
     });
-    setActiveLiveRoute({
-      name: r.name,
-      path: r.path,
-      distanceKm: r.distanceKm,
-      destination: r.path[r.path.length - 1] ?? null,
-      sport: r.sport,
-    });
+    if (!isRecorded) {
+      setActiveLiveRoute({
+        name: r.name,
+        path: r.path,
+        distanceKm: r.distanceKm,
+        destination: r.path[r.path.length - 1] ?? null,
+        sport: r.sport,
+      });
+    }
     setIsPreviewing(true);
     setTimeout(() => {
       mapRef.current?.fitBounds(r.path);
@@ -268,6 +273,7 @@ export default function PlannerScreen() {
       }
 
       setTappedWaypoint(null);
+      setIsViewingRecorded(false);
       setSavedRouteId(null);
       setPlannedRoute(result);
       setActiveLiveRoute({
@@ -388,6 +394,7 @@ export default function PlannerScreen() {
 
   const handleClearPlan = () => {
     setIsPreviewing(false);
+    setIsViewingRecorded(false);
     setSavedRouteId(null);
     mapRef.current?.setPreviewPosition(null);
     setPlannedRoute(null);
@@ -597,8 +604,15 @@ export default function PlannerScreen() {
           sport={plannerSport}
           onPositionChange={handlePreviewPositionChange}
           onClose={() => {
-            setIsPreviewing(false);
-            mapRef.current?.setPreviewPosition(null);
+            if (isViewingRecorded) {
+              setIsPreviewing(false);
+              setIsViewingRecorded(false);
+              setPlannedRoute(null);
+              mapRef.current?.setPreviewPosition(null);
+            } else {
+              setIsPreviewing(false);
+              mapRef.current?.setPreviewPosition(null);
+            }
           }}
         />
       ) : plannedRoute ? (

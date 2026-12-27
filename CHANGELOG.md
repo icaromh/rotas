@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 ### Changed
+- **View-Only Recorded Route Replay (`apps/mobile/src/components/LibrarySheet.tsx`, `apps/mobile/app/(tabs)/planner.tsx`)**:
+  - Renamed the recorded activity replay button from `Preview` to `View` (`Visualizar` in `pt-BR`, `Ver` in `es-ES`).
+  - Closing (`X`) a recorded activity replay now exits cleanly instead of dropping into the planned-route action sheet (`Start navigation` / `Route preferences` / `Save`).
 - **Fix Swapped `[lng, lat]` Coordinate Order in Progress Coverage (`apps/mobile/app/(tabs)/analytics.tsx`)**:
   - Converted `LocalActivity.coordinates` (`[lng, lat]`) to `[lat, lng]` before calling `buildActivitySegmentGrid` in both `discoverCitiesFromActivities` and `handleSelectCity`, fixing `0 m` covered results that prevented Porto Alegre, Florianópolis, Lisboa, and other cities from appearing in the Progress list and highlighting covered streets.
 

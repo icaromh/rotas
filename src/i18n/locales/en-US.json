@@ -446,7 +446,8 @@
     "savePromptTitle": "Save route",
     "savePromptBody": "Choose a name for this planned route.",
     "routeSaved": "Route saved locally.",
-    "deleteTitle": "Delete saved route?"
+    "deleteTitle": "Delete saved route?",
+    "view": "View"
   },
   "progress": {
     "citiesTab": "Cities",

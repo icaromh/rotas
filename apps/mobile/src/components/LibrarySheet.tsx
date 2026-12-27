@@ -245,8 +245,8 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
                         onPress={() => handlePreviewActivity(act)}
                         style={styles.previewPill}
                       >
-                        <Ionicons name="play-circle-outline" size={15} color="#2f4c2c" />
-                        <Text style={styles.previewPillLabel}>{t('mobile.preview')}</Text>
+                        <Ionicons name="eye-outline" size={15} color="#2f4c2c" />
+                        <Text style={styles.previewPillLabel}>{t('library.view')}</Text>
                       </Pressable>
                       <Pressable
                         onPress={() => void handleExportActivity(act)}
