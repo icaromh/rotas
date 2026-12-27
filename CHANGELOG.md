@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.32.0] - 2026-12-27
 ### Changed
 - **Eliminate Worker CPU Timeouts on Multi-City Progress Recomputation (`worker/coverage.ts`, `worker/activities.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
   - Removed heavy all-2,000-activity server-side PBF recomputation from `worker/coverage.ts` and `worker/activities.ts` (which exceeded Cloudflare Worker CPU limits), keeping the Worker strictly on 1 ms edge-cached `/api/neighborhoods` (`mode: 'cities'`) + `/api/roads` tiles and D1 persistence.
