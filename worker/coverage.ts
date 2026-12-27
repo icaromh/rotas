@@ -1,10 +1,10 @@
 import { getAuthenticatedUser } from './auth';
 import { fetchNeighborhoodsFromOverture, fetchRoadGraphFromOverture } from './overture';
+import { buildActivitySegmentGrid } from '../packages/core/src/coverageMatcher';
 import {
-  buildActivitySegmentGrid,
   computeDivisionCoverage,
   computeGeometryBbox,
-} from '../packages/core/src/utils/coverage';
+} from '../packages/core/src/divisionCoverage';
 
 export interface DivisionProgressPayload {
   divisionId: string;
