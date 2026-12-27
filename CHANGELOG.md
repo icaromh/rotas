@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 ### Changed
+- **Automated OOM & Scale Guardrail Tests + Agent Rules (`tests/oomGuardrails.test.ts`, `.agents/AGENTS.md`)**:
+  - Added automated pre-commit regression tests verifying `createDivisionCoverageAccumulator` zero-segment discovery mode (`collectSegments = false`), `maxUncoveredSegments` capping with exact `totalMeters`, no SQLite persistence of raw street segments in `saveCachedCities`, and `isNativeFogTilesAvailable` guarding on `activityTracksGeoJson`.
+  - Documented the 2,000-route / large-city OOM and Worker CPU guardrails in `.agents/AGENTS.md`.
 - **Fix iOS OOM Crash During Large-City Progress Discovery (`packages/core/src/divisionCoverage.ts`, `apps/mobile/src/storage/db.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
   - Added `collectSegments` flag (disabled during multi-city discovery) and `maxUncoveredSegments` cap (`12,000`) to `createDivisionCoverageAccumulator`, stopped persisting tens of thousands of raw street segments into SQLite `city_analytics`, and kept only the currently selected city's street overlay in RAM—cutting memory usage by >99% when analyzing large cities like Porto Alegre.
 - **View-Only Recorded Route Replay (`apps/mobile/src/components/LibrarySheet.tsx`, `apps/mobile/app/(tabs)/planner.tsx`)**:
