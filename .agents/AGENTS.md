@@ -14,9 +14,10 @@
 
 ## Engineering Guides & Critical Guardrails
 
-Before working on mobile iOS, maps/Skia, React hooks, or UI copy, read the detailed guides:
-- `docs/AGENT_GUIDE_MOBILE_IOS.md` — Expo SDK 58 / iOS Release builds under pnpm, Skia Metal offscreen textures, MapLibre + Skia layering, auth persistence, and deploying to `IcoPhone`.
+Before working on mobile iOS, maps/Skia, React hooks, mascot assets, or UI copy, read the detailed guides:
+- `docs/AGENT_GUIDE_MOBILE_IOS.md` — Expo SDK 58 / iOS Release builds under pnpm, native 120 Hz Fog of War tiles (`RotasFogTiles`), MapLibre layering, auth persistence, and deploying to `IcoPhone`.
 - `docs/AGENT_GUIDE_CODE_QUALITY_AND_UX.md` — `oxlint`/`oxfmt` pre-commit checks, `useEffect` safety rules, Sentence Case copy, async button feedback, Fog of War hierarchy, Live/Record, and Analytics standards.
+- `docs/AGENT_GUIDE_MASCOT.md` — Visual Bible, prompt templates, React Native/Expo animation specs, and QA checklist for the official rotas.cc Siamese cat mascot.
 
 Top non-negotiable gotchas:
 - **Canonical API URL:** Always use `https://www.rotas.cc` (never `https://rotas.cc`, whose 308 redirect causes iOS to strip `Authorization` headers).
