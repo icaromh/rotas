@@ -380,5 +380,45 @@
   "results": {
     "navigateLive": "Navegar en vivo",
     "newPlan": "Nuevo plan"
+  },
+  "liveTrack": {
+    "title": "Seguimiento en vivo",
+    "headline": "Comparte tu ubicación en tiempo real",
+    "description": "Envía un enlace privado para que sigan tu recorrido en tiempo real mientras grabas.",
+    "privacyBullet": "Solo las personas con este enlace imposible de adivinar pueden ver tu ubicación.",
+    "autoExpireBullet": "Las coordenadas se borran al detenerte y el enlace caduca automáticamente.",
+    "startSharing": "Compartir enlace en vivo",
+    "shareLinkAgain": "Volver a compartir enlace",
+    "stopSharing": "Dejar de compartir",
+    "sharingActive": "Seguimiento en vivo activo",
+    "shareMessage": "Sigue mi ruta en vivo en Rotas:",
+    "signInRequired": "Inicia sesión para compartir tu ubicación en vivo.",
+    "startError": "No se pudo iniciar el seguimiento en vivo.",
+    "stopped": "Seguimiento en vivo detenido.",
+    "pausedBanner": "Grabación en pausa",
+    "timeInMotion": "Tiempo en movimiento",
+    "end": "Finalizar",
+    "liveNow": "En vivo",
+    "connecting": "Conectando...",
+    "autoUpdates": "Se actualiza cada 5 s",
+    "endedTitle": "Seguimiento en vivo finalizado",
+    "endedBody": "Este enlace ha caducado o la actividad ya ha terminado."
+  },
+  "plannerUi": {
+    "tapOrSearchPrompt": "Toca el mapa o busca un lugar para empezar a planificar",
+    "currentLocation": "Ubicación actual",
+    "enterDestination": "Escribe un destino",
+    "searchStartPlaceholder": "Buscar punto de inicio",
+    "searchHomePlaceholder": "Buscar tu dirección de casa",
+    "home": "Casa",
+    "setHomeHint": "Configurar dirección de casa",
+    "homeSaved": "Dirección de casa guardada.",
+    "recentSearches": "Búsquedas recientes",
+    "clear": "Borrar",
+    "noPlacesFound": "No se encontraron lugares",
+    "waypoint": "Punto en el mapa",
+    "distanceAway": "A {{km}} km de ti",
+    "startHere": "Empezar aquí",
+    "routeToHere": "Ir hasta aquí"
   }
 }

@@ -380,5 +380,45 @@
   "results": {
     "navigateLive": "Navegar ao vivo",
     "newPlan": "Novo plano"
+  },
+  "liveTrack": {
+    "title": "Rastreamento ao vivo",
+    "headline": "Compartilhe sua localização em tempo real",
+    "description": "Envie um link privado para acompanhar seu trajeto em tempo real enquanto você grava.",
+    "privacyBullet": "Apenas quem tem este link impossível de adivinhar pode ver sua localização.",
+    "autoExpireBullet": "As coordenadas são apagadas assim que você parar, e o link expira automaticamente.",
+    "startSharing": "Compartilhar link ao vivo",
+    "shareLinkAgain": "Compartilhar link novamente",
+    "stopSharing": "Parar de compartilhar",
+    "sharingActive": "Compartilhamento ao vivo ativo",
+    "shareMessage": "Acompanhe minha rota ao vivo no Rotas:",
+    "signInRequired": "Entre na sua conta para compartilhar sua localização ao vivo.",
+    "startError": "Não foi possível iniciar o rastreamento ao vivo.",
+    "stopped": "Rastreamento ao vivo encerrado.",
+    "pausedBanner": "Gravação pausada",
+    "timeInMotion": "Tempo em movimento",
+    "end": "Finalizar",
+    "liveNow": "Ao vivo",
+    "connecting": "Conectando...",
+    "autoUpdates": "Atualiza a cada 5 s",
+    "endedTitle": "Rastreamento ao vivo encerrado",
+    "endedBody": "Este link expirou ou a atividade já foi finalizada."
+  },
+  "plannerUi": {
+    "tapOrSearchPrompt": "Toque no mapa ou busque um lugar para começar a planejar",
+    "currentLocation": "Localização atual",
+    "enterDestination": "Digite o destino",
+    "searchStartPlaceholder": "Buscar ponto de partida",
+    "searchHomePlaceholder": "Buscar seu endereço residencial",
+    "home": "Casa",
+    "setHomeHint": "Definir endereço de casa",
+    "homeSaved": "Endereço de casa salvo.",
+    "recentSearches": "Buscas recentes",
+    "clear": "Limpar",
+    "noPlacesFound": "Nenhum lugar encontrado",
+    "waypoint": "Ponto no mapa",
+    "distanceAway": "A {{km}} km de você",
+    "startHere": "Começar aqui",
+    "routeToHere": "Ir até aqui"
   }
 }

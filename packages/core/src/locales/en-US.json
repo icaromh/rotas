@@ -380,5 +380,45 @@
   "results": {
     "navigateLive": "Navigate live",
     "newPlan": "New plan"
+  },
+  "liveTrack": {
+    "title": "Live tracking",
+    "headline": "Share your real-time location",
+    "description": "Send a private link so someone can follow your progress in real time while you record.",
+    "privacyBullet": "Only people with this unguessable link can see your location.",
+    "autoExpireBullet": "Coordinates are wiped as soon as you stop, and links expire automatically.",
+    "startSharing": "Share live link",
+    "shareLinkAgain": "Share link again",
+    "stopSharing": "Stop sharing",
+    "sharingActive": "Live sharing active",
+    "shareMessage": "Follow my live route on Rotas:",
+    "signInRequired": "Sign in to share your live location.",
+    "startError": "Could not start live tracking.",
+    "stopped": "Live tracking stopped.",
+    "pausedBanner": "Recording paused",
+    "timeInMotion": "Time in motion",
+    "end": "End",
+    "liveNow": "Live",
+    "connecting": "Connecting...",
+    "autoUpdates": "Updates every 5 s",
+    "endedTitle": "Live tracking ended",
+    "endedBody": "This live tracking link has expired or the activity has finished."
+  },
+  "plannerUi": {
+    "tapOrSearchPrompt": "Tap the map or search a place to start planning",
+    "currentLocation": "Current location",
+    "enterDestination": "Enter destination",
+    "searchStartPlaceholder": "Search start location",
+    "searchHomePlaceholder": "Search your home address",
+    "home": "Home",
+    "setHomeHint": "Set your home address",
+    "homeSaved": "Home address saved.",
+    "recentSearches": "Recent searches",
+    "clear": "Clear",
+    "noPlacesFound": "No places found",
+    "waypoint": "Waypoint",
+    "distanceAway": "{{km}} km away from you",
+    "startHere": "Start here",
+    "routeToHere": "Route to here"
   }
 }

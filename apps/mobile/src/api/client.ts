@@ -1,11 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import type { BboxTuple, LocalActivity } from '@rotas/core';
 import { API_BASE } from './config';
-import {
-  loadPendingActivities,
-  markActivitiesSynced,
-  saveLocalActivities,
-} from '../storage/db';
+import { loadPendingActivities, markActivitiesSynced, saveLocalActivities } from '../storage/db';
 
 const TOKEN_KEY = 'rotas_bearer_token';
 const USER_KEY = 'rotas_cached_user';
@@ -111,7 +107,7 @@ export async function loginWithEmail(email: string, password: string): Promise<A
 export async function registerWithEmail(
   name: string,
   email: string,
-  password: string
+  password: string,
 ): Promise<AuthUser> {
   const res = await apiFetch('/api/auth/register', {
     method: 'POST',
@@ -198,7 +194,7 @@ export async function refreshAndCacheActivities(): Promise<LocalActivity[]> {
 export async function fetchRoadNetworkBbox(
   bbox: BboxTuple,
   mode: 'bike' | 'walk',
-  safety: 'any' | 'safe' | 'strict' = 'any'
+  safety: 'any' | 'safe' | 'strict' = 'any',
 ): Promise<{ elements: any[] }> {
   const res = await apiFetch('/api/roads', {
     method: 'POST',
@@ -223,4 +219,56 @@ export async function saveCloudCoverage(items: any[]): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ items }),
   });
+}
+
+export interface LiveTrackSessionInfo {
+  token: string;
+  shareUrl: string;
+  expiresAt: string;
+}
+
+export async function createLiveTrackSession(params: {
+  sport: 'bike' | 'walk';
+  routeName?: string | null;
+  lat?: number;
+  lng?: number;
+}): Promise<LiveTrackSessionInfo> {
+  const res = await apiFetch('/api/live-track', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = (await res.json()) as Partial<LiveTrackSessionInfo> & { error?: string };
+  if (!res.ok || !data.token || !data.shareUrl) {
+    throw new Error(data.error || 'Could not start live tracking.');
+  }
+  return {
+    token: data.token,
+    shareUrl: data.shareUrl,
+    expiresAt: data.expiresAt || '',
+  };
+}
+
+export async function updateLiveTrackSession(
+  token: string,
+  payload: {
+    lat?: number;
+    lng?: number;
+    distanceKm: number;
+    elapsedSec: number;
+    isPaused: boolean;
+    trail: [number, number][];
+  },
+): Promise<void> {
+  await apiFetch(`/api/live-track/${encodeURIComponent(token)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }).catch(() => {});
+}
+
+export async function revokeLiveTrackSession(token: string): Promise<void> {
+  await apiFetch(`/api/live-track/${encodeURIComponent(token)}`, {
+    method: 'DELETE',
+  }).catch(() => {});
 }

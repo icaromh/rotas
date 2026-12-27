@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 ### Added
+- **Komoot-Inspired Liquid Glass UI & Secure Live Tracking (`apps/mobile/`, `worker/liveTrack.ts`, `src/pages/Track.tsx`, `migrations/0003_live_tracking.sql`)**:
+  - **Native iOS Liquid Glass**: Upgraded tab navigation to `NativeTabs` (`expo-router/native-tabs`) with SF Symbols and live recording badge, and wrapped floating map controls in `GlassSurface` / `GlassStack` (`expo-glass-effect`) with warm frosted fallback.
+  - **Redesigned Live Tab**: Added warm-cream (`#f6f4ee`) recording card with tabular timer, olive/burnt-orange pill controls, full-bleed warm-peach `"Recording paused"` banner, and vertical Liquid Glass map controls.
+  - **Redesigned Planner Tab**: Added top-left floating Liquid Glass Sport popover (`Walk` / `Bike`), clean `A` / `B` rounded pills, full-screen `PlaceSearchModal` with editable **Home**, **Current location**, SQLite-persisted **Recent searches**, and tap-on-map **Waypoint** card (`Start here` / `Route to here`).
+  - **Unguessable Live Tracking Share Links**: Implemented `POST/GET/PUT/DELETE /api/live-track` using 256-bit CSPRNG capability tokens (SHA-256 hashed at rest in D1, 12-hour max TTL, instant revoke & coordinate wipe on Stop/Discard, `no-referrer` / `noindex, nofollow` / `no-store` privacy headers), plus a public live-viewer web page at `/track/:token`.
 - **Native iOS Feature Parity (`apps/mobile/`, `packages/core/src/locales/`)**:
   - **Persistent Auth & Settings**: Switched mobile `API_BASE` to canonical `https://www.rotas.cc` (preventing cross-host `308` redirect stripping of `Authorization: Bearer`), cached `AuthUser` in `expo-secure-store` for offline boot, fixed `registerWithEmail` argument ordering, and persisted all app preferences in SQLite (`kv_prefs`).
   - **Unified Async Feedback**: Added `AsyncButton`, `ToastBanner`, and `PlanningOverlay` (with `AbortController` cancel) across Planner, Live, Analytics, and Settings.

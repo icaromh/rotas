@@ -173,4 +173,13 @@ describe('Rotas Backend Service Contracts', () => {
     const body = (await res.json()) as { code: string };
     expect(body.code).toBe('LIMIT_EXCEEDED');
   });
+
+  it('GET /api/live-track rejects unguessable/unknown tokens with 404 and privacy headers', async () => {
+    const fakeToken = 'A'.repeat(43);
+    const res = await fetch(`${BASE_URL}/api/live-track/${fakeToken}`);
+    expect(res.status).toBe(404);
+    expect(res.headers.get('Referrer-Policy')).toBe('no-referrer');
+    expect(res.headers.get('X-Robots-Tag')).toContain('noindex');
+    expect(res.headers.get('Cache-Control')).toContain('no-store');
+  });
 });

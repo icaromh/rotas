@@ -6,6 +6,7 @@ import { Analytics } from './pages/Analytics';
 import { LiveExplore } from './pages/LiveExplore';
 import { Settings } from './pages/Settings';
 import { About } from './pages/About';
+import { Track } from './pages/Track';
 import { z } from 'zod';
 import { PostHogProvider } from './lib/posthog';
 
@@ -66,6 +67,12 @@ export const aboutRoute = createRoute({
   component: About,
 });
 
+export const trackRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/track/$token',
+  component: Track,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   previewRoute,
@@ -73,6 +80,7 @@ const routeTree = rootRoute.addChildren([
   analyticsRoute,
   settingsRoute,
   aboutRoute,
+  trackRoute,
 ]);
 
 export const router = createRouter({ routeTree });

@@ -4,6 +4,7 @@ import { handleAuthRequest } from './auth';
 import { handleActivitiesRequest } from './activities';
 import { handleCoverageRequest } from './coverage';
 import { handlePlanRequest } from './planner';
+import { handleLiveTrackRequest } from './liveTrack';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -14,11 +15,8 @@ export function buildCorsHeaders(request: Request): Headers {
   const origin = request.headers.get('Origin') || '*';
   const headers = new Headers();
   headers.set('Access-Control-Allow-Origin', origin);
-  headers.set('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  headers.set(
-    'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, X-Rotas-Client'
-  );
+  headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Rotas-Client');
   if (origin !== '*') {
     headers.set('Access-Control-Allow-Credentials', 'true');
     headers.set('Vary', 'Origin');
@@ -64,6 +62,10 @@ export default {
 
     if (url.pathname === '/api/plan') {
       return withCors(await handlePlanRequest(request, env.DB, ctx), request);
+    }
+
+    if (url.pathname === '/api/live-track' || url.pathname.startsWith('/api/live-track/')) {
+      return withCors(await handleLiveTrackRequest(request, env.DB, url.pathname), request);
     }
 
     if (url.pathname === '/api/roads') {

@@ -22,6 +22,18 @@ export interface LiveTrailPoint {
   ts: number;
 }
 
+export interface SavedPlace {
+  label: string;
+  subtitle?: string;
+  lat: number;
+  lng: number;
+}
+
+export interface LiveTrackActive {
+  token: string;
+  shareUrl: string;
+}
+
 export interface ToastMessage {
   id: number;
   message: string;
@@ -55,6 +67,9 @@ interface MobileStore {
   liveStartedAt: string | null;
   liveDistanceKm: number;
   activeLiveRoute: ActiveLiveRoute | null;
+  liveTrack: LiveTrackActive | null;
+  homePlace: SavedPlace | null;
+  recentSearches: SavedPlace[];
 
   setUser: (user: AuthUser | null) => void;
   showToast: (message: string, tone?: 'info' | 'success' | 'error') => void;
@@ -84,6 +99,10 @@ interface MobileStore {
   restoreLiveSession: (startedAt: string, points: LiveTrailPoint[]) => void;
   clearLiveSession: () => void;
   setActiveLiveRoute: (route: ActiveLiveRoute | null) => void;
+  setLiveTrack: (track: LiveTrackActive | null) => void;
+  setHomePlace: (place: SavedPlace | null) => void;
+  addRecentSearch: (place: SavedPlace) => void;
+  clearRecentSearches: () => void;
 }
 
 function computeTrailKm(points: LiveTrailPoint[]): number {
@@ -122,6 +141,9 @@ export const useMobileStore = create<MobileStore>((set) => ({
   liveStartedAt: null,
   liveDistanceKm: 0,
   activeLiveRoute: null,
+  liveTrack: null,
+  homePlace: null,
+  recentSearches: [],
 
   setUser: (user) => set({ user }),
   showToast: (message, tone = 'info') => set({ toast: { id: Date.now(), message, tone } }),
@@ -233,6 +255,26 @@ export const useMobileStore = create<MobileStore>((set) => ({
           ? (Number(prefs.noveltyPenalty) as 2 | 5 | 10)
           : s.noveltyPenalty,
       language: prefs.language || s.language,
+      homePlace: (() => {
+        if (!prefs.homePlace) return s.homePlace;
+        try {
+          const parsed = JSON.parse(prefs.homePlace) as SavedPlace;
+          return parsed && typeof parsed.lat === 'number' && typeof parsed.lng === 'number'
+            ? parsed
+            : s.homePlace;
+        } catch {
+          return s.homePlace;
+        }
+      })(),
+      recentSearches: (() => {
+        if (!prefs.recentSearches) return s.recentSearches;
+        try {
+          const parsed = JSON.parse(prefs.recentSearches) as SavedPlace[];
+          return Array.isArray(parsed) ? parsed.slice(0, 8) : s.recentSearches;
+        } catch {
+          return s.recentSearches;
+        }
+      })(),
     })),
   setActivities: (activities) => set({ activities }),
   prependActivity: (activity) => set((s) => ({ activities: [activity, ...s.activities] })),
@@ -285,4 +327,24 @@ export const useMobileStore = create<MobileStore>((set) => ({
       liveDistanceKm: 0,
     }),
   setActiveLiveRoute: (activeLiveRoute) => set({ activeLiveRoute }),
+  setLiveTrack: (liveTrack) => set({ liveTrack }),
+  setHomePlace: (homePlace) => {
+    set({ homePlace });
+    void savePref('homePlace', homePlace ? JSON.stringify(homePlace) : '').catch(() => {});
+  },
+  addRecentSearch: (place) =>
+    set((s) => {
+      const deduped = s.recentSearches.filter(
+        (p) =>
+          p.label.toLowerCase() !== place.label.toLowerCase() &&
+          (Math.abs(p.lat - place.lat) > 0.0005 || Math.abs(p.lng - place.lng) > 0.0005),
+      );
+      const next = [place, ...deduped].slice(0, 8);
+      void savePref('recentSearches', JSON.stringify(next)).catch(() => {});
+      return { recentSearches: next };
+    }),
+  clearRecentSearches: () => {
+    set({ recentSearches: [] });
+    void savePref('recentSearches', '[]').catch(() => {});
+  },
 }));

@@ -24,6 +24,8 @@ import { RotasMap, type FocusTarget } from '../../src/map/RotasMap';
 import { useMobileStore } from '../../src/store/useMobileStore';
 import { AsyncButton } from '../../src/components/AsyncButton';
 import { LayersSheet } from '../../src/components/LayersSheet';
+import { GlassStack, GlassSurface } from '../../src/components/GlassSurface';
+import { LiveTrackingModal } from '../../src/components/LiveTrackingModal';
 import {
   getCurrentFix,
   speakTurnCueNative,
@@ -36,7 +38,11 @@ import {
   loadPendingActivities,
   saveLocalActivities,
 } from '../../src/storage/db';
-import { syncPendingActivitiesToCloud } from '../../src/api/client';
+import {
+  revokeLiveTrackSession,
+  syncPendingActivitiesToCloud,
+  updateLiveTrackSession,
+} from '../../src/api/client';
 import { shareRecordedGpx } from '../../src/utils/stravaGpx';
 import {
   endLiveActivity,
@@ -79,10 +85,13 @@ export default function LiveScreen() {
   const clearLiveSession = useMobileStore((s) => s.clearLiveSession);
   const activeLiveRoute = useMobileStore((s) => s.activeLiveRoute);
   const setActiveLiveRoute = useMobileStore((s) => s.setActiveLiveRoute);
+  const liveTrack = useMobileStore((s) => s.liveTrack);
+  const setLiveTrack = useMobileStore((s) => s.setLiveTrack);
   const showToast = useMobileStore((s) => s.showToast);
 
   const [elapsedSec, setElapsedSec] = useState(0);
   const [isFinishOpen, setIsFinishOpen] = useState(false);
+  const [isLiveTrackOpen, setIsLiveTrackOpen] = useState(false);
   const [saveTitle, setSaveTitle] = useState('');
   const [saveSport, setSaveSport] = useState<'bike' | 'walk'>(sportMode);
   const [isSaving, setIsSaving] = useState(false);
@@ -157,7 +166,7 @@ export default function LiveScreen() {
     };
   }, [restoreLiveSession]);
 
-  // Elapsed timer + iOS Live Activity updates
+  // Elapsed timer
   useEffect(() => {
     if (!liveExplore || livePaused) return;
     const id = setInterval(() => {
@@ -166,9 +175,44 @@ export default function LiveScreen() {
     return () => clearInterval(id);
   }, [liveExplore, livePaused]);
 
+  // Push Live Tracking updates every 8 seconds while sharing
+  const liveTrackStateRef = useRef({
+    livePosition,
+    liveDistanceKm,
+    elapsedSec,
+    livePaused,
+    liveTrail,
+  });
+  liveTrackStateRef.current = {
+    livePosition,
+    liveDistanceKm,
+    elapsedSec,
+    livePaused,
+    liveTrail,
+  };
+
+  useEffect(() => {
+    if (!liveTrack) return;
+    const pushUpdate = () => {
+      const st = liveTrackStateRef.current;
+      const trailCoords: [number, number][] = st.liveTrail.slice(-200).map((p) => [p.lng, p.lat]);
+      void updateLiveTrackSession(liveTrack.token, {
+        lat: st.livePosition?.lat,
+        lng: st.livePosition?.lng,
+        distanceKm: st.liveDistanceKm,
+        elapsedSec: st.elapsedSec,
+        isPaused: st.livePaused,
+        trail: trailCoords,
+      });
+    };
+    pushUpdate();
+    const id = setInterval(pushUpdate, 8000);
+    return () => clearInterval(id);
+  }, [liveTrack, livePaused]);
+
   const routeCues = useMemo(
     () => (activeLiveRoute ? extractTurnWaypoints(activeLiveRoute.path) : []),
-    [activeLiveRoute]
+    [activeLiveRoute],
   );
 
   const navStatus = useMemo(() => {
@@ -177,7 +221,7 @@ export default function LiveScreen() {
       livePosition,
       activeLiveRoute.path,
       routeCues,
-      lastProgressIdxRef.current
+      lastProgressIdxRef.current,
     );
     if (status) lastProgressIdxRef.current = status.snappedIdx;
     return status;
@@ -213,11 +257,18 @@ export default function LiveScreen() {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         speakTurnCueNative(
           t('live.voiceInDistance', { distance: formatCueDistance(distanceMeters), cue: name }),
-          i18n.language || 'en-US'
+          i18n.language || 'en-US',
         );
       }
     }
   }, [voiceGuidance, liveExplore, livePaused, navStatus, i18n.language, t]);
+
+  const stopLiveTrackIfActive = async () => {
+    if (liveTrack) {
+      await revokeLiveTrackSession(liveTrack.token);
+      setLiveTrack(null);
+    }
+  };
 
   const handleRecord = async () => {
     if (isStarting) return;
@@ -240,6 +291,7 @@ export default function LiveScreen() {
   };
 
   const handleRequestStop = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setLivePaused(true);
     const dateStr = new Date().toLocaleDateString(i18n.language || 'en-US', {
       month: 'short',
@@ -267,6 +319,7 @@ export default function LiveScreen() {
             setIsFinishOpen(false);
             clearLiveSession();
             setElapsedSec(0);
+            await stopLiveTrackIfActive();
             await stopBackgroundGps();
             await endLiveActivity();
             await clearActiveSession().catch(() => {});
@@ -297,6 +350,7 @@ export default function LiveScreen() {
       await saveLocalActivities([activity], 'pending');
       prependActivity(activity);
       await clearActiveSession().catch(() => {});
+      await stopLiveTrackIfActive();
       await stopBackgroundGps();
       await endLiveActivity();
       clearLiveSession();
@@ -308,7 +362,7 @@ export default function LiveScreen() {
         setPendingSyncCount(remainingCount);
         showToast(
           remainingCount === 0 ? t('mobile.savedAndSynced') : t('mobile.savedOffline'),
-          'success'
+          'success',
         );
       } else {
         const pending = await loadPendingActivities();
@@ -371,57 +425,25 @@ export default function LiveScreen() {
         isLiveRecording={liveExplore}
       />
 
-      {/* GPS Re-center Button (visible in both Idle and Recording modes) */}
-      <Pressable
-        onPress={handleLocateMe}
-        disabled={isLocating}
-        style={[
-          styles.locateBtn,
-          { bottom: liveExplore ? 148 : 104 },
-        ]}
-        accessibilityLabel={t('map.locateMe')}
-      >
-        {isLocating ? (
-          <ActivityIndicator size="small" color="#4a6b46" />
-        ) : (
-          <Ionicons name="locate" size={20} color="#1f2937" />
-        )}
-      </Pressable>
+      {/* Full-bleed warm peach "Recording paused" banner (Komoot style) */}
+      {liveExplore && livePaused && (
+        <SafeAreaView style={styles.pausedBannerWrap} edges={['top']}>
+          <View style={styles.pausedBanner}>
+            <View style={styles.pausedIconBox}>
+              <Ionicons name="pause" size={13} color="#1c1917" />
+            </View>
+            <Text style={styles.pausedBannerText}>{t('liveTrack.pausedBanner')}</Text>
+          </View>
+        </SafeAreaView>
+      )}
 
-      {/* Top Safe-Area Controls */}
-      <SafeAreaView style={styles.topBar} edges={['top']}>
-        <View style={styles.topRow}>
-          {activeLiveRoute && (
-            <Pressable
-              onPress={() => setVoiceGuidance(!voiceGuidance)}
-              style={[styles.roundBtn, voiceGuidance && { backgroundColor: '#111827' }]}
-            >
-              <Ionicons
-                name={voiceGuidance ? 'volume-high' : 'volume-mute'}
-                size={18}
-                color={voiceGuidance ? '#ffffff' : '#6b7280'}
-              />
-            </Pressable>
-          )}
-          <Pressable
-            onPress={() => setIsLayersOpen(true)}
-            style={styles.roundBtn}
-            accessibilityLabel="Layers"
-          >
-            <Ionicons name="layers-outline" size={18} color="#374151" />
-          </Pressable>
-          <Pressable
-            onPress={() => setFogMode(!fogMode)}
-            style={[styles.pillBtn, fogMode && { backgroundColor: '#4a6b46' }]}
-          >
-            <Ionicons name="cloud-outline" size={16} color={fogMode ? '#ffffff' : '#374151'} />
-            <Text style={[styles.pillText, fogMode && { color: '#ffffff' }]}>
-              {t('activities.fogOfWar')}
-            </Text>
-          </Pressable>
-        </View>
-
-        {activeLiveRoute && (
+      {/* Active navigation turn-by-turn banner */}
+      {activeLiveRoute && (
+        <SafeAreaView
+          style={[styles.navBannerWrap, liveExplore && livePaused && { top: 52 }]}
+          edges={['top']}
+          pointerEvents="box-none"
+        >
           <View style={[styles.navBanner, navStatus?.isOffRoute && { backgroundColor: '#d97706' }]}>
             <View style={{ flex: 1 }}>
               <Text style={styles.navTitle} numberOfLines={1}>
@@ -437,67 +459,183 @@ export default function LiveScreen() {
                   : t('live.waitingGps')}
               </Text>
             </View>
-            <Pressable onPress={() => setActiveLiveRoute(null)} style={styles.closeRouteBtn}>
+            <Pressable
+              onPress={() => setVoiceGuidance(!voiceGuidance)}
+              style={styles.closeRouteBtn}
+              hitSlop={6}
+            >
+              <Ionicons
+                name={voiceGuidance ? 'volume-high' : 'volume-mute'}
+                size={16}
+                color="#ffffff"
+              />
+            </Pressable>
+            <Pressable
+              onPress={() => setActiveLiveRoute(null)}
+              style={styles.closeRouteBtn}
+              hitSlop={6}
+            >
               <Ionicons name="close" size={16} color="#ffffff" />
             </Pressable>
           </View>
-        )}
-      </SafeAreaView>
+        </SafeAreaView>
+      )}
 
-      {/* Bottom Live HUD */}
-      <View style={styles.hud}>
+      {/* Right-side vertical Liquid Glass floating map controls */}
+      <GlassStack spacing={10} style={[styles.rightControls, { bottom: liveExplore ? 290 : 256 }]}>
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setIsLiveTrackOpen(true);
+          }}
+          accessibilityLabel={t('liveTrack.title')}
+        >
+          <GlassSurface
+            isInteractive
+            tintColor={liveTrack ? '#4a6b46' : undefined}
+            fallbackColor={liveTrack ? '#4a6b46' : 'rgba(255,255,255,0.94)'}
+            style={styles.glassCircleBtn}
+          >
+            <Ionicons name="radio-outline" size={21} color={liveTrack ? '#ffffff' : '#1c1917'} />
+          </GlassSurface>
+        </Pressable>
+
+        <Pressable
+          onPress={handleLocateMe}
+          disabled={isLocating}
+          accessibilityLabel={t('map.locateMe')}
+        >
+          <GlassSurface
+            isInteractive
+            fallbackColor="rgba(255,255,255,0.94)"
+            style={styles.glassCircleBtn}
+          >
+            {isLocating ? (
+              <ActivityIndicator size="small" color="#4a6b46" />
+            ) : (
+              <Ionicons name="locate" size={21} color="#1c1917" />
+            )}
+          </GlassSurface>
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setIsLayersOpen(true);
+          }}
+          accessibilityLabel={t('mobile.layersTitle')}
+        >
+          <GlassSurface
+            isInteractive
+            fallbackColor="rgba(255,255,255,0.94)"
+            style={styles.glassCircleBtn}
+          >
+            <Ionicons name="layers-outline" size={21} color="#1c1917" />
+          </GlassSurface>
+        </Pressable>
+
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setFogMode(!fogMode);
+          }}
+          accessibilityLabel={t('activities.fogOfWar')}
+        >
+          <GlassSurface
+            isInteractive
+            tintColor={fogMode ? '#4a6b46' : undefined}
+            fallbackColor={fogMode ? '#4a6b46' : 'rgba(255,255,255,0.94)'}
+            style={styles.glassCircleBtn}
+          >
+            <Ionicons name="cloud-outline" size={20} color={fogMode ? '#ffffff' : '#1c1917'} />
+          </GlassSurface>
+        </Pressable>
+      </GlassStack>
+
+      {/* Komoot-inspired warm cream recording card floating above native Liquid Glass tab bar */}
+      <View style={styles.card}>
+        <View style={styles.dragHandle} />
+
         {liveExplore ? (
           <>
-            <View style={styles.hudStatsRow}>
-              <View style={styles.recBadge}>
-                <View style={[styles.dot, { backgroundColor: livePaused ? '#f59e0b' : '#10b981' }]} />
-                <Text style={styles.recLabel}>
-                  {livePaused ? t('live.paused') : t('live.recording')}
-                </Text>
+            <View style={styles.statsHeader}>
+              <View>
+                <View style={styles.timerRow}>
+                  <Text style={styles.timerText}>{formatDuration(elapsedSec)}</Text>
+                  <Ionicons
+                    name={sportMode === 'bike' ? 'bicycle' : 'walk'}
+                    size={22}
+                    color="#1c1917"
+                    style={styles.sportIcon}
+                  />
+                </View>
+                <Text style={styles.subtitleText}>{t('liveTrack.timeInMotion')}</Text>
               </View>
-              <Text style={styles.statsText}>
-                {liveDistanceKm.toFixed(2)} km | {formatDuration(elapsedSec)}
-              </Text>
+              <View style={styles.distanceBlock}>
+                <Text style={styles.distanceValue}>{liveDistanceKm.toFixed(2)} km</Text>
+                {liveTrack && (
+                  <Pressable onPress={() => setIsLiveTrackOpen(true)} style={styles.liveShareChip}>
+                    <View style={styles.liveShareDot} />
+                    <Text style={styles.liveShareText}>{t('liveTrack.liveNow')}</Text>
+                  </Pressable>
+                )}
+              </View>
             </View>
-            <View style={styles.hudBtnRow}>
+
+            <View style={styles.pillBtnRow}>
               <Pressable
-                onPress={() => setLivePaused(!livePaused)}
-                style={[styles.hudBtn, { backgroundColor: '#f3f4f6' }]}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setLivePaused(!livePaused);
+                }}
+                style={styles.olivePillBtn}
               >
-                <Text style={styles.hudBtnDarkText}>
+                <Ionicons name={livePaused ? 'play' : 'pause'} size={18} color="#ffffff" />
+                <Text style={styles.pillBtnText}>
                   {livePaused ? t('live.resume') : t('live.pause')}
                 </Text>
               </Pressable>
-              <Pressable
-                onPress={handleRequestStop}
-                style={[styles.hudBtn, { backgroundColor: '#dc2626' }]}
-              >
-                <Text style={styles.hudBtnLightText}>{t('sidebar.actions.stop')}</Text>
+
+              <Pressable onPress={handleRequestStop} style={styles.orangePillBtn}>
+                <View style={styles.stopSquare} />
+                <Text style={styles.pillBtnText}>{t('liveTrack.end')}</Text>
               </Pressable>
             </View>
           </>
         ) : (
-          <View style={styles.idleRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.idleTitle}>
-                {hasUnsaved ? t('live.recoverSession') : t('activities.liveExplore')}
-              </Text>
-              <Text style={styles.idleSub} numberOfLines={1}>
-                {hasUnsaved
-                  ? `${liveDistanceKm.toFixed(2)} km · ${t('live.unsavedWalkHint')}`
-                  : pendingSyncCount > 0
-                    ? t('live.pendingSyncCount', { count: pendingSyncCount })
-                    : t('live.recordOfflineHint')}
-              </Text>
+          <>
+            <View style={styles.idleHeader}>
+              <View style={{ flex: 1 }}>
+                <View style={styles.timerRow}>
+                  <Text style={styles.idleTitle}>
+                    {hasUnsaved ? t('live.recoverSession') : t('activities.liveExplore')}
+                  </Text>
+                  <Ionicons
+                    name={sportMode === 'bike' ? 'bicycle' : 'walk'}
+                    size={19}
+                    color="#4a6b46"
+                    style={{ marginLeft: 8 }}
+                  />
+                </View>
+                <Text style={styles.subtitleText} numberOfLines={1}>
+                  {hasUnsaved
+                    ? `${liveDistanceKm.toFixed(2)} km · ${t('live.unsavedWalkHint')}`
+                    : pendingSyncCount > 0
+                      ? t('live.pendingSyncCount', { count: pendingSyncCount })
+                      : t('live.recordOfflineHint')}
+                </Text>
+              </View>
             </View>
+
             <AsyncButton
               label={hasUnsaved ? t('live.resume') : t('live.start')}
               loading={isStarting}
               onPress={handleRecord}
-              style={styles.recordBtn}
-              textStyle={styles.recordBtnText}
+              style={styles.oliveFullPillBtn}
+              textStyle={styles.pillBtnText}
+              icon={<Ionicons name="radio-button-on" size={18} color="#ffffff" />}
             />
-          </View>
+          </>
         )}
       </View>
 
@@ -567,16 +705,19 @@ export default function LiveScreen() {
               spinnerColor="#1f2937"
             />
 
-            <View style={styles.hudBtnRow}>
-              <Pressable onPress={handleCancelStop} style={[styles.hudBtn, { backgroundColor: '#f3f4f6' }]}>
-                <Text style={styles.hudBtnDarkText}>{t('draw.cancel')}</Text>
+            <View style={styles.modalBtnRow}>
+              <Pressable
+                onPress={handleCancelStop}
+                style={[styles.modalBtn, { backgroundColor: '#eae6dc' }]}
+              >
+                <Text style={styles.modalBtnDarkText}>{t('draw.cancel')}</Text>
               </Pressable>
               <AsyncButton
                 label={t('live.discard')}
                 loading={isDiscarding}
                 onPress={handleDiscard}
-                style={[styles.hudBtn, { backgroundColor: '#fef2f2' }]}
-                textStyle={[styles.hudBtnDarkText, { color: '#b91c1c' }]}
+                style={[styles.modalBtn, { backgroundColor: '#fef2f2' }]}
+                textStyle={[styles.modalBtnDarkText, { color: '#b91c1c' }]}
                 spinnerColor="#b91c1c"
               />
             </View>
@@ -584,43 +725,58 @@ export default function LiveScreen() {
         </View>
       </Modal>
 
+      <LiveTrackingModal visible={isLiveTrackOpen} onClose={() => setIsLiveTrackOpen(false)} />
       <LayersSheet visible={isLayersOpen} onClose={() => setIsLayersOpen(false)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  topBar: { position: 'absolute', top: 8, left: 12, right: 12, gap: 8 },
-  topRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
-  roundBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    alignItems: 'center',
-    justifyContent: 'center',
+  root: { flex: 1, backgroundColor: '#f6f4ee' },
+  pausedBannerWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#fde8d8',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(234, 88, 12, 0.2)',
+    zIndex: 20,
   },
-  pillBtn: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  pillText: { fontSize: 12, fontWeight: '800', color: '#374151' },
-  navBanner: {
-    backgroundColor: 'rgba(17,24,39,0.95)',
-    borderRadius: 16,
-    padding: 12,
+  pausedBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  pausedIconBox: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#1c1917',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pausedBannerText: { fontSize: 15, fontWeight: '700', color: '#1c1917' },
+  navBannerWrap: {
+    position: 'absolute',
+    top: 8,
+    left: 12,
+    right: 12,
+    zIndex: 15,
+  },
+  navBanner: {
+    backgroundColor: 'rgba(28, 25, 23, 0.94)',
+    borderRadius: 18,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   navTitle: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
-  navSub: { color: '#d1d5db', fontSize: 12, marginTop: 2 },
+  navSub: { color: '#d6d3d1', fontSize: 12, marginTop: 2 },
   closeRouteBtn: {
     width: 34,
     height: 34,
@@ -629,41 +785,120 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  hud: {
+  rightControls: {
     position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 20,
-    backgroundColor: 'rgba(255,255,255,0.96)',
-    borderRadius: 24,
-    padding: 14,
+    right: 14,
     gap: 10,
-    shadowColor: '#000',
-    shadowOpacity: 0.16,
-    shadowRadius: 12,
-    elevation: 6,
+    alignItems: 'center',
+    zIndex: 10,
   },
-  hudStatsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  recBadge: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  recLabel: { fontSize: 11, fontWeight: '800', color: '#6b7280', textTransform: 'uppercase' },
-  statsText: { fontSize: 14, fontWeight: '800', color: '#111827' },
-  hudBtnRow: { flexDirection: 'row', gap: 8 },
-  hudBtn: { flex: 1, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  hudBtnDarkText: { fontSize: 14, fontWeight: '800', color: '#1f2937' },
-  hudBtnLightText: { fontSize: 14, fontWeight: '800', color: '#ffffff' },
-  idleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  idleTitle: { fontSize: 14, fontWeight: '800', color: '#111827' },
-  idleSub: { fontSize: 11, color: '#6b7280', marginTop: 2 },
-  recordBtn: {
-    height: 44,
-    paddingHorizontal: 20,
-    borderRadius: 12,
-    backgroundColor: '#4a6b46',
+  glassCircleBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
   },
-  recordBtnText: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
+  card: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    bottom: 98,
+    backgroundColor: '#f6f4ee',
+    borderRadius: 26,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 16,
+    gap: 14,
+    shadowColor: '#000',
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+  },
+  dragHandle: {
+    alignSelf: 'center',
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#d6d1c6',
+  },
+  statsHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  timerRow: { flexDirection: 'row', alignItems: 'center' },
+  timerText: {
+    fontSize: 32,
+    fontWeight: '800',
+    color: '#1c1917',
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
+  },
+  sportIcon: { marginLeft: 10 },
+  subtitleText: { fontSize: 13, color: '#57534e', marginTop: 2 },
+  distanceBlock: { alignItems: 'flex-end', gap: 6 },
+  distanceValue: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#1c1917',
+    fontVariant: ['tabular-nums'],
+  },
+  liveShareChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#e5efe4',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  liveShareDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#4a6b46' },
+  liveShareText: { fontSize: 11, fontWeight: '700', color: '#4a6b46' },
+  idleHeader: { flexDirection: 'row', alignItems: 'center' },
+  idleTitle: { fontSize: 19, fontWeight: '800', color: '#1c1917' },
+  pillBtnRow: { flexDirection: 'row', gap: 10 },
+  olivePillBtn: {
+    flex: 1,
+    height: 50,
+    borderRadius: 999,
+    backgroundColor: '#4a6b46',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  oliveFullPillBtn: {
+    height: 50,
+    borderRadius: 999,
+    backgroundColor: '#4a6b46',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  orangePillBtn: {
+    flex: 1,
+    height: 50,
+    borderRadius: 999,
+    backgroundColor: '#ea580c',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  stopSquare: {
+    width: 14,
+    height: 14,
+    borderRadius: 3,
+    backgroundColor: '#ffffff',
+  },
+  pillBtnText: { color: '#ffffff', fontSize: 16, fontWeight: '700' },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',
@@ -671,71 +906,74 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   modalCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 24,
+    backgroundColor: '#f6f4ee',
+    borderRadius: 26,
     padding: 18,
     gap: 12,
   },
-  modalTitle: { fontSize: 18, fontWeight: '800', color: '#111827' },
-  modalSub: { fontSize: 12, color: '#6b7280' },
+  modalTitle: { fontSize: 18, fontWeight: '800', color: '#1c1917' },
+  modalSub: { fontSize: 12, color: '#57534e' },
   summaryGrid: {
     flexDirection: 'row',
-    backgroundColor: '#f8f7f5',
+    backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 12,
   },
   summaryCell: { flex: 1, alignItems: 'center' },
-  summaryVal: { fontSize: 16, fontWeight: '800', color: '#111827' },
-  summaryLbl: { fontSize: 10, fontWeight: '700', color: '#6b7280', marginTop: 2 },
+  summaryVal: { fontSize: 16, fontWeight: '800', color: '#1c1917', fontVariant: ['tabular-nums'] },
+  summaryLbl: { fontSize: 10, fontWeight: '700', color: '#57534e', marginTop: 2 },
   input: {
     height: 44,
     borderRadius: 12,
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: '#e5e0d5',
     paddingHorizontal: 12,
     fontSize: 14,
     fontWeight: '600',
+    color: '#1c1917',
   },
   sportSwitch: {
     flexDirection: 'row',
-    backgroundColor: '#f3f4f6',
+    backgroundColor: '#eae6dc',
     borderRadius: 12,
     padding: 4,
     gap: 4,
   },
-  sportChoice: { flex: 1, height: 38, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  sportChoice: {
+    flex: 1,
+    height: 38,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   sportChoiceActive: { backgroundColor: '#ffffff' },
-  sportChoiceText: { fontSize: 13, fontWeight: '700', color: '#111827' },
+  sportChoiceText: { fontSize: 13, fontWeight: '700', color: '#1c1917' },
   saveBtn: {
-    height: 44,
-    borderRadius: 12,
+    height: 48,
+    borderRadius: 999,
     backgroundColor: '#4a6b46',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  saveBtnText: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
+  saveBtnText: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
   gpxBtn: {
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#f9fafb',
+    height: 46,
+    borderRadius: 999,
+    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: '#e5e0d5',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  gpxBtnText: { color: '#1f2937', fontSize: 14, fontWeight: '700' },
-  locateBtn: {
-    position: 'absolute',
-    right: 12,
-    width: 44,
+  gpxBtnText: { color: '#1c1917', fontSize: 14, fontWeight: '700' },
+  modalBtnRow: { flexDirection: 'row', gap: 8 },
+  modalBtn: {
+    flex: 1,
     height: 44,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
-    elevation: 4,
   },
+  modalBtnDarkText: { fontSize: 14, fontWeight: '700', color: '#1c1917' },
 });
