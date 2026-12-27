@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.34.1] - 2026-12-27
+### Changed
+- **Hide Uncategorized "Other" Entries & Regression Tests (`packages/core/src/cityProgress.ts`, `apps/mobile/app/(tabs)/analytics.tsx`, `tests/cityProgress.test.ts`)**:
+  - Added strict ISO-2 country filtering (`filterValidCities` / `groupCitiesByCountry`) so Progress displays only valid cities grouped by country and completely hides legacy/sub-municipal entries with no country (removing the `"Other"` bucket).
+  - Added automated pre-commit regression tests in `tests/cityProgress.test.ts` to guarantee `"Other"` can never reappear.
+
 ## [2.34.0] - 2026-12-27
 ### Changed
 - **Uncapped 120 Hz Native City-Street Raster Tiles (`packages/core/src/divisionCoverage.ts`, `apps/mobile/modules/rotas-fog-tiles`, `apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/app/(tabs)/analytics.tsx`)**:

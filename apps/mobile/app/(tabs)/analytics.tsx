@@ -16,6 +16,9 @@ import {
   buildActivitySegmentGrid,
   computeGeometryBbox,
   createDivisionCoverageAccumulator,
+  filterValidCities,
+  groupCitiesByCountry,
+  isValidCountryCode,
   pointInGeometry,
   splitBboxIntoRoadChunks,
   type LocalActivity,
@@ -551,6 +554,10 @@ export default function AnalyticsScreen() {
               let geometry = row.geometry ?? match?.geometry ?? null;
               let bbox = row.bbox ?? match?.bbox ?? undefined;
               const country = row.country ?? match?.country;
+              if (!isValidCountryCode(country)) {
+                // Skip legacy/sub-municipal rows (e.g. old freguesias/comarcas) that do not match any valid Overture city
+                continue;
+              }
               if (!geometry || !bbox) {
                 const fb = await fetchCityBoundaryFallback(row.divisionName);
                 if (fb) {
@@ -716,7 +723,7 @@ export default function AnalyticsScreen() {
   };
 
   const sortedCities = useMemo(() => {
-    return [...cities].sort((a, b) => {
+    return filterValidCities(cities).sort((a, b) => {
       if (sortMode === 'name') return a.divisionName.localeCompare(b.divisionName);
       if (sortMode === 'distance') return b.coveredMeters - a.coveredMeters;
       return getPct(b) - getPct(a);
@@ -806,25 +813,11 @@ export default function AnalyticsScreen() {
   }, [selectedStreets, selectedId]);
 
   const countryGroups = useMemo(() => {
-    const groups = new Map<
-      string,
-      { code: string; label: string; flag: string; cities: CachedCityAnalyticsRow[] }
-    >();
-    for (const c of sortedCities) {
-      const code = (c.country || 'OTHER').toUpperCase();
-      const existing = groups.get(code);
-      if (existing) {
-        existing.cities.push(c);
-      } else {
-        groups.set(code, {
-          code,
-          label: code === 'OTHER' ? 'Other' : countryLabel(code, i18n.language),
-          flag: code === 'OTHER' ? '🌍' : countryFlag(code),
-          cities: [c],
-        });
-      }
-    }
-    return Array.from(groups.values()).sort((a, b) => b.cities.length - a.cities.length);
+    return groupCitiesByCountry(
+      sortedCities,
+      (code) => countryLabel(code, i18n.language),
+      (code) => countryFlag(code),
+    );
   }, [sortedCities, i18n.language]);
 
   const visibleCountryGroups = useMemo(() => {

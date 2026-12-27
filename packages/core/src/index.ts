@@ -3,6 +3,7 @@ export * from './routeTimeline';
 export * from './coverageMatcher';
 export * from './blockCompletion';
 export * from './divisionCoverage';
+export * from './cityProgress';
 export {
   computeLiveNavStatus,
   formatCueDistance,
