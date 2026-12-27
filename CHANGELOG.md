@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.33.1] - 2026-12-27
 ### Changed
 - **Fixed Missing Mobile Localization Keys (`packages/core/src/locales/*`, `src/i18n/locales/*`, `apps/mobile`)**:
   - Added `activities.all` and `mobile.layersTitle` in `en-US`, `pt-BR`, and `es-ES`, and wired `SportPickerPill` / Planner's sport section header to `preferences.sport.title`.
