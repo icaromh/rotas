@@ -27,6 +27,7 @@ interface RotasFogTilesNativeModule {
     livePosition: number[] | null,
     completedBlocks: number[][][],
   ): Promise<string>;
+  setClearCompletedBlocks(enabled: boolean): Promise<string>;
   getDebugStats(): Promise<FogDebugStats>;
 }
 
@@ -51,6 +52,11 @@ export async function setFogLiveState(
 ): Promise<string | null> {
   if (!nativeModule) return null;
   return nativeModule.setLiveState(liveTrail, livePosition, completedBlocks);
+}
+
+export async function setFogClearCompletedBlocks(enabled: boolean): Promise<string | null> {
+  if (!nativeModule?.setClearCompletedBlocks) return null;
+  return nativeModule.setClearCompletedBlocks(enabled);
 }
 
 export async function getFogDebugStats(): Promise<FogDebugStats | null> {

@@ -337,6 +337,7 @@ private final class FogTileEngine {
   private var liveTrail: MercatorPolyline? = nil
   private var livePosition: (Double, Double)? = nil
   private var completedBlocks: [MercatorPolyline] = []
+  private var clearCompletedBlocks: Bool = true
   private var version: Int = 1
 
   private let cloudStraightRGBA: [UInt8]
@@ -372,7 +373,7 @@ private final class FogTileEngine {
 
     let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
       ?? URL(fileURLWithPath: NSTemporaryDirectory())
-    self.diskCacheRoot = caches.appendingPathComponent("rotas-fog-tiles-v3", isDirectory: true)
+    self.diskCacheRoot = caches.appendingPathComponent("rotas-fog-tiles-v4", isDirectory: true)
     try? FileManager.default.createDirectory(at: self.diskCacheRoot, withIntermediateDirectories: true)
   }
 
@@ -508,6 +509,26 @@ private final class FogTileEngine {
     return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(nextFp)-\(v)"
   }
 
+  func setClearCompletedBlocks(_ enabled: Bool) -> String {
+    let p = ensureStarted()
+    lock.lock()
+    if self.clearCompletedBlocks == enabled {
+      let v = self.version
+      let fp = self.activitiesFingerprint
+      let cb = enabled ? 1 : 0
+      lock.unlock()
+      return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(cb)-\(v)"
+    }
+    self.clearCompletedBlocks = enabled
+    self.version += 1
+    let v = self.version
+    let fp = self.activitiesFingerprint
+    let cb = enabled ? 1 : 0
+    lock.unlock()
+    tileCache.removeAllObjects()
+    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(cb)-\(v)"
+  }
+
   func setLiveState(
     liveTrail rawTrail: [[Double]],
     livePosition rawPos: [Double]?,
@@ -605,10 +626,12 @@ private final class FogTileEngine {
     let trail = liveTrail
     let livePt = livePosition
     let blocks = completedBlocks
+    let fillEnclosedBlocks = clearCompletedBlocks
     lock.unlock()
 
+    let cbFlag = fillEnclosedBlocks ? 1 : 0
     let isLiveDirty = (trail != nil || livePt != nil || !blocks.isEmpty)
-    let cacheKey = "\(fp)-\(v)/\(z)/\(x)/\(y)" as NSString
+    let cacheKey = "\(fp)-\(cbFlag)-\(v)/\(z)/\(x)/\(y)" as NSString
     if let cached = tileCache.object(forKey: cacheKey) {
       lock.lock()
       statRamHits += 1
@@ -619,7 +642,7 @@ private final class FogTileEngine {
     let diskFile: URL? = isLiveDirty
       ? nil
       : diskCacheRoot
-          .appendingPathComponent(fp, isDirectory: true)
+          .appendingPathComponent("\(fp)-\(cbFlag)", isDirectory: true)
           .appendingPathComponent("\(z)_\(x)_\(y).png")
 
     if let file = diskFile, let diskData = try? Data(contentsOf: file), !diskData.isEmpty {
@@ -644,7 +667,8 @@ private final class FogTileEngine {
     let rOuter = Float(strokePx * 0.60)
     let rInner = max(1.0, Float(strokePx * 0.44))
 
-    let marginNorm = (Double(rOuter) + 2.0) / worldPx
+    let padPx: Double = fillEnclosedBlocks && z >= 12 ? 64.0 : 0.0
+    let marginNorm = (Double(rOuter) + padPx + 2.0) / worldPx
     let hitMinX = tileMinX - marginNorm
     let hitMaxX = tileMaxX + marginNorm
     let hitMinY = tileMinY - marginNorm
@@ -727,7 +751,7 @@ private final class FogTileEngine {
       return emptyFogPNG
     }
 
-    // Pure-Swift O(pixels) capsule rasterization into 256x256 mask + direct cloud alpha blend
+    // Pure-Swift O(pixels) capsule rasterization into 256x256 mask + enclosed block clearing
     let tDrawStart = CFAbsoluteTimeGetCurrent()
     var mask = [UInt8](repeating: 0, count: kTilePixels)
     mask.withUnsafeMutableBufferPointer { maskBuf in
@@ -739,6 +763,124 @@ private final class FogTileEngine {
         let cx = Float(pt.0 * scalePx - originPxX)
         let cy = Float(pt.1 * scalePx - originPxY)
         rasterizeCapsule(mask: maskPtr, x0: cx, y0: cy, x1: cx, y1: cy, rInner: rInner * 1.15, rOuter: rOuter * 1.15)
+      }
+    }
+
+    // Clear enclosed city blocks (e.g. Barcelona Eixample courtyards) where all surrounding streets are already covered.
+    // Runs on a fast 4px-downsampled padded grid (96x96 = 9,216 cells, <0.3ms per tile).
+    if fillEnclosedBlocks && z >= 12 && !segs.isEmpty {
+      let stepPx: Float = 4.0
+      let padCells = 16 // 64px margin on each side so blocks crossing tile edges are still detected
+      let tileCells = 64 // 256 / 4
+      let gridN = tileCells + padCells * 2 // 96
+      let totalCells = gridN * gridN
+      var grid = [UInt8](repeating: 0, count: totalCells) // 0=fog, 1=cleared, 2=exterior fog
+      let rCell = max(1.0, (rInner + 2.0) / stepPx)
+      let rCellSq = rCell * rCell
+
+      for (x0, y0, x1, y1) in segs {
+        let gx0 = x0 / stepPx + Float(padCells)
+        let gy0 = y0 / stepPx + Float(padCells)
+        let gx1 = x1 / stepPx + Float(padCells)
+        let gy1 = y1 / stepPx + Float(padCells)
+        let minGX = max(0, Int(floor(min(gx0, gx1) - rCell)))
+        let maxGX = min(gridN - 1, Int(ceil(max(gx0, gx1) + rCell)))
+        let minGY = max(0, Int(floor(min(gy0, gy1) - rCell)))
+        let maxGY = min(gridN - 1, Int(ceil(max(gy0, gy1) + rCell)))
+        if minGX > maxGX || minGY > maxGY { continue }
+
+        let dx = gx1 - gx0
+        let dy = gy1 - gy0
+        let lenSq = dx * dx + dy * dy
+        let invLenSq: Float = lenSq > 1e-5 ? (1.0 / lenSq) : 0.0
+
+        for cy in minGY...maxGY {
+          let fy = Float(cy) + 0.5
+          let row = cy * gridN
+          let py0 = fy - gy0
+          for cx in minGX...maxGX {
+            let idx = row + cx
+            if grid[idx] == 1 { continue }
+            let fx = Float(cx) + 0.5
+            let px0 = fx - gx0
+            let t = lenSq > 1e-5 ? max(0.0, min(1.0, (px0 * dx + py0 * dy) * invLenSq)) : 0.0
+            let ex = gx0 + dx * t - fx
+            let ey = gy0 + dy * t - fy
+            if ex * ex + ey * ey <= rCellSq {
+              grid[idx] = 1
+            }
+          }
+        }
+      }
+
+      // Flood-fill from outer border of the padded grid to mark all open/unbounded fog as 2
+      var queue = [Int]()
+      queue.reserveCapacity(totalCells / 2)
+      for i in 0..<gridN {
+        let top = i
+        let bot = (gridN - 1) * gridN + i
+        let left = i * gridN
+        let right = i * gridN + (gridN - 1)
+        if grid[top] == 0 { grid[top] = 2; queue.append(top) }
+        if grid[bot] == 0 { grid[bot] = 2; queue.append(bot) }
+        if grid[left] == 0 { grid[left] = 2; queue.append(left) }
+        if grid[right] == 0 { grid[right] = 2; queue.append(right) }
+      }
+      var qHead = 0
+      while qHead < queue.count {
+        let cur = queue[qHead]
+        qHead += 1
+        let cx = cur % gridN
+        let cy = cur / gridN
+        if cx > 0 && grid[cur - 1] == 0 { grid[cur - 1] = 2; queue.append(cur - 1) }
+        if cx + 1 < gridN && grid[cur + 1] == 0 { grid[cur + 1] = 2; queue.append(cur + 1) }
+        if cy > 0 && grid[cur - gridN] == 0 { grid[cur - gridN] = 2; queue.append(cur - gridN) }
+        if cy + 1 < gridN && grid[cur + gridN] == 0 { grid[cur + gridN] = 2; queue.append(cur + gridN) }
+      }
+
+      // Only clear enclosed pockets up to ~28,000 m² (~167m x 167m urban block) so large unexplored parks stay fogged
+      let cellMeters = metersPerPx * Double(stepPx)
+      let cellAreaM2 = max(1.0, cellMeters * cellMeters)
+      let maxPocketCells = max(4, Int(28_000.0 / cellAreaM2))
+      var visited = [UInt8](repeating: 0, count: totalCells)
+
+      for cy in padCells..<(padCells + tileCells) {
+        for cx in padCells..<(padCells + tileCells) {
+          let startIdx = cy * gridN + cx
+          if grid[startIdx] != 0 || visited[startIdx] != 0 { continue }
+
+          var comp = [Int]()
+          comp.append(startIdx)
+          visited[startIdx] = 1
+          var head = 0
+          while head < comp.count {
+            let cur = comp[head]
+            head += 1
+            let x = cur % gridN
+            let y = cur / gridN
+            if x > 0 && grid[cur - 1] == 0 && visited[cur - 1] == 0 { visited[cur - 1] = 1; comp.append(cur - 1) }
+            if x + 1 < gridN && grid[cur + 1] == 0 && visited[cur + 1] == 0 { visited[cur + 1] = 1; comp.append(cur + 1) }
+            if y > 0 && grid[cur - gridN] == 0 && visited[cur - gridN] == 0 { visited[cur - gridN] = 1; comp.append(cur - gridN) }
+            if y + 1 < gridN && grid[cur + gridN] == 0 && visited[cur + gridN] == 0 { visited[cur + gridN] = 1; comp.append(cur + gridN) }
+          }
+
+          if comp.count <= maxPocketCells {
+            for cell in comp {
+              let gx = (cell % gridN) - padCells
+              let gy = (cell / gridN) - padCells
+              if gx < 0 || gx >= tileCells || gy < 0 || gy >= tileCells { continue }
+              let pyStart = gy * 4
+              let pxStart = gx * 4
+              for dy in 0..<4 {
+                let row = (pyStart + dy) * kTileSize + pxStart
+                mask[row + 0] = 255
+                mask[row + 1] = 255
+                mask[row + 2] = 255
+                mask[row + 3] = 255
+              }
+            }
+          }
+        }
       }
     }
 
@@ -782,6 +924,7 @@ private final class FogTileEngine {
 
     if let file = diskFile {
       diskQueue.async {
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? pngData.write(to: file, options: .atomic)
       }
     }
@@ -810,6 +953,10 @@ public class RotasFogTilesModule: Module {
         livePosition: livePosition,
         completedBlocks: completedBlocks
       )
+    }
+
+    AsyncFunction("setClearCompletedBlocks") { (enabled: Bool) -> String in
+      return self.engine.setClearCompletedBlocks(enabled)
     }
 
     AsyncFunction("getDebugStats") { () -> [String: Any] in

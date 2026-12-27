@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Completed-Block Fog of War Clearing (`apps/mobile/modules/rotas-fog-tiles/`, `apps/mobile/src/map/RotasMap.tsx`)**:
+  - Wired the `Clear completed blocks` toggle into the native Swift 120 Hz `RotasFogTiles` engine using a fast 4px-downsampled padded flood-fill that automatically clears enclosed urban blocks (such as completed Eixample courtyards up to ~28,000 m²) while keeping open unexplored areas fogged.
 - **Three-Sport Support (`Walk` / `Run` / `Ride`) & Strava Export App-Name Toggle (`packages/core/`, `apps/mobile/`, `worker/liveTrack.ts`)**:
   - Replaced the 2-way Record sport chevron with a 3-way segmented button group (`Walk`, `Run`, `Ride`) propagated across `@rotas/core` GPX export (`<type>running</type>`), mobile store, Finish & Save sheet, Settings, Planner duration estimates, and Live Tracking.
   - Added a Settings toggle (`Include rotas.cc in Strava export`) that appends ` - rotas.cc` to exported GPX activity names when enabled.

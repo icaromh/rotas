@@ -27,6 +27,7 @@ import { CLASSIC_VECTOR_STYLE, type LocalActivity } from '@rotas/core';
 import {
   isNativeFogTilesAvailable,
   setFogActivities,
+  setFogClearCompletedBlocks,
   setFogLiveState,
 } from '../../modules/rotas-fog-tiles';
 import { useMobileStore } from '../store/useMobileStore';
@@ -315,6 +316,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
     const fogRef = useRef<SkiaFogOverlayRef>(null);
     const previewDotRef = useRef<SkiaPreviewDotRef>(null);
     const mapTheme = useMobileStore((s) => s.mapTheme);
+    const clearCompletedBlocks = useMobileStore((s) => s.clearCompletedBlocks);
     const showActivityTracks = useMobileStore((s) => s.showActivityTracks);
     const stravaColor = useMobileStore((s) => s.stravaColor);
     const stravaOpacity = useMobileStore((s) => s.stravaOpacity);
@@ -345,6 +347,23 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
         cancelled = true;
       };
     }, [activities, fogEnabled, isAnalyticsMode]);
+
+    // Sync clearCompletedBlocks toggle to native Swift Fog Tile engine
+    useEffect(() => {
+      if (!isNativeFogTilesAvailable || !fogEnabled || isAnalyticsMode) return;
+      let cancelled = false;
+      void setFogClearCompletedBlocks(clearCompletedBlocks).then((url) => {
+        if (!cancelled && url) {
+          setFogTileUrl((prev) => {
+            if (prev !== url) setFogGen((g) => g + 1);
+            return url;
+          });
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [clearCompletedBlocks, fogEnabled, isAnalyticsMode]);
 
     // Sync live recording trail to native Fog Tile engine (merges on top of historical activities)
     const liveTrailLen = liveTrail.length;
