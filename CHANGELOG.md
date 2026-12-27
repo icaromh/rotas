@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- **Automated i18n Localization Guardrail Tests (`tests/i18n.test.ts`, `package.json`)**:
+  - Added automated Vitest checks (running in `pnpm run test:run`, `pnpm run test:i18n`, and `.husky/pre-commit`) verifying key parity across `en-US`, `pt-BR`, and `es-ES`, web/mobile locale sync, non-empty values, matching `{{placeholder}}` interpolation tokens, and that every static `t('...')` call in web and mobile resolves in all 3 locales.
 
 ## [2.33.1] - 2026-12-27
 ### Changed
