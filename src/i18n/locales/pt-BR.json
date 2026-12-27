@@ -437,6 +437,9 @@
     "noRecorded": "As atividades gravadas no Rotas aparecerão aqui para exportar quando quiser.",
     "noSavedPlans": "Toque em Salvar em qualquer rota planejada para guardar para depois.",
     "save": "Salvar",
+    "saved": "Salva",
+    "savePromptTitle": "Salvar rota",
+    "savePromptBody": "Escolha um nome para esta rota planejada.",
     "routeSaved": "Rota salva localmente.",
     "deleteTitle": "Excluir rota salva?"
   }

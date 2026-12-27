@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -96,8 +97,9 @@ export default function PlannerScreen() {
   const [isLayersOpen, setIsLayersOpen] = useState(false);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [isSavingRoute, setIsSavingRoute] = useState(false);
-  const [isTuneOpen, setIsTuneOpen] = useState(false);
+  const [savedRouteId, setSavedRouteId] = useState<string | null>(null);
   const [isPlanning, setIsPlanning] = useState(false);
+  const resultSnapPoints = useMemo(() => ['32%', '68%'], []);
   const [isLocating, setIsLocating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
@@ -230,6 +232,7 @@ export default function PlannerScreen() {
       }
 
       setTappedWaypoint(null);
+      setSavedRouteId(null);
       setPlannedRoute(result);
       setActiveLiveRoute({
         name: result.name,
@@ -324,7 +327,7 @@ export default function PlannerScreen() {
 
   const handleClearPlan = () => {
     setIsPreviewing(false);
-    setIsTuneOpen(false);
+    setSavedRouteId(null);
     mapRef.current?.setPreviewPosition(null);
     setPlannedRoute(null);
     setActiveLiveRoute(null);
@@ -334,24 +337,59 @@ export default function PlannerScreen() {
     setTappedWaypoint(null);
   };
 
-  const handleSavePlannedRoute = async () => {
+  const persistPlannedRouteWithName = async (customName: string) => {
     if (!plannedRoute || plannedRoute.path.length < 2 || isSavingRoute) return;
+    const finalName = customName.trim() || plannedRoute.name;
     setIsSavingRoute(true);
     try {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const id = `plan-${Date.now()}`;
       await savePlannedRoute({
-        id: `plan-${Date.now()}`,
-        name: plannedRoute.name,
+        id,
+        name: finalName,
         sport: sportMode,
         distanceKm: plannedRoute.distanceKm,
         estimatedMinutes: plannedRoute.estimatedMinutes,
         path: plannedRoute.path,
         createdAt: new Date().toISOString(),
       });
+      setSavedRouteId(id);
+      setPlannedRoute((prev) => (prev ? { ...prev, name: finalName } : prev));
+      setActiveLiveRoute({
+        name: finalName,
+        path: plannedRoute.path,
+        distanceKm: plannedRoute.distanceKm,
+        destination: plannedRoute.path[plannedRoute.path.length - 1] ?? null,
+        sport: sportMode,
+      });
       showToast(t('library.routeSaved'), 'success');
     } finally {
       setIsSavingRoute(false);
     }
+  };
+
+  const handleSavePlannedRoute = () => {
+    if (!plannedRoute || plannedRoute.path.length < 2 || isSavingRoute) return;
+    if (savedRouteId) {
+      void Haptics.selectionAsync();
+      setIsLibraryOpen(true);
+      return;
+    }
+    Alert.prompt(
+      t('library.savePromptTitle'),
+      t('library.savePromptBody'),
+      [
+        { text: t('draw.cancel'), style: 'cancel' },
+        {
+          text: t('library.save'),
+          onPress: (inputName?: string) => {
+            void persistPlannedRouteWithName(inputName || plannedRoute.name);
+          },
+        },
+      ],
+      'plain-text',
+      plannedRoute.name,
+    );
   };
 
   const handleShareRoute = async () => {
@@ -503,31 +541,98 @@ export default function PlannerScreen() {
           }}
         />
       ) : plannedRoute ? (
-        <View style={styles.dock}>
-          <View style={styles.previewHeader}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.previewTitle}>{plannedRoute.name}</Text>
-              <Text style={styles.previewSub}>
-                {plannedRoute.distanceKm.toFixed(2)} km · {plannedRoute.estimatedMinutes} min
-                {plannedRoute.newKm > 0 ? ` · ${plannedRoute.newKm.toFixed(1)} km new` : ''}
-              </Text>
+        <BottomSheet
+          index={0}
+          snapPoints={resultSnapPoints}
+          detached={true}
+          bottomInset={98}
+          style={styles.resultSheetOuter}
+          backgroundStyle={styles.resultSheetBg}
+          handleIndicatorStyle={styles.resultSheetHandle}
+        >
+          <BottomSheetScrollView
+            contentContainerStyle={styles.resultSheetContent}
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={styles.previewHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.previewTitle} numberOfLines={1}>
+                  {plannedRoute.name}
+                </Text>
+                <Text style={styles.previewSub}>
+                  {plannedRoute.distanceKm.toFixed(2)} km · {plannedRoute.estimatedMinutes} min
+                  {plannedRoute.newKm > 0 ? ` · ${plannedRoute.newKm.toFixed(1)} km new` : ''}
+                </Text>
+              </View>
+              <Pressable onPress={handleClearPlan} style={styles.resetChip}>
+                <Ionicons name="refresh" size={14} color="#1c1917" />
+                <Text style={styles.resetChipLabel}>{t('results.newPlan')}</Text>
+              </Pressable>
             </View>
-            <Pressable onPress={handleClearPlan} style={styles.resetChip}>
-              <Ionicons name="refresh" size={14} color="#1c1917" />
-              <Text style={styles.resetChipLabel}>{t('results.newPlan')}</Text>
+
+            <Pressable onPress={handleGoLive} style={styles.goLiveBtn}>
+              <Ionicons name="navigate" size={17} color="#ffffff" />
+              <Text style={styles.goLiveLabel}>{t('results.navigateLive')}</Text>
             </Pressable>
-          </View>
 
-          <Pressable onPress={() => setIsTuneOpen((v) => !v)} style={styles.tuneToggle}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="options-outline" size={15} color="#1c1917" />
-              <Text style={styles.tuneLabel}>{t('mobile.tuneRoute')}</Text>
+            <View style={styles.actionRow}>
+              <Pressable
+                onPress={() => {
+                  setIsPreviewing(true);
+                  mapRef.current?.fitBounds(plannedRoute.path);
+                }}
+                style={[styles.secondaryPill, { backgroundColor: '#e5efe4' }]}
+              >
+                <Ionicons name="play-circle-outline" size={17} color="#2f4c2c" />
+                <Text style={[styles.secondaryPillLabel, { color: '#2f4c2c' }]}>
+                  {t('mobile.preview')}
+                </Text>
+              </Pressable>
+              <AsyncButton
+                label={savedRouteId ? t('library.saved') : t('library.save')}
+                loading={isSavingRoute}
+                onPress={handleSavePlannedRoute}
+                style={[
+                  styles.secondaryPill,
+                  savedRouteId ? { backgroundColor: '#4a6b46' } : { backgroundColor: '#eae6dc' },
+                ]}
+                textStyle={[
+                  styles.secondaryPillLabel,
+                  { color: savedRouteId ? '#ffffff' : '#1c1917' },
+                ]}
+                spinnerColor={savedRouteId ? '#ffffff' : '#1c1917'}
+                icon={
+                  <Ionicons
+                    name={savedRouteId ? 'bookmark' : 'bookmark-outline'}
+                    size={16}
+                    color={savedRouteId ? '#ffffff' : '#1c1917'}
+                  />
+                }
+              />
             </View>
-            <Ionicons name={isTuneOpen ? 'chevron-up' : 'chevron-down'} size={16} color="#57534e" />
-          </Pressable>
 
-          {isTuneOpen && (
+            {/* Expanded controls revealed by dragging the sheet up */}
+            <View style={styles.actionRow}>
+              <AsyncButton
+                label="GPX"
+                loading={isExporting}
+                onPress={handleExportGpx}
+                style={[styles.secondaryPill, { backgroundColor: '#1c1917' }]}
+                icon={<Ionicons name="download-outline" size={16} color="#ffffff" />}
+              />
+              <AsyncButton
+                label={t('mobile.share')}
+                loading={isSharing}
+                onPress={handleShareRoute}
+                style={[styles.secondaryPill, { backgroundColor: '#eae6dc' }]}
+                textStyle={[styles.secondaryPillLabel, { color: '#1c1917' }]}
+                spinnerColor="#1c1917"
+                icon={<Ionicons name="share-outline" size={16} color="#1c1917" />}
+              />
+            </View>
+
             <View style={styles.tuneBox}>
+              <Text style={styles.tuneSectionTitle}>{t('mobile.tuneRoute')}</Text>
               <View style={styles.tuneRow}>
                 <Text style={styles.tuneItemLabel}>{t('preferences.avoidCompleted')}</Text>
                 <Switch
@@ -571,51 +676,8 @@ export default function PlannerScreen() {
                 textStyle={{ fontSize: 13 }}
               />
             </View>
-          )}
-
-          <Pressable onPress={handleGoLive} style={styles.goLiveBtn}>
-            <Ionicons name="navigate" size={17} color="#ffffff" />
-            <Text style={styles.goLiveLabel}>{t('results.navigateLive')}</Text>
-          </Pressable>
-
-          <View style={styles.actionRow}>
-            <Pressable
-              onPress={() => {
-                setIsPreviewing(true);
-                mapRef.current?.fitBounds(plannedRoute.path);
-              }}
-              style={[styles.secondaryPill, { backgroundColor: '#e5efe4' }]}
-            >
-              <Ionicons name="play-circle-outline" size={16} color="#2f4c2c" />
-              <Text style={[styles.secondaryPillLabel, { color: '#2f4c2c' }]}>
-                {t('mobile.preview')}
-              </Text>
-            </Pressable>
-            <AsyncButton
-              label={t('library.save')}
-              loading={isSavingRoute}
-              onPress={handleSavePlannedRoute}
-              style={[styles.secondaryPill, { backgroundColor: '#eae6dc' }]}
-              textStyle={[styles.secondaryPillLabel, { color: '#1c1917' }]}
-              spinnerColor="#1c1917"
-              icon={<Ionicons name="bookmark-outline" size={15} color="#1c1917" />}
-            />
-            <AsyncButton
-              label="GPX"
-              loading={isExporting}
-              onPress={handleExportGpx}
-              style={[styles.secondaryPill, { backgroundColor: '#1c1917' }]}
-              icon={<Ionicons name="download-outline" size={15} color="#ffffff" />}
-            />
-            <AsyncButton
-              label={t('mobile.share')}
-              loading={isSharing}
-              onPress={handleShareRoute}
-              style={[styles.secondaryPill, { backgroundColor: '#4a6b46' }]}
-              icon={<Ionicons name="share-outline" size={15} color="#ffffff" />}
-            />
-          </View>
-        </View>
+          </BottomSheetScrollView>
+        </BottomSheet>
       ) : tappedWaypoint ? (
         /* Tap-on-map Waypoint Card (Komoot Screenshot 6) */
         <View style={styles.dock}>
@@ -1096,21 +1158,38 @@ const styles = StyleSheet.create({
     backgroundColor: '#eae6dc',
   },
   resetChipLabel: { fontSize: 12, fontWeight: '700', color: '#1c1917' },
-  tuneToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: '#eae6dc',
+  resultSheetOuter: {
+    marginHorizontal: 14,
+    shadowColor: '#000',
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
   },
-  tuneLabel: { fontSize: 13, fontWeight: '700', color: '#1c1917' },
+  resultSheetBg: {
+    backgroundColor: '#f6f4ee',
+    borderRadius: 26,
+  },
+  resultSheetHandle: {
+    backgroundColor: '#d6d1c6',
+    width: 38,
+  },
+  resultSheetContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 20,
+    gap: 12,
+  },
+  tuneSectionTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#78716c',
+    textTransform: 'uppercase',
+  },
   tuneBox: {
     backgroundColor: '#ffffff',
-    borderRadius: 14,
-    padding: 10,
-    gap: 8,
+    borderRadius: 16,
+    padding: 12,
+    gap: 10,
   },
   tuneRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   tuneItemLabel: { fontSize: 13, fontWeight: '600', color: '#1c1917' },

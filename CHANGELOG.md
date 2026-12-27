@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 ### Changed
+- **Draggable Planner Result Sheet & Named Route Saving (`apps/mobile/app/(tabs)/planner.tsx`, `docs/ROADMAP_APPLE_HEALTH.md`)**:
+  - Upgraded the planned route dock to a real gesture-driven draggable `@gorhom/bottom-sheet` (`32%` collapsed with spacious `Navigate live`, `Preview`, and `Save`/`Saved` controls; drag up to `68%` for `GPX`, `Share`, and `Tune route`).
+  - Added native iOS `Alert.prompt` naming when saving a planned route and a linked `Saved` button state that opens `My routes` directly.
+  - Documented the Apple Health (HealthKit) export roadmap in `docs/ROADMAP_APPLE_HEALTH.md` for future enrollment in a paid Apple Developer account.
 - **New Hand-Drawn App Icon (`apps/mobile/assets/icon.png`, `apps/mobile/ios/Rotas/Images.xcassets/AppIcon.appiconset/`, `public/`)**:
   - Replaced the iOS app icon (`1024×1024`) and Web PWA / Apple Touch icons (`180×180`, `192×192`, `512×512`) with the new hand-drawn Siamese cat + map route logo.
 - **Custom Hand-Drawn Mascot Splash Screen (`apps/mobile/assets/mascot/splash-mascot.png`, `apps/mobile/ios/Rotas/`, `apps/mobile/app/_layout.tsx`)**:

@@ -437,6 +437,9 @@
     "noRecorded": "Activities you record in Rotas will appear here so you can export them anytime.",
     "noSavedPlans": "Tap Save on any planned route to keep it here for later.",
     "save": "Save",
+    "saved": "Saved",
+    "savePromptTitle": "Save route",
+    "savePromptBody": "Choose a name for this planned route.",
     "routeSaved": "Route saved locally.",
     "deleteTitle": "Delete saved route?"
   }
