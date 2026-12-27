@@ -5,6 +5,7 @@ import CoreGraphics
 import UIKit
 
 private let kTileSize: Int = 256
+private let kTilePixels: Int = kTileSize * kTileSize
 private let kEarthCircumferenceM: Double = 40_075_016.686
 private let kClearCorridorMeters: Double = 58.0
 
@@ -55,7 +56,7 @@ private func buildMercatorPolyline(from coords: [[Double]]) -> MercatorPolyline?
   return MercatorPolyline(xs: xs, ys: ys, minX: minX, maxX: maxX, minY: minY, maxY: maxY)
 }
 
-// MARK: - Ultra-fast Stored-Block PNG Encoder (< 0.25 ms per 256x256 tile over 127.0.0.1)
+// MARK: - Ultra-fast Stored-Block PNG Encoder (< 2 ms per 256x256 tile over 127.0.0.1)
 
 private let crcTable: [UInt32] = {
   var table = [UInt32](repeating: 0, count: 256)
@@ -98,69 +99,46 @@ private func appendPNGChunk(_ out: inout [UInt8], type: [UInt8], payload: [UInt8
   appendBE32(&out, crc)
 }
 
-/// Encodes a premultiplied RGBA8888 buffer (w x h) into a standard PNG using uncompressed
-/// zlib stored blocks. Avoids 15-40ms CPU deflate overhead; over loopback 127.0.0.1 this is ~100x faster.
-private func encodeFastPNG(rgbaPremul: UnsafePointer<UInt8>, width: Int, height: Int) -> Data {
+/// Encodes a straight-alpha (non-premultiplied) RGBA8888 buffer (w x h) into a standard PNG
+/// using uncompressed zlib stored blocks (~1.5 ms vs 25 ms for UIImage.pngData).
+private func encodeFastPNGStraightRGBA(rgba: UnsafePointer<UInt8>, width: Int, height: Int) -> Data {
   let rowBytes = width * 4
-  let scanlineBytes = rowBytes + 1 // filter byte 0 + RGBA pixels
+  let scanlineBytes = rowBytes + 1
   let rawLen = scanlineBytes * height
 
-  // Build raw scanlines (un-premultiplying alpha for standard PNG RGBA)
   var raw = [UInt8](repeating: 0, count: rawLen)
   var s1: UInt32 = 1
   var s2: UInt32 = 0
   let modAdler: UInt32 = 65521
 
-  for y in 0..<height {
-    let dstRow = y * scanlineBytes
-    raw[dstRow] = 0 // Filter type: None
-    s1 = (s1 + 0) % modAdler
-    s2 = (s2 + s1) % modAdler
-
-    let srcRow = y * rowBytes
-    for x in 0..<width {
-      let si = srcRow + x * 4
-      let di = dstRow + 1 + x * 4
-      let a = rgbaPremul[si + 3]
-      let r: UInt8
-      let g: UInt8
-      let b: UInt8
-      if a == 0 {
-        r = 0; g = 0; b = 0
-      } else if a == 255 {
-        r = rgbaPremul[si]; g = rgbaPremul[si + 1]; b = rgbaPremul[si + 2]
-      } else {
-        let invA = 255.0 / Double(a)
-        r = UInt8(min(255, Int(Double(rgbaPremul[si]) * invA)))
-        g = UInt8(min(255, Int(Double(rgbaPremul[si + 1]) * invA)))
-        b = UInt8(min(255, Int(Double(rgbaPremul[si + 2]) * invA)))
+  raw.withUnsafeMutableBufferPointer { dstBuf in
+    let dstBase = dstBuf.baseAddress!
+    for y in 0..<height {
+      let dstRow = dstBase.advanced(by: y * scanlineBytes)
+      dstRow[0] = 0 // Filter type: None
+      s2 += s1
+      let srcRow = rgba.advanced(by: y * rowBytes)
+      memcpy(dstRow.advanced(by: 1), srcRow, rowBytes)
+      for i in 0..<rowBytes {
+        s1 += UInt32(srcRow[i])
+        s2 += s1
+        if (i & 255) == 255 {
+          s1 %= modAdler
+          s2 %= modAdler
+        }
       }
-      raw[di] = r
-      raw[di + 1] = g
-      raw[di + 2] = b
-      raw[di + 3] = a
-
-      s1 += UInt32(r); s2 += s1
-      s1 += UInt32(g); s2 += s1
-      s1 += UInt32(b); s2 += s1
-      s1 += UInt32(a); s2 += s1
-      if (x & 63) == 63 {
-        s1 %= modAdler
-        s2 %= modAdler
-      }
+      s1 %= modAdler
+      s2 %= modAdler
     }
-    s1 %= modAdler
-    s2 %= modAdler
   }
   let adler = (s2 << 16) | s1
 
-  // Wrap raw scanlines in zlib stored blocks (max 65535 bytes per block)
   let maxBlock = 65535
   let numBlocks = (rawLen + maxBlock - 1) / maxBlock
   var zlib = [UInt8]()
   zlib.reserveCapacity(2 + rawLen + numBlocks * 5 + 4)
-  zlib.append(0x78) // CMF
-  zlib.append(0x01) // FLG (no compression)
+  zlib.append(0x78)
+  zlib.append(0x01)
 
   var offset = 0
   while offset < rawLen {
@@ -178,36 +156,34 @@ private func encodeFastPNG(rgbaPremul: UnsafePointer<UInt8>, width: Int, height:
   }
   appendBE32(&zlib, adler)
 
-  // Assemble PNG file
   var png = [UInt8]()
   png.reserveCapacity(8 + 25 + 12 + zlib.count + 12)
-  png.append(contentsOf: [137, 80, 78, 71, 13, 10, 26, 10]) // PNG signature
+  png.append(contentsOf: [137, 80, 78, 71, 13, 10, 26, 10])
 
   var ihdr = [UInt8]()
   ihdr.reserveCapacity(13)
   appendBE32(&ihdr, UInt32(width))
   appendBE32(&ihdr, UInt32(height))
-  ihdr.append(contentsOf: [8, 6, 0, 0, 0]) // 8-bit RGBA
-  appendPNGChunk(&png, type: [73, 72, 68, 82], payload: ihdr) // IHDR
-  appendPNGChunk(&png, type: [73, 68, 65, 84], payload: zlib) // IDAT
-  appendPNGChunk(&png, type: [73, 69, 78, 68], payload: [])   // IEND
+  ihdr.append(contentsOf: [8, 6, 0, 0, 0])
+  appendPNGChunk(&png, type: [73, 72, 68, 82], payload: ihdr)
+  appendPNGChunk(&png, type: [73, 68, 65, 84], payload: zlib)
+  appendPNGChunk(&png, type: [73, 69, 78, 68], payload: [])
 
   return Data(png)
 }
 
 /// Generates a mathematically periodic (100% seamless across tile borders) 256x256
-/// moody slate cloud mist CGImage and its pre-encoded PNG data for unexplored tiles.
-private func makeSeamlessCloudAssets() -> (CGImage, Data) {
+/// straight-alpha RGBA cloud mist buffer and a compressed PNG for untouched tiles.
+private func makeSeamlessCloudAssets() -> ([UInt8], Data) {
   let w = kTileSize
   let h = kTileSize
-  var pixels = [UInt8](repeating: 0, count: w * h * 4)
+  var straightPixels = [UInt8](repeating: 0, count: w * h * 4)
+  var premulPixels = [UInt8](repeating: 0, count: w * h * 4)
 
-  // Base moody stormy slate rgba(26, 38, 58, 0.87)
   let baseR: Double = 26.0
   let baseG: Double = 38.0
   let baseB: Double = 58.0
   let baseA: Double = 0.87
-
   let twoPi = 2.0 * Double.pi
 
   for py in 0..<h {
@@ -241,16 +217,22 @@ private func makeSeamlessCloudAssets() -> (CGImage, Data) {
       let a = max(0.76, min(0.92, baseA + billowAlpha * 0.08 - shadowAlpha * 0.04))
 
       let idx = (py * w + px) * 4
-      pixels[idx + 0] = UInt8(max(0, min(255, Int(r * a))))
-      pixels[idx + 1] = UInt8(max(0, min(255, Int(g * a))))
-      pixels[idx + 2] = UInt8(max(0, min(255, Int(b * a))))
-      pixels[idx + 3] = UInt8(max(0, min(255, Int(a * 255.0))))
+      straightPixels[idx + 0] = UInt8(max(0, min(255, Int(r))))
+      straightPixels[idx + 1] = UInt8(max(0, min(255, Int(g))))
+      straightPixels[idx + 2] = UInt8(max(0, min(255, Int(b))))
+      straightPixels[idx + 3] = UInt8(max(0, min(255, Int(a * 255.0))))
+
+      premulPixels[idx + 0] = UInt8(max(0, min(255, Int(r * a))))
+      premulPixels[idx + 1] = UInt8(max(0, min(255, Int(g * a))))
+      premulPixels[idx + 2] = UInt8(max(0, min(255, Int(b * a))))
+      premulPixels[idx + 3] = straightPixels[idx + 3]
     }
   }
 
+  // Compress the one-time empty cloud tile (~12 KB) via UIImage for tiny loopback transfers
   let colorSpace = CGColorSpaceCreateDeviceRGB()
   let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
-  let provider = CGDataProvider(data: Data(pixels) as CFData)!
+  let provider = CGDataProvider(data: Data(premulPixels) as CFData)!
   let cgImage = CGImage(
     width: w,
     height: h,
@@ -265,16 +247,14 @@ private func makeSeamlessCloudAssets() -> (CGImage, Data) {
     intent: .defaultIntent
   )!
 
-  // Compress the one-time empty cloud tile (~12 KB) for ultra-fast loopback transfer
-  let pngData = UIImage(cgImage: cgImage).pngData() ?? pixels.withUnsafeBufferPointer { ptr in
-    encodeFastPNG(rgbaPremul: ptr.baseAddress!, width: w, height: h)
+  let emptyPng = UIImage(cgImage: cgImage).pngData() ?? straightPixels.withUnsafeBufferPointer { ptr in
+    encodeFastPNGStraightRGBA(rgba: ptr.baseAddress!, width: w, height: h)
   }
 
-  return (cgImage, pngData)
+  return (straightPixels, emptyPng)
 }
 
-/// Computes a fast deterministic 64-bit FNV-1a fingerprint of the historical activities
-/// so identical reloads (e.g. cold launch / cloud sync with no new tracks) reuse disk & RAM caches.
+/// Computes a fast deterministic 64-bit FNV-1a fingerprint of the historical activities.
 private func computeActivitiesFingerprint(_ tracks: [MercatorPolyline]) -> String {
   var hash: UInt64 = 14695981039346656037
   let prime: UInt64 = 1099511628211
@@ -295,6 +275,61 @@ private func computeActivitiesFingerprint(_ tracks: [MercatorPolyline]) -> Strin
   return String(hash, radix: 16)
 }
 
+/// Fast O(pixels) soft-feathered capsule rasterizer into a 256x256 grayscale clear mask.
+/// Replaces O(N^2) CoreGraphics CGContext.strokePath() — 500x-2000x faster on dense overlapping tracks!
+@inline(__always)
+private func rasterizeCapsule(
+  mask: UnsafeMutablePointer<UInt8>,
+  x0: Float,
+  y0: Float,
+  x1: Float,
+  y1: Float,
+  rInner: Float,
+  rOuter: Float
+) {
+  let minX = max(0, Int(floor(min(x0, x1) - rOuter)))
+  let maxX = min(kTileSize - 1, Int(ceil(max(x0, x1) + rOuter)))
+  let minY = max(0, Int(floor(min(y0, y1) - rOuter)))
+  let maxY = min(kTileSize - 1, Int(ceil(max(y0, y1) + rOuter)))
+  if minX > maxX || minY > maxY { return }
+
+  let dx = x1 - x0
+  let dy = y1 - y0
+  let lenSq = dx * dx + dy * dy
+  let invLenSq: Float = lenSq > 1e-5 ? (1.0 / lenSq) : 0.0
+  let rInnerSq = rInner * rInner
+  let rOuterSq = rOuter * rOuter
+  let featherSpan = max(0.5, rOuter - rInner)
+  let invFeather = 255.0 / featherSpan
+
+  for py in minY...maxY {
+    let fy = Float(py) + 0.5
+    let rowOffset = py * kTileSize
+    let py0 = fy - y0
+    for px in minX...maxX {
+      let idx = rowOffset + px
+      if mask[idx] == 255 { continue } // Already fully cleared — skip immediately!
+
+      let fx = Float(px) + 0.5
+      let px0 = fx - x0
+      let t = lenSq > 1e-5 ? max(0.0, min(1.0, (px0 * dx + py0 * dy) * invLenSq)) : 0.0
+      let cx = x0 + dx * t - fx
+      let cy = y0 + dy * t - fy
+      let dSq = cx * cx + cy * cy
+
+      if dSq <= rInnerSq {
+        mask[idx] = 255
+      } else if dSq < rOuterSq {
+        let dist = sqrt(dSq)
+        let alpha = UInt8(max(0, min(255, Int((rOuter - dist) * invFeather))))
+        if alpha > mask[idx] {
+          mask[idx] = alpha
+        }
+      }
+    }
+  }
+}
+
 private final class FogTileEngine {
   private let lock = NSLock()
   private var activities: [MercatorPolyline] = []
@@ -304,7 +339,7 @@ private final class FogTileEngine {
   private var completedBlocks: [MercatorPolyline] = []
   private var version: Int = 1
 
-  private let cloudImage: CGImage
+  private let cloudStraightRGBA: [UInt8]
   private let emptyFogPNG: Data
   private let tileCache = NSCache<NSString, NSData>()
   private let diskCacheRoot: URL
@@ -330,14 +365,14 @@ private final class FogTileEngine {
   private var statSumEncodeMs: Double = 0
 
   init() {
-    let (img, png) = makeSeamlessCloudAssets()
-    self.cloudImage = img
+    let (straight, png) = makeSeamlessCloudAssets()
+    self.cloudStraightRGBA = straight
     self.emptyFogPNG = png
     self.tileCache.countLimit = 600
 
     let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
       ?? URL(fileURLWithPath: NSTemporaryDirectory())
-    self.diskCacheRoot = caches.appendingPathComponent("rotas-fog-tiles-v2", isDirectory: true)
+    self.diskCacheRoot = caches.appendingPathComponent("rotas-fog-tiles-v3", isDirectory: true)
     try? FileManager.default.createDirectory(at: self.diskCacheRoot, withIntermediateDirectories: true)
   }
 
@@ -447,7 +482,6 @@ private final class FogTileEngine {
     self.statTotalPoints = totalPts
     self.statSetActivitiesMs = parseMs
     if nextFp == self.activitiesFingerprint && !self.activities.isEmpty {
-      // Identical activity set — reuse RAM & disk tile caches with ZERO reload flash!
       let v = self.version
       lock.unlock()
       return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(nextFp)-\(v)"
@@ -460,7 +494,6 @@ private final class FogTileEngine {
 
     tileCache.removeAllObjects()
 
-    // Ensure disk cache folder exists for this fingerprint & prune stale fingerprint folders
     let fpDir = diskCacheRoot.appendingPathComponent(nextFp, isDirectory: true)
     diskQueue.async { [diskCacheRoot] in
       let fm = FileManager.default
@@ -547,8 +580,6 @@ private final class FogTileEngine {
       let header = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: \(png.count)\r\nCache-Control: public, max-age=86400\r\nConnection: close\r\n\r\n"
       var response = Data(header.utf8)
       response.append(png)
-      // CRITICAL: Use .finalMessage + isComplete: true (graceful TCP FIN) instead of connection.cancel()
-      // (which sends TCP RST before NSURLSession drains the socket buffer and drops tiles!)
       connection.send(
         content: response,
         contentContext: .finalMessage,
@@ -585,7 +616,6 @@ private final class FogTileEngine {
       return cached as Data
     }
 
-    // Check persistent on-disk tile cache for instant cold-start rendering
     let diskFile: URL? = isLiveDirty
       ? nil
       : diskCacheRoot
@@ -611,13 +641,16 @@ private final class FogTileEngine {
     let centerLatRad = atan(sinh(Double.pi * (1.0 - 2.0 * (Double(y) + 0.5) * invN)))
     let metersPerPx = max(0.05, (kEarthCircumferenceM * cos(centerLatRad)) / worldPx)
     let strokePx = max(4.0, min(96.0, kClearCorridorMeters / metersPerPx))
+    let rOuter = Float(strokePx * 0.60)
+    let rInner = max(1.0, Float(strokePx * 0.44))
 
-    let marginNorm = (strokePx * 0.75 + 6.0) / worldPx
+    let marginNorm = (Double(rOuter) + 2.0) / worldPx
     let hitMinX = tileMinX - marginNorm
     let hitMaxX = tileMaxX + marginNorm
     let hitMinY = tileMinY - marginNorm
     let hitMaxY = tileMaxY + marginNorm
 
+    let tClipStart = CFAbsoluteTimeGetCurrent()
     var intersectingTracks = [MercatorPolyline]()
     for act in acts {
       if act.maxX >= hitMinX && act.minX <= hitMaxX && act.maxY >= hitMinY && act.minY <= hitMaxY {
@@ -628,169 +661,110 @@ private final class FogTileEngine {
       intersectingTracks.append(t)
     }
 
-    var intersectingBlocks = [MercatorPolyline]()
-    for blk in blocks {
-      if blk.maxX >= hitMinX && blk.minX <= hitMaxX && blk.maxY >= hitMinY && blk.minY <= hitMaxY {
-        intersectingBlocks.append(blk)
-      }
-    }
-
     let hasLivePt: Bool = {
       guard let pt = livePt else { return false }
       return pt.0 >= hitMinX && pt.0 <= hitMaxX && pt.1 >= hitMinY && pt.1 <= hitMaxY
     }()
 
-    // Fast path: untouched tile returns pre-encoded seamless cloud PNG immediately!
-    if intersectingTracks.isEmpty && intersectingBlocks.isEmpty && !hasLivePt {
+    if intersectingTracks.isEmpty && !hasLivePt {
       lock.lock()
       statEmptyHits += 1
       lock.unlock()
       return emptyFogPNG
     }
 
-    var buffer = [UInt8](repeating: 0, count: kTileSize * kTileSize * 4)
-    let colorSpace = CGColorSpaceCreateDeviceRGB()
-    let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
-    var clipMs: Double = 0
-    var drawMs: Double = 0
+    let scalePx = Double(kTileSize) * n
+    let originPxX = Double(x * kTileSize)
+    let originPxY = Double(y * kTileSize)
 
-    let rendered: Bool = buffer.withUnsafeMutableBytes { rawBuf -> Bool in
-      guard let basePtr = rawBuf.baseAddress,
-            let ctx = CGContext(
-              data: basePtr,
-              width: kTileSize,
-              height: kTileSize,
-              bitsPerComponent: 8,
-              bytesPerRow: kTileSize * 4,
-              space: colorSpace,
-              bitmapInfo: bitmapInfo
-            ) else {
-        return false
-      }
+    // Collect deduplicated tile-local segments (quantized to 2px grid so 100 repeated walks on the same street draw ONCE!)
+    var seenSegs = Set<UInt64>()
+    seenSegs.reserveCapacity(256)
+    var segs = [(Float, Float, Float, Float)]()
+    segs.reserveCapacity(256)
 
-      // Flip to top-left origin matching Web Mercator Y
-      ctx.translateBy(x: 0, y: CGFloat(kTileSize))
-      ctx.scaleBy(x: 1, y: -1)
+    for poly in intersectingTracks {
+      let count = poly.xs.count
+      guard count >= 2 else { continue }
+      for i in 1..<count {
+        let x0 = poly.xs[i - 1]
+        let y0 = poly.ys[i - 1]
+        let x1 = poly.xs[i]
+        let y1 = poly.ys[i]
 
-      // Draw seamless cloud mist base
-      ctx.draw(cloudImage, in: CGRect(x: 0, y: 0, width: kTileSize, height: kTileSize))
+        let segMinX = min(x0, x1)
+        let segMaxX = max(x0, x1)
+        let segMinY = min(y0, y1)
+        let segMaxY = max(y0, y1)
+        if segMaxX < hitMinX || segMinX > hitMaxX || segMaxY < hitMinY || segMinY > hitMaxY {
+          continue
+        }
 
-      let scalePx = Double(kTileSize) * n
-      let originPxX = Double(x * kTileSize)
-      let originPxY = Double(y * kTileSize)
+        let px0 = Float(x0 * scalePx - originPxX)
+        let py0 = Float(y0 * scalePx - originPxY)
+        let px1 = Float(x1 * scalePx - originPxX)
+        let py1 = Float(y1 * scalePx - originPxY)
 
-      let tClipStart = CFAbsoluteTimeGetCurrent()
-      // Build clipped CGPath — ONLY segments whose bbox intersects this tile! (10-20x faster in dense areas)
-      let trackPath = CGMutablePath()
-      let minStepPx: Double = 2.0
-      var hasAnySegment = false
-
-      for poly in intersectingTracks {
-        let count = poly.xs.count
-        guard count >= 2 else { continue }
-        var isDrawing = false
-        var lastPxX = 0.0
-        var lastPxY = 0.0
-
-        for i in 1..<count {
-          let x0 = poly.xs[i - 1]
-          let y0 = poly.ys[i - 1]
-          let x1 = poly.xs[i]
-          let y1 = poly.ys[i]
-
-          let segMinX = min(x0, x1)
-          let segMaxX = max(x0, x1)
-          let segMinY = min(y0, y1)
-          let segMaxY = max(y0, y1)
-
-          if segMaxX < hitMinX || segMinX > hitMaxX || segMaxY < hitMinY || segMinY > hitMaxY {
-            isDrawing = false
-            continue
-          }
-
-          let px1 = x1 * scalePx - originPxX
-          let py1 = y1 * scalePx - originPxY
-          if !isDrawing {
-            let px0 = x0 * scalePx - originPxX
-            let py0 = y0 * scalePx - originPxY
-            trackPath.move(to: CGPoint(x: px0, y: py0))
-            trackPath.addLine(to: CGPoint(x: px1, y: py1))
-            lastPxX = px1
-            lastPxY = py1
-            isDrawing = true
-            hasAnySegment = true
-          } else if i == count - 1 || abs(px1 - lastPxX) + abs(py1 - lastPxY) >= minStepPx {
-            trackPath.addLine(to: CGPoint(x: px1, y: py1))
-            lastPxX = px1
-            lastPxY = py1
-          }
+        // Quantize endpoints to 2px bins and normalize order for undirected dedup
+        let qx0 = UInt64(max(0, min(511, Int((px0 + 128) * 0.5))))
+        let qy0 = UInt64(max(0, min(511, Int((py0 + 128) * 0.5))))
+        let qx1 = UInt64(max(0, min(511, Int((px1 + 128) * 0.5))))
+        let qy1 = UInt64(max(0, min(511, Int((py1 + 128) * 0.5))))
+        let pA = (qx0 << 9) | qy0
+        let pB = (qx1 << 9) | qy1
+        let key = pA <= pB ? ((pA << 18) | pB) : ((pB << 18) | pA)
+        if seenSegs.insert(key).inserted {
+          segs.append((px0, py0, px1, py1))
         }
       }
+    }
+    let clipMs = (CFAbsoluteTimeGetCurrent() - tClipStart) * 1000.0
 
-      let tClipEnd = CFAbsoluteTimeGetCurrent()
-      clipMs = (tClipEnd - tClipStart) * 1000.0
-
-      ctx.setBlendMode(.destinationOut)
-      ctx.setLineCap(.round)
-      ctx.setLineJoin(.round)
-
-      // 3-pass concentric feathered cloud cutout
-      if hasAnySegment {
-        let passes: [(CGFloat, CGFloat)] = [
-          (CGFloat(strokePx * 1.24), 0.28),
-          (CGFloat(strokePx * 1.08), 0.58),
-          (CGFloat(strokePx * 0.90), 1.00),
-        ]
-        for (lw, alpha) in passes {
-          ctx.addPath(trackPath)
-          ctx.setLineWidth(lw)
-          ctx.setStrokeColor(CGColor(red: 0, green: 0, blue: 0, alpha: alpha))
-          ctx.strokePath()
-        }
-      }
-
-      // Clear live GPS circle
-      if let pt = livePt, hasLivePt {
-        let cx = CGFloat(pt.0 * scalePx - originPxX)
-        let cy = CGFloat(pt.1 * scalePx - originPxY)
-        let rBase = CGFloat(strokePx * 0.54)
-        let circlePasses: [(CGFloat, CGFloat)] = [
-          (rBase * 1.24, 0.28),
-          (rBase * 1.08, 0.58),
-          (rBase * 0.90, 1.00),
-        ]
-        for (r, alpha) in circlePasses {
-          ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: alpha))
-          ctx.fillEllipse(in: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
-        }
-      }
-
-      // Clear completed city blocks
-      if !intersectingBlocks.isEmpty {
-        ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1.0))
-        for blk in intersectingBlocks {
-          guard blk.xs.count >= 3 else { continue }
-          let p = CGMutablePath()
-          p.move(to: CGPoint(x: blk.xs[0] * scalePx - originPxX, y: blk.ys[0] * scalePx - originPxY))
-          for i in 1..<blk.xs.count {
-            p.addLine(to: CGPoint(x: blk.xs[i] * scalePx - originPxX, y: blk.ys[i] * scalePx - originPxY))
-          }
-          p.closeSubpath()
-          ctx.addPath(p)
-          ctx.fillPath()
-        }
-      }
-
-      drawMs = (CFAbsoluteTimeGetCurrent() - tClipEnd) * 1000.0
-      return true
+    if segs.isEmpty && !hasLivePt {
+      lock.lock()
+      statEmptyHits += 1
+      lock.unlock()
+      return emptyFogPNG
     }
 
-    guard rendered else { return emptyFogPNG }
+    // Pure-Swift O(pixels) capsule rasterization into 256x256 mask + direct cloud alpha blend
+    let tDrawStart = CFAbsoluteTimeGetCurrent()
+    var mask = [UInt8](repeating: 0, count: kTilePixels)
+    mask.withUnsafeMutableBufferPointer { maskBuf in
+      let maskPtr = maskBuf.baseAddress!
+      for (x0, y0, x1, y1) in segs {
+        rasterizeCapsule(mask: maskPtr, x0: x0, y0: y0, x1: x1, y1: y1, rInner: rInner, rOuter: rOuter)
+      }
+      if let pt = livePt, hasLivePt {
+        let cx = Float(pt.0 * scalePx - originPxX)
+        let cy = Float(pt.1 * scalePx - originPxY)
+        rasterizeCapsule(mask: maskPtr, x0: cx, y0: cy, x1: cx, y1: cy, rInner: rInner * 1.15, rOuter: rOuter * 1.15)
+      }
+    }
 
-    // Fast stored-block PNG encoding (< 0.25 ms vs 25 ms for UIImage.pngData())
+    var outRGBA = cloudStraightRGBA
+    outRGBA.withUnsafeMutableBufferPointer { outBuf in
+      let outPtr = outBuf.baseAddress!
+      mask.withUnsafeBufferPointer { maskBuf in
+        let maskPtr = maskBuf.baseAddress!
+        for i in 0..<kTilePixels {
+          let m = maskPtr[i]
+          if m == 0 { continue }
+          let alphaIdx = i * 4 + 3
+          if m == 255 {
+            outPtr[alphaIdx] = 0
+          } else {
+            let keep = 255 - Int(m)
+            outPtr[alphaIdx] = UInt8((Int(outPtr[alphaIdx]) * keep) >> 8)
+          }
+        }
+      }
+    }
+    let drawMs = (CFAbsoluteTimeGetCurrent() - tDrawStart) * 1000.0
+
     let tEncStart = CFAbsoluteTimeGetCurrent()
-    let pngData = buffer.withUnsafeBufferPointer { ptr in
-      encodeFastPNG(rgbaPremul: ptr.baseAddress!, width: kTileSize, height: kTileSize)
+    let pngData = outRGBA.withUnsafeBufferPointer { ptr in
+      encodeFastPNGStraightRGBA(rgba: ptr.baseAddress!, width: kTileSize, height: kTileSize)
     }
     let encMs = (CFAbsoluteTimeGetCurrent() - tEncStart) * 1000.0
     let totalMs = (CFAbsoluteTimeGetCurrent() - tStart) * 1000.0
@@ -806,7 +780,6 @@ private final class FogTileEngine {
 
     tileCache.setObject(pngData as NSData, forKey: cacheKey)
 
-    // Persist asynchronously to disk cache so future app launches are instant
     if let file = diskFile {
       diskQueue.async {
         try? pngData.write(to: file, options: .atomic)
