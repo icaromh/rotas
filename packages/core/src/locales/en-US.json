@@ -428,7 +428,12 @@
     "waypoint": "Waypoint",
     "distanceAway": "{{km}} km away from you",
     "startHere": "Start here",
-    "routeToHere": "Route to here"
+    "routeToHere": "Route to here",
+    "startNavigation": "Start navigation",
+    "routePreferences": "Route preferences",
+    "exportSection": "Export & share",
+    "exportGpx": "Export GPX",
+    "shareRouteLink": "Share route link"
   },
   "library": {
     "title": "My routes",

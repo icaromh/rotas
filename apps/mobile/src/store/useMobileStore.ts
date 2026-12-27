@@ -58,6 +58,7 @@ interface MobileStore {
   user: AuthUser | null;
   toast: ToastMessage | null;
   sportMode: SportMode;
+  plannerSport: SportMode;
   appendAppNameToStrava: boolean;
   fogMode: boolean;
   voiceGuidance: boolean;
@@ -91,6 +92,7 @@ interface MobileStore {
   showToast: (message: string, tone?: 'info' | 'success' | 'error') => void;
   clearToast: () => void;
   setSportMode: (mode: SportMode) => void;
+  setPlannerSport: (mode: SportMode) => void;
   setAppendAppNameToStrava: (enabled: boolean) => void;
   setFogMode: (fog: boolean) => void;
   setVoiceGuidance: (enabled: boolean) => void;
@@ -136,6 +138,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
   user: null,
   toast: null,
   sportMode: 'walk',
+  plannerSport: 'walk',
   appendAppNameToStrava: true,
   fogMode: true,
   voiceGuidance: true,
@@ -171,6 +174,10 @@ export const useMobileStore = create<MobileStore>((set) => ({
   setSportMode: (sportMode) => {
     set({ sportMode });
     void savePref('sportMode', sportMode).catch(() => {});
+  },
+  setPlannerSport: (plannerSport) => {
+    set({ plannerSport });
+    void savePref('plannerSport', plannerSport).catch(() => {});
   },
   setAppendAppNameToStrava: (appendAppNameToStrava) => {
     set({ appendAppNameToStrava });
@@ -234,6 +241,12 @@ export const useMobileStore = create<MobileStore>((set) => ({
         prefs.sportMode === 'bike' || prefs.sportMode === 'walk' || prefs.sportMode === 'run'
           ? prefs.sportMode
           : s.sportMode,
+      plannerSport:
+        prefs.plannerSport === 'bike' ||
+        prefs.plannerSport === 'walk' ||
+        prefs.plannerSport === 'run'
+          ? prefs.plannerSport
+          : s.plannerSport,
       appendAppNameToStrava:
         prefs.appendAppNameToStrava !== undefined
           ? prefs.appendAppNameToStrava === 'true'

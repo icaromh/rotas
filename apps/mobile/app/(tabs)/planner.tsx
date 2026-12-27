@@ -17,7 +17,7 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { encodeRoute, haversineMeters } from '@rotas/core';
 import { RotasMap, type FocusTarget, type RotasMapRef } from '../../src/map/RotasMap';
-import { useMobileStore, type SavedPlace } from '../../src/store/useMobileStore';
+import { useMobileStore, type SavedPlace, type SportMode } from '../../src/store/useMobileStore';
 import { getCurrentFix, subscribeDeviceHeading } from '../../src/location/backgroundGps';
 import {
   PlanCancelledError,
@@ -58,7 +58,8 @@ export default function PlannerScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const fogMode = useMobileStore((s) => s.fogMode);
-  const sportMode = useMobileStore((s) => s.sportMode);
+  const plannerSport = useMobileStore((s) => s.plannerSport);
+  const setPlannerSport = useMobileStore((s) => s.setPlannerSport);
   const appendAppNameToStrava = useMobileStore((s) => s.appendAppNameToStrava);
   const activities = useMobileStore((s) => s.activities);
   const livePosition = useMobileStore((s) => s.livePosition);
@@ -101,7 +102,9 @@ export default function PlannerScreen() {
   const [isSavingRoute, setIsSavingRoute] = useState(false);
   const [savedRouteId, setSavedRouteId] = useState<string | null>(null);
   const [isPlanning, setIsPlanning] = useState(false);
-  const resultSnapPoints = useMemo(() => ['32%', '68%'], []);
+  const [showSportPicker, setShowSportPicker] = useState(false);
+  const [showTuneOptions, setShowTuneOptions] = useState(false);
+  const resultSnapPoints = useMemo(() => ['28%', '64%'], []);
   const [isLocating, setIsLocating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
@@ -116,6 +119,7 @@ export default function PlannerScreen() {
     const r = pendingPreviewRoute;
     setPendingPreviewRoute(null);
     setTappedWaypoint(null);
+    setPlannerSport(r.sport);
     setSavedRouteId(r.isSavedPlan === false ? null : r.id);
     setPlannedRoute({
       name: r.name,
@@ -136,7 +140,7 @@ export default function PlannerScreen() {
     setTimeout(() => {
       mapRef.current?.fitBounds(r.path);
     }, 120);
-  }, [pendingPreviewRoute, setPendingPreviewRoute, setActiveLiveRoute]);
+  }, [pendingPreviewRoute, setPendingPreviewRoute, setActiveLiveRoute, setPlannerSport]);
 
   useEffect(() => {
     return subscribeDeviceHeading((deg) => {
@@ -218,8 +222,9 @@ export default function PlannerScreen() {
     }
   };
 
-  const handlePlanRoute = async (overrideDest?: LatLngPoint) => {
+  const handlePlanRoute = async (overrideDest?: LatLngPoint, overrideSport?: SportMode) => {
     if (isPlanning) return;
+    const activeSport = overrideSport ?? plannerSport;
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const controller = new AbortController();
     planAbortRef.current = controller;
@@ -235,7 +240,7 @@ export default function PlannerScreen() {
       if (mode === 'draw') {
         result = await generateAreaRoute({
           polygon: drawPoints,
-          sport: sportMode,
+          sport: activeSport,
           activities,
           signal: controller.signal,
         });
@@ -248,14 +253,14 @@ export default function PlannerScreen() {
         result = await generateNavigationRoute({
           start: origin,
           destination: targetDest,
-          sport: sportMode,
+          sport: activeSport,
           signal: controller.signal,
         });
       } else {
         result = await generateGapFillRoute({
           start: gapFillCenter,
           targetKm,
-          sport: sportMode,
+          sport: activeSport,
           activities,
           signal: controller.signal,
         });
@@ -269,7 +274,7 @@ export default function PlannerScreen() {
         path: result.path,
         distanceKm: result.distanceKm,
         destination: result.path[result.path.length - 1] ?? null,
-        sport: sportMode,
+        sport: activeSport,
       });
       mapRef.current?.fitBounds(result.path);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -321,6 +326,31 @@ export default function PlannerScreen() {
     planAbortRef.current?.abort();
   };
 
+  const handleSwitchPostPlanSport = (nextSport: SportMode) => {
+    if (nextSport === plannerSport) return;
+    void Haptics.selectionAsync();
+    setPlannerSport(nextSport);
+    const canReplan =
+      mode === 'gapFill' ||
+      (mode === 'draw' && drawPoints.length >= 3) ||
+      (mode === 'navigate' && destination !== null);
+    if (canReplan) {
+      void handlePlanRoute(undefined, nextSport);
+    } else if (plannedRoute) {
+      // Loaded saved/recorded route: update ETA for the newly selected sport immediately
+      const speedKmh = nextSport === 'bike' ? 16 : nextSport === 'run' ? 10 : 5;
+      const estimatedMinutes = Math.max(1, Math.round((plannedRoute.distanceKm / speedKmh) * 60));
+      setPlannedRoute({ ...plannedRoute, estimatedMinutes });
+      setActiveLiveRoute({
+        name: plannedRoute.name,
+        path: plannedRoute.path,
+        distanceKm: plannedRoute.distanceKm,
+        destination: plannedRoute.path[plannedRoute.path.length - 1] ?? null,
+        sport: nextSport,
+      });
+    }
+  };
+
   const handleGoLive = () => {
     if (plannedRoute) {
       setActiveLiveRoute({
@@ -328,7 +358,7 @@ export default function PlannerScreen() {
         path: plannedRoute.path,
         distanceKm: plannedRoute.distanceKm,
         destination: plannedRoute.path[plannedRoute.path.length - 1] ?? null,
-        sport: sportMode,
+        sport: plannerSport,
       });
     }
     router.push('/(tabs)/live');
@@ -343,7 +373,7 @@ export default function PlannerScreen() {
         plannedRoute.path.map((p, idx) => ({ lat: p.lat, lng: p.lng, ts: now + idx * 5000 })),
         {
           name: plannedRoute.name,
-          sport: sportMode,
+          sport: plannerSport,
           appendAppName: appendAppNameToStrava,
         },
       );
@@ -377,7 +407,7 @@ export default function PlannerScreen() {
       await savePlannedRoute({
         id,
         name: finalName,
-        sport: sportMode,
+        sport: plannerSport,
         distanceKm: plannedRoute.distanceKm,
         estimatedMinutes: plannedRoute.estimatedMinutes,
         path: plannedRoute.path,
@@ -390,7 +420,7 @@ export default function PlannerScreen() {
         path: plannedRoute.path,
         distanceKm: plannedRoute.distanceKm,
         destination: plannedRoute.path[plannedRoute.path.length - 1] ?? null,
-        sport: sportMode,
+        sport: plannerSport,
       });
       showToast(t('library.routeSaved'), 'success');
     } finally {
@@ -558,12 +588,12 @@ export default function PlannerScreen() {
         </GlassStack>
       </SafeAreaView>
 
-      {/* Bottom Dock: Preview Player OR Planned Result OR Waypoint Card OR Clean A->B Sheet */}
+      {/* Bottom Dock: Preview Player OR Planned Result OR Waypoint Card OR Clean 3-Tier Pre-Plan Sheet */}
       {plannedRoute && isPreviewing ? (
         <RoutePreviewPlayer
           routeName={plannedRoute.name}
           path={plannedRoute.path}
-          sport={sportMode}
+          sport={plannerSport}
           onPositionChange={handlePreviewPositionChange}
           onClose={() => {
             setIsPreviewing(false);
@@ -584,6 +614,7 @@ export default function PlannerScreen() {
             contentContainerStyle={styles.resultSheetContent}
             showsVerticalScrollIndicator={false}
           >
+            {/* Header: Route title + stats + quiet Bookmark & Close icon buttons */}
             <View style={styles.previewHeader}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.previewTitle} numberOfLines={1}>
@@ -594,117 +625,192 @@ export default function PlannerScreen() {
                   {plannedRoute.newKm > 0 ? ` · ${plannedRoute.newKm.toFixed(1)} km new` : ''}
                 </Text>
               </View>
-              <Pressable onPress={handleClearPlan} style={styles.resetChip}>
-                <Ionicons name="refresh" size={14} color="#1c1917" />
-                <Text style={styles.resetChipLabel}>{t('results.newPlan')}</Text>
+              <Pressable
+                onPress={handleSavePlannedRoute}
+                disabled={isSavingRoute}
+                accessibilityLabel={savedRouteId ? t('library.saved') : t('library.save')}
+                style={[styles.headerIconBtn, savedRouteId && styles.headerIconBtnSaved]}
+              >
+                {isSavingRoute ? (
+                  <ActivityIndicator size="small" color={savedRouteId ? '#ffffff' : '#1c1917'} />
+                ) : (
+                  <Ionicons
+                    name={savedRouteId ? 'bookmark' : 'bookmark-outline'}
+                    size={17}
+                    color={savedRouteId ? '#ffffff' : '#1c1917'}
+                  />
+                )}
+              </Pressable>
+              <Pressable
+                onPress={handleClearPlan}
+                accessibilityLabel={t('results.newPlan')}
+                style={styles.headerIconBtn}
+              >
+                <Ionicons name="close" size={18} color="#1c1917" />
               </Pressable>
             </View>
 
-            <Pressable onPress={handleGoLive} style={styles.goLiveBtn}>
-              <Ionicons name="navigate" size={17} color="#ffffff" />
-              <Text style={styles.goLiveLabel}>{t('results.navigateLive')}</Text>
-            </Pressable>
-
-            <View style={styles.actionRow}>
+            {/* Collapsed Primary Row: ONLY 1 bold CTA + 1 quiet secondary */}
+            <View style={styles.heroActionRow}>
+              <Pressable onPress={handleGoLive} style={styles.heroPrimaryBtn}>
+                <Ionicons name="navigate" size={17} color="#ffffff" />
+                <Text style={styles.goLiveLabel}>{t('plannerUi.startNavigation')}</Text>
+              </Pressable>
               <Pressable
                 onPress={() => {
+                  void Haptics.selectionAsync();
                   setIsPreviewing(true);
                   mapRef.current?.fitBounds(plannedRoute.path);
                 }}
-                style={[styles.secondaryPill, { backgroundColor: '#e5efe4' }]}
+                style={styles.heroSecondaryBtn}
               >
                 <Ionicons name="play-circle-outline" size={17} color="#2f4c2c" />
-                <Text style={[styles.secondaryPillLabel, { color: '#2f4c2c' }]}>
-                  {t('mobile.preview')}
-                </Text>
+                <Text style={styles.heroSecondaryLabel}>{t('mobile.preview')}</Text>
               </Pressable>
-              <AsyncButton
-                label={savedRouteId ? t('library.saved') : t('library.save')}
-                loading={isSavingRoute}
-                onPress={handleSavePlannedRoute}
-                style={[
-                  styles.secondaryPill,
-                  savedRouteId ? { backgroundColor: '#4a6b46' } : { backgroundColor: '#eae6dc' },
-                ]}
-                textStyle={[
-                  styles.secondaryPillLabel,
-                  { color: savedRouteId ? '#ffffff' : '#1c1917' },
-                ]}
-                spinnerColor={savedRouteId ? '#ffffff' : '#1c1917'}
-                icon={
-                  <Ionicons
-                    name={savedRouteId ? 'bookmark' : 'bookmark-outline'}
-                    size={16}
-                    color={savedRouteId ? '#ffffff' : '#1c1917'}
+            </View>
+
+            {/* Expanded Section 1: Switch Sport (re-plans for new sport) */}
+            <View style={styles.expandedSection}>
+              <Text style={styles.sectionCaption}>{t('sport.title')}</Text>
+              <View style={styles.sportSegBar}>
+                {(
+                  [
+                    {
+                      id: 'walk' as const,
+                      icon: 'walk-outline' as const,
+                      label: t('nav.sport.walk'),
+                    },
+                    {
+                      id: 'run' as const,
+                      icon: 'fitness-outline' as const,
+                      label: t('nav.sport.run'),
+                    },
+                    {
+                      id: 'bike' as const,
+                      icon: 'bicycle-outline' as const,
+                      label: t('nav.sport.bike'),
+                    },
+                  ] as const
+                ).map((sp) => {
+                  const active = plannerSport === sp.id;
+                  return (
+                    <Pressable
+                      key={sp.id}
+                      onPress={() => handleSwitchPostPlanSport(sp.id)}
+                      style={[styles.sportSegBtn, active && styles.sportSegBtnActive]}
+                    >
+                      <Ionicons name={sp.icon} size={15} color={active ? '#ffffff' : '#44403c'} />
+                      <Text
+                        style={[styles.sportSegLabel, active && styles.sportSegLabelActive]}
+                        numberOfLines={1}
+                      >
+                        {sp.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Expanded Section 2: Collapsible Route Preferences (quiet row, not a bold CTA) */}
+            <View style={styles.groupedCard}>
+              <Pressable
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setShowTuneOptions((v) => !v);
+                }}
+                style={styles.listRow}
+              >
+                <Ionicons name="options-outline" size={18} color="#44403c" />
+                <Text style={styles.listRowLabel}>{t('plannerUi.routePreferences')}</Text>
+                <Ionicons
+                  name={showTuneOptions ? 'chevron-up' : 'chevron-down'}
+                  size={16}
+                  color="#78716c"
+                />
+              </Pressable>
+
+              {showTuneOptions && (
+                <View style={styles.tuneInlineBody}>
+                  <View style={styles.tuneRow}>
+                    <Text style={styles.tuneItemLabel}>{t('preferences.avoidCompleted')}</Text>
+                    <Switch
+                      value={avoidCompleted}
+                      onValueChange={setAvoidCompleted}
+                      trackColor={{ true: '#4a6b46' }}
+                    />
+                  </View>
+                  <View style={styles.tuneRow}>
+                    <Text style={styles.tuneItemLabel}>{t('preferences.closeLoop')}</Text>
+                    <Switch
+                      value={closeLoop}
+                      onValueChange={setCloseLoop}
+                      trackColor={{ true: '#4a6b46' }}
+                    />
+                  </View>
+                  <View style={styles.tuneRow}>
+                    <Text style={styles.tuneItemLabel}>
+                      {t('preferences.routeBuffer')} ({bufferMeters} m)
+                    </Text>
+                    <View style={styles.tuneStepper}>
+                      <Pressable
+                        onPress={() => setBufferMeters(Math.max(0, bufferMeters - 5))}
+                        style={styles.tuneStepBtn}
+                      >
+                        <Ionicons name="remove" size={14} color="#1c1917" />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => setBufferMeters(Math.min(100, bufferMeters + 5))}
+                        style={styles.tuneStepBtn}
+                      >
+                        <Ionicons name="add" size={14} color="#1c1917" />
+                      </Pressable>
+                    </View>
+                  </View>
+                  <AsyncButton
+                    label={t('mobile.replanWithChanges')}
+                    loading={isPlanning}
+                    onPress={() => handlePlanRoute()}
+                    style={styles.replanOutlineBtn}
+                    textStyle={styles.replanOutlineLabel}
+                    spinnerColor="#2f4c2c"
                   />
-                }
-              />
-            </View>
-
-            {/* Expanded controls revealed by dragging the sheet up */}
-            <View style={styles.actionRow}>
-              <AsyncButton
-                label="GPX"
-                loading={isExporting}
-                onPress={handleExportGpx}
-                style={[styles.secondaryPill, { backgroundColor: '#1c1917' }]}
-                icon={<Ionicons name="download-outline" size={16} color="#ffffff" />}
-              />
-              <AsyncButton
-                label={t('mobile.share')}
-                loading={isSharing}
-                onPress={handleShareRoute}
-                style={[styles.secondaryPill, { backgroundColor: '#eae6dc' }]}
-                textStyle={[styles.secondaryPillLabel, { color: '#1c1917' }]}
-                spinnerColor="#1c1917"
-                icon={<Ionicons name="share-outline" size={16} color="#1c1917" />}
-              />
-            </View>
-
-            <View style={styles.tuneBox}>
-              <Text style={styles.tuneSectionTitle}>{t('mobile.tuneRoute')}</Text>
-              <View style={styles.tuneRow}>
-                <Text style={styles.tuneItemLabel}>{t('preferences.avoidCompleted')}</Text>
-                <Switch
-                  value={avoidCompleted}
-                  onValueChange={setAvoidCompleted}
-                  trackColor={{ true: '#4a6b46' }}
-                />
-              </View>
-              <View style={styles.tuneRow}>
-                <Text style={styles.tuneItemLabel}>{t('preferences.closeLoop')}</Text>
-                <Switch
-                  value={closeLoop}
-                  onValueChange={setCloseLoop}
-                  trackColor={{ true: '#4a6b46' }}
-                />
-              </View>
-              <View style={styles.tuneRow}>
-                <Text style={styles.tuneItemLabel}>
-                  {t('preferences.routeBuffer')} ({bufferMeters} m)
-                </Text>
-                <View style={styles.tuneStepper}>
-                  <Pressable
-                    onPress={() => setBufferMeters(Math.max(0, bufferMeters - 5))}
-                    style={styles.tuneStepBtn}
-                  >
-                    <Ionicons name="remove" size={14} color="#1c1917" />
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setBufferMeters(Math.min(100, bufferMeters + 5))}
-                    style={styles.tuneStepBtn}
-                  >
-                    <Ionicons name="add" size={14} color="#1c1917" />
-                  </Pressable>
                 </View>
+              )}
+            </View>
+
+            {/* Expanded Section 3: Export & Share (standard iOS grouped list rows) */}
+            <View style={styles.expandedSection}>
+              <Text style={styles.sectionCaption}>{t('plannerUi.exportSection')}</Text>
+              <View style={styles.groupedCard}>
+                <Pressable
+                  onPress={() => void handleExportGpx()}
+                  disabled={isExporting}
+                  style={styles.listRow}
+                >
+                  {isExporting ? (
+                    <ActivityIndicator size="small" color="#44403c" />
+                  ) : (
+                    <Ionicons name="download-outline" size={18} color="#44403c" />
+                  )}
+                  <Text style={styles.listRowLabel}>{t('plannerUi.exportGpx')}</Text>
+                  <Ionicons name="chevron-forward" size={16} color="#a8a29e" />
+                </Pressable>
+                <View style={styles.listDivider} />
+                <Pressable
+                  onPress={() => void handleShareRoute()}
+                  disabled={isSharing}
+                  style={styles.listRow}
+                >
+                  {isSharing ? (
+                    <ActivityIndicator size="small" color="#44403c" />
+                  ) : (
+                    <Ionicons name="share-outline" size={18} color="#44403c" />
+                  )}
+                  <Text style={styles.listRowLabel}>{t('plannerUi.shareRouteLink')}</Text>
+                  <Ionicons name="chevron-forward" size={16} color="#a8a29e" />
+                </Pressable>
               </View>
-              <AsyncButton
-                label={t('mobile.replanWithChanges')}
-                loading={isPlanning}
-                onPress={() => handlePlanRoute()}
-                style={styles.replanBtn}
-                textStyle={{ fontSize: 13 }}
-              />
             </View>
           </BottomSheetScrollView>
         </BottomSheet>
@@ -766,55 +872,117 @@ export default function PlannerScreen() {
           </View>
         </View>
       ) : (
-        /* Clean Komoot-style A->B + Mode Dock (Screenshot 4) */
+        /* Clean 3-Tier Pre-Plan Sheet: Header (Mode + Sport) -> Single Mode Slot -> Primary CTA */
         <View style={styles.dock}>
-          {/* Mode Selector Pills */}
-          <View style={styles.modeRow}>
-            {(
-              [
-                {
-                  id: 'navigate' as const,
-                  icon: 'navigate-outline' as const,
-                  label: t('navigate.toolbarButton'),
-                },
-                {
-                  id: 'gapFill' as const,
-                  icon: 'sparkles-outline' as const,
-                  label: t('gapFill.toolbarButton'),
-                },
-                {
-                  id: 'draw' as const,
-                  icon: 'pencil-outline' as const,
-                  label: t('toolbar.drawArea'),
-                },
-              ] as const
-            ).map((m) => {
-              const active = mode === m.id;
-              return (
-                <Pressable
-                  key={m.id}
-                  onPress={() => {
-                    void Haptics.selectionAsync();
-                    setMode(m.id);
-                    setTappedWaypoint(null);
-                    if (m.id !== 'draw') setDrawPoints([]);
-                  }}
-                  style={[styles.modeChip, active && styles.modeChipActive]}
-                >
-                  <Ionicons name={m.icon} size={14} color={active ? '#ffffff' : '#1c1917'} />
-                  <Text style={[styles.modeChipText, active && styles.modeChipTextActive]}>
-                    {m.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
+          {/* Tier 1: Mode segmented control + compact independent Sport pill */}
+          <View style={styles.prePlanHeader}>
+            <View style={styles.modeSegWrap}>
+              {(
+                [
+                  { id: 'gapFill' as const, label: t('gapFill.toolbarButton') },
+                  { id: 'draw' as const, label: t('toolbar.drawArea') },
+                  { id: 'navigate' as const, label: t('navigate.toolbarButton') },
+                ] as const
+              ).map((m) => {
+                const active = mode === m.id;
+                return (
+                  <Pressable
+                    key={m.id}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setMode(m.id);
+                      setTappedWaypoint(null);
+                      setShowSportPicker(false);
+                      if (m.id !== 'draw') setDrawPoints([]);
+                    }}
+                    style={[styles.modeSegBtn, active && styles.modeSegBtnActive]}
+                  >
+                    <Text
+                      style={[styles.modeSegText, active && styles.modeSegTextActive]}
+                      numberOfLines={1}
+                    >
+                      {m.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setShowSportPicker((v) => !v);
+              }}
+              style={[styles.sportTriggerPill, showSportPicker && styles.sportTriggerPillOpen]}
+              accessibilityLabel={t('sport.title')}
+            >
+              <Ionicons
+                name={
+                  plannerSport === 'bike'
+                    ? 'bicycle-outline'
+                    : plannerSport === 'run'
+                      ? 'fitness-outline'
+                      : 'walk-outline'
+                }
+                size={16}
+                color={showSportPicker ? '#ffffff' : '#2f4c2c'}
+              />
+              <Ionicons
+                name={showSportPicker ? 'chevron-up' : 'chevron-down'}
+                size={12}
+                color={showSportPicker ? '#ffffff' : '#57534e'}
+              />
+            </Pressable>
           </View>
 
+          {showSportPicker && (
+            <View style={styles.sportSegBar}>
+              {(
+                [
+                  {
+                    id: 'walk' as const,
+                    icon: 'walk-outline' as const,
+                    label: t('nav.sport.walk'),
+                  },
+                  {
+                    id: 'run' as const,
+                    icon: 'fitness-outline' as const,
+                    label: t('nav.sport.run'),
+                  },
+                  {
+                    id: 'bike' as const,
+                    icon: 'bicycle-outline' as const,
+                    label: t('nav.sport.bike'),
+                  },
+                ] as const
+              ).map((sp) => {
+                const active = plannerSport === sp.id;
+                return (
+                  <Pressable
+                    key={sp.id}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setPlannerSport(sp.id);
+                      setShowSportPicker(false);
+                    }}
+                    style={[styles.sportSegBtn, active && styles.sportSegBtnActive]}
+                  >
+                    <Ionicons name={sp.icon} size={15} color={active ? '#ffffff' : '#44403c'} />
+                    <Text
+                      style={[styles.sportSegLabel, active && styles.sportSegLabelActive]}
+                      numberOfLines={1}
+                    >
+                      {sp.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Tier 2: Single focused mode slot */}
           {mode === 'navigate' && (
             <>
-              <Text style={styles.promptText}>{t('plannerUi.tapOrSearchPrompt')}</Text>
-
-              {/* A: Start pill */}
               <View style={styles.abRow}>
                 <Pressable onPress={() => setSearchModalTarget('start')} style={styles.abInputPill}>
                   <View style={[styles.abBadge, { backgroundColor: '#4a6b46' }]}>
@@ -835,7 +1003,6 @@ export default function PlannerScreen() {
                 )}
               </View>
 
-              {/* B: Destination pill */}
               <View style={styles.abRow}>
                 <Pressable
                   onPress={() => setSearchModalTarget('destination')}
@@ -872,121 +1039,99 @@ export default function PlannerScreen() {
               </View>
 
               {destination && (
-                <>
-                  <View style={styles.chipRow}>
-                    {[
-                      { val: 2 as const, label: t('mobile.detourDirect') },
-                      { val: 5 as const, label: t('mobile.detourBalanced') },
-                      { val: 10 as const, label: t('mobile.detourExplore') },
-                    ].map((opt) => (
-                      <Pressable
-                        key={opt.val}
-                        onPress={() => setNoveltyPenalty(opt.val)}
+                <View style={styles.chipRow}>
+                  {[
+                    { val: 2 as const, label: t('mobile.detourDirect') },
+                    { val: 5 as const, label: t('mobile.detourBalanced') },
+                    { val: 10 as const, label: t('mobile.detourExplore') },
+                  ].map((opt) => (
+                    <Pressable
+                      key={opt.val}
+                      onPress={() => setNoveltyPenalty(opt.val)}
+                      style={[styles.distChip, noveltyPenalty === opt.val && styles.distChipActive]}
+                    >
+                      <Text
                         style={[
-                          styles.distChip,
-                          noveltyPenalty === opt.val && styles.distChipActive,
+                          styles.distChipLabel,
+                          noveltyPenalty === opt.val && styles.distChipLabelActive,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.distChipLabel,
-                            noveltyPenalty === opt.val && styles.distChipLabelActive,
-                          ]}
-                        >
-                          {opt.label}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  <AsyncButton
-                    label={t('toolbar.plan')}
-                    loading={isPlanning}
-                    onPress={() => handlePlanRoute()}
-                    style={styles.planPillBtn}
-                    textStyle={styles.planLabel}
-                  />
-                </>
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
               )}
             </>
           )}
 
           {mode === 'gapFill' && (
-            <>
-              <View style={styles.chipRow}>
-                {GAP_DISTANCES.map((km) => (
-                  <Pressable
-                    key={km}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setTargetKm(km);
-                      setFocusTarget({
-                        lat: gapFillCenter.lat,
-                        lng: gapFillCenter.lng,
-                        zoom: zoomForGapKm(km),
-                        nonce: Date.now(),
-                      });
-                    }}
-                    style={[styles.distChip, targetKm === km && styles.distChipActive]}
+            <View style={styles.chipRow}>
+              {GAP_DISTANCES.map((km) => (
+                <Pressable
+                  key={km}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setTargetKm(km);
+                    setFocusTarget({
+                      lat: gapFillCenter.lat,
+                      lng: gapFillCenter.lng,
+                      zoom: zoomForGapKm(km),
+                      nonce: Date.now(),
+                    });
+                  }}
+                  style={[styles.distChip, targetKm === km && styles.distChipActive]}
+                >
+                  <Text
+                    style={[styles.distChipLabel, targetKm === km && styles.distChipLabelActive]}
                   >
-                    <Text
-                      style={[styles.distChipLabel, targetKm === km && styles.distChipLabelActive]}
-                    >
-                      ~{km} km
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Text style={styles.hintText}>{t('mobile.tapCircleMoveHint')}</Text>
-              <AsyncButton
-                label={t('toolbar.plan')}
-                loading={isPlanning}
-                onPress={() => handlePlanRoute()}
-                style={styles.planPillBtn}
-                textStyle={styles.planLabel}
-              />
-            </>
+                    {km} km
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
           )}
 
-          {mode === 'draw' && (
-            <>
-              <Text style={styles.hintText}>
-                {drawPoints.length < 3
-                  ? t('mobile.tapAreaPoints', { count: drawPoints.length })
-                  : t('mobile.areaPointsReady', { count: drawPoints.length })}
-              </Text>
-              {drawPoints.length > 0 && (
-                <View style={styles.drawActionsRow}>
-                  <Pressable
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setDrawPoints((p) => p.slice(0, -1));
-                    }}
-                    style={styles.drawActionBtn}
-                  >
-                    <Ionicons name="arrow-undo-outline" size={16} color="#1c1917" />
-                    <Text style={styles.drawActionLabel}>{t('draw.deleteLastPoint')}</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setDrawPoints([]);
-                    }}
-                    style={styles.drawClearBtn}
-                  >
-                    <Ionicons name="trash-outline" size={15} color="#b91c1c" />
-                    <Text style={styles.drawClearLabel}>{t('plannerUi.clear')}</Text>
-                  </Pressable>
+          {mode === 'draw' &&
+            (drawPoints.length === 0 ? (
+              <Text style={styles.hintText}>{t('mobile.tapAreaPoints', { count: 0 })}</Text>
+            ) : (
+              <View style={styles.drawActionsRow}>
+                <View style={styles.drawCountPill}>
+                  <Text style={styles.drawCountText}>{drawPoints.length} pts</Text>
                 </View>
-              )}
-              <AsyncButton
-                label={t('toolbar.plan')}
-                loading={isPlanning}
-                disabled={drawPoints.length < 3}
-                onPress={() => handlePlanRoute()}
-                style={styles.planPillBtn}
-                textStyle={styles.planLabel}
-              />
-            </>
+                <Pressable
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setDrawPoints((p) => p.slice(0, -1));
+                  }}
+                  style={styles.drawActionBtn}
+                >
+                  <Ionicons name="arrow-undo-outline" size={16} color="#1c1917" />
+                  <Text style={styles.drawActionLabel}>{t('draw.deleteLastPoint')}</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setDrawPoints([]);
+                  }}
+                  style={styles.drawClearBtn}
+                >
+                  <Ionicons name="trash-outline" size={15} color="#b91c1c" />
+                </Pressable>
+              </View>
+            ))}
+
+          {/* Tier 3: Single Primary CTA */}
+          {(mode !== 'navigate' || destination !== null) && (
+            <AsyncButton
+              label={t('toolbar.plan')}
+              loading={isPlanning}
+              disabled={mode === 'draw' && drawPoints.length < 3}
+              onPress={() => handlePlanRoute()}
+              style={styles.planPillBtn}
+              textStyle={styles.planLabel}
+            />
           )}
         </View>
       )}
@@ -1065,27 +1210,65 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 8,
   },
-  modeRow: { flexDirection: 'row', gap: 6 },
-  modeChip: {
+  prePlanHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  modeSegWrap: {
     flex: 1,
-    height: 36,
-    borderRadius: 999,
+    flexDirection: 'row',
     backgroundColor: '#eae6dc',
+    borderRadius: 999,
+    padding: 3,
+    gap: 2,
+  },
+  modeSegBtn: {
+    flex: 1,
+    height: 32,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  modeSegBtnActive: { backgroundColor: '#1c1917' },
+  modeSegText: { fontSize: 12, fontWeight: '700', color: '#44403c' },
+  modeSegTextActive: { color: '#ffffff' },
+  sportTriggerPill: {
+    height: 38,
+    paddingHorizontal: 11,
+    borderRadius: 999,
+    backgroundColor: '#e5efe4',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  sportTriggerPillOpen: { backgroundColor: '#4a6b46' },
+  sportSegBar: {
+    flexDirection: 'row',
+    backgroundColor: '#eae6dc',
+    borderRadius: 999,
+    padding: 3,
+    gap: 3,
+  },
+  sportSegBtn: {
+    flex: 1,
+    height: 34,
+    borderRadius: 999,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
   },
-  modeChipActive: { backgroundColor: '#1c1917' },
-  modeChipText: { fontSize: 12, fontWeight: '700', color: '#1c1917' },
-  modeChipTextActive: { color: '#ffffff' },
-  promptText: {
-    textAlign: 'center',
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#57534e',
-    marginVertical: 2,
+  sportSegBtnActive: { backgroundColor: '#4a6b46' },
+  sportSegLabel: { fontSize: 12, fontWeight: '700', color: '#44403c' },
+  sportSegLabelActive: { color: '#ffffff' },
+  drawCountPill: {
+    height: 40,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: '#eae6dc',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  drawCountText: { fontSize: 12, fontWeight: '800', color: '#44403c' },
   abRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   abInputPill: {
     flex: 1,
@@ -1178,16 +1361,72 @@ const styles = StyleSheet.create({
   previewHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   previewTitle: { fontSize: 16, fontWeight: '800', color: '#1c1917' },
   previewSub: { fontSize: 12, color: '#57534e', marginTop: 2 },
-  resetChip: {
+  headerIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#eae6dc',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerIconBtnSaved: { backgroundColor: '#4a6b46' },
+  heroActionRow: { flexDirection: 'row', gap: 8 },
+  heroPrimaryBtn: {
+    flex: 1.65,
+    height: 48,
+    borderRadius: 999,
+    backgroundColor: '#4a6b46',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: '#eae6dc',
+    justifyContent: 'center',
+    gap: 6,
   },
-  resetChipLabel: { fontSize: 12, fontWeight: '700', color: '#1c1917' },
+  heroSecondaryBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 999,
+    backgroundColor: '#e5efe4',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  heroSecondaryLabel: { fontSize: 14, fontWeight: '700', color: '#2f4c2c' },
+  expandedSection: { gap: 6 },
+  sectionCaption: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#78716c',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    paddingLeft: 4,
+  },
+  groupedCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  listRowLabel: { flex: 1, fontSize: 14, fontWeight: '600', color: '#1c1917' },
+  listDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: '#e7e5e4',
+    marginLeft: 42,
+  },
+  tuneInlineBody: {
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    paddingTop: 4,
+    gap: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#e7e5e4',
+  },
   resultSheetOuter: {
     marginHorizontal: 14,
     shadowColor: '#000',
@@ -1206,20 +1445,8 @@ const styles = StyleSheet.create({
   },
   resultSheetContent: {
     paddingHorizontal: 16,
-    paddingBottom: 20,
-    gap: 12,
-  },
-  tuneSectionTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#78716c',
-    textTransform: 'uppercase',
-  },
-  tuneBox: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 12,
-    gap: 10,
+    paddingBottom: 24,
+    gap: 14,
   },
   tuneRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   tuneItemLabel: { fontSize: 13, fontWeight: '600', color: '#1c1917' },
@@ -1232,32 +1459,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  replanBtn: {
+  replanOutlineBtn: {
     height: 40,
     borderRadius: 999,
-    backgroundColor: '#4a6b46',
+    backgroundColor: '#e5efe4',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  goLiveBtn: {
-    height: 48,
-    borderRadius: 999,
-    backgroundColor: '#4a6b46',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
+  replanOutlineLabel: { fontSize: 13, fontWeight: '700', color: '#2f4c2c' },
   goLiveLabel: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
-  actionRow: { flexDirection: 'row', gap: 8 },
-  secondaryPill: {
-    flex: 1,
-    height: 42,
-    borderRadius: 999,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-  },
-  secondaryPillLabel: { fontSize: 13, fontWeight: '700' },
 });

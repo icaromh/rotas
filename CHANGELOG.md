@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 ### Changed
+- **Planner Information Architecture Redesign & Independent Sport Selector (`apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:
+  - Decoupled `plannerSport` (`walk | run | bike`, persisted independently) from Record's `sportMode` so Planner sport can be chosen before planning and switched after planning (automatically re-planning for the new sport or updating ETA on loaded routes).
+  - Simplified the Pre-Plan dock into 3 clean tiers: compact Mode segmented control + Sport pill in the header, a single focused input slot per mode, and one bold `Plan` CTA.
+  - Redesigned the Post-Plan draggable sheet with a single hero CTA (`Start navigation`) + quiet `Preview` button when collapsed, Bookmark & Close icon buttons in the header, and an expanded drawer containing the `Walk / Run / Ride` switcher, collapsible `Route preferences`, and grouped iOS rows for `Export GPX` and `Share route link`.
 - **Replay Recorded Routes (`apps/mobile/src/components/LibrarySheet.tsx`, `apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:
   - Made every recorded activity card in `My routes` tappable (plus an explicit `Preview` button alongside `GPX`) to replay the recorded route on the map with the animated `RoutePreviewPlayer`.
 - **Route Preview Restart & Scrub Fix (`apps/mobile/src/components/RoutePreviewPlayer.tsx`)**:

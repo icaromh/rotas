@@ -428,7 +428,12 @@
     "waypoint": "Ponto no mapa",
     "distanceAway": "A {{km}} km de você",
     "startHere": "Começar aqui",
-    "routeToHere": "Ir até aqui"
+    "routeToHere": "Ir até aqui",
+    "startNavigation": "Iniciar navegação",
+    "routePreferences": "Preferências da rota",
+    "exportSection": "Exportar e compartilhar",
+    "exportGpx": "Exportar GPX",
+    "shareRouteLink": "Compartilhar link da rota"
   },
   "library": {
     "title": "Minhas rotas",
