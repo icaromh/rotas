@@ -465,9 +465,14 @@
       "dist_50": "Explorador 50 km",
       "dist_250": "Explorador 250 km",
       "dist_1000": "Lenda 1.000 km",
+      "world_circumference": "Volta ao mundo",
       "city_25": "25% da cidade",
       "city_50": "Metade da cidade",
       "globetrotter": "Viajante",
+      "countries_5": "5 países",
+      "countries_15": "15 países",
+      "countries_50": "50 países",
+      "world_195": "Concluir o mundo",
       "multisport": "Multiesporte"
     }
   }

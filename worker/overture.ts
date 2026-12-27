@@ -725,10 +725,11 @@ export async function fetchCitiesFromOverture(bbox: [number, number, number, num
       const subtype = String(props.subtype || '');
       const country = String(props.country || '').toUpperCase();
 
-      // In Portugal, actual cities/municipalities (concelhos like Lisboa, Porto, Cascais) are
-      // `county`, whereas `locality` is sub-city parishes (freguesias like Benfica, Alvalade).
-      // In other countries (Spain, Brazil, Austria, Croatia...), `locality`/`localadmin` are cities.
-      if (country === 'PT') {
+      // In Portugal (PT) and Croatia (HR), actual cities/municipalities (concelhos like Lisboa/Porto;
+      // gradovi/općine like Split/Solin/Zagreb) are `county`, whereas `locality` is sub-city parishes
+      // or districts (freguesias like Benfica; gradski kotari like Gradski kotar Lovret).
+      // In other countries (Spain, Brazil, Austria...), `locality`/`localadmin` are cities.
+      if (country === 'PT' || country === 'HR') {
         if (subtype !== 'county') continue;
       } else {
         if (subtype !== 'locality' && subtype !== 'localadmin') continue;
@@ -861,7 +862,7 @@ export async function handleNeighborhoodsRequest(
     ];
 
     const cacheKey = new Request(
-      `https://rotas-neighborhoods-cache.internal/v5/${mode}/${quantizedBbox.join(',')}`,
+      `https://rotas-neighborhoods-cache.internal/v6/${mode}/${quantizedBbox.join(',')}`,
       { method: 'GET' },
     );
 

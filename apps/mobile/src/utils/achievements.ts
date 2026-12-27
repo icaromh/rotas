@@ -1,5 +1,8 @@
-import { haversineMeters, type LocalActivity } from '@rotas/core';
+import { filterValidCities, haversineMeters, type LocalActivity } from '@rotas/core';
 import type { CachedCityAnalyticsRow } from '../storage/db';
+
+const EARTH_CIRCUMFERENCE_KM = 40_075;
+const UN_COUNTRIES_TOTAL = 195;
 
 export interface AchievementBadge {
   id:
@@ -10,9 +13,14 @@ export interface AchievementBadge {
     | 'dist_50'
     | 'dist_250'
     | 'dist_1000'
+    | 'world_circumference'
     | 'city_25'
     | 'city_50'
     | 'globetrotter'
+    | 'countries_5'
+    | 'countries_15'
+    | 'countries_50'
+    | 'world_195'
     | 'multisport';
   icon:
     | 'footsteps-outline'
@@ -22,6 +30,8 @@ export interface AchievementBadge {
     | 'map-outline'
     | 'compass-outline'
     | 'earth-outline'
+    | 'globe-outline'
+    | 'flag-outline'
     | 'ribbon-outline'
     | 'medal-outline'
     | 'airplane-outline'
@@ -41,6 +51,7 @@ export interface ProgressStats {
   totalKm: number;
   totalActivities: number;
   citiesCount: number;
+  countriesCount: number;
   badges: AchievementBadge[];
   unlockedCount: number;
 }
@@ -138,7 +149,10 @@ export function computeProgressStats(
     cursor -= 1;
   }
 
-  const maxCityPct = cities.reduce((best, c) => {
+  const validCities = filterValidCities(cities);
+  const countriesCount = new Set(validCities.map((c) => c.country!.trim().toUpperCase())).size;
+
+  const maxCityPct = validCities.reduce((best, c) => {
     const pct = c.totalMeters > 0 ? (c.coveredMeters / c.totalMeters) * 100 : 0;
     return Math.max(best, pct);
   }, 0);
@@ -211,6 +225,15 @@ export function computeProgressStats(
       targetText: '1000 km',
     },
     {
+      id: 'world_circumference',
+      icon: 'globe-outline',
+      color: '#0f766e',
+      unlocked: totalKm >= EARTH_CIRCUMFERENCE_KM,
+      progress: clamp01(totalKm / EARTH_CIRCUMFERENCE_KM),
+      currentText: `${Math.min(Math.round(totalKm), EARTH_CIRCUMFERENCE_KM)} km`,
+      targetText: '40,075 km',
+    },
+    {
       id: 'city_25',
       icon: 'ribbon-outline',
       color: '#16a34a',
@@ -232,10 +255,46 @@ export function computeProgressStats(
       id: 'globetrotter',
       icon: 'airplane-outline',
       color: '#0d9488',
-      unlocked: cities.length >= 3,
-      progress: clamp01(cities.length / 3),
-      currentText: `${Math.min(cities.length, 3)}`,
+      unlocked: validCities.length >= 3,
+      progress: clamp01(validCities.length / 3),
+      currentText: `${Math.min(validCities.length, 3)}`,
       targetText: '3',
+    },
+    {
+      id: 'countries_5',
+      icon: 'flag-outline',
+      color: '#0284c7',
+      unlocked: countriesCount >= 5,
+      progress: clamp01(countriesCount / 5),
+      currentText: `${Math.min(countriesCount, 5)}`,
+      targetText: '5',
+    },
+    {
+      id: 'countries_15',
+      icon: 'flag-outline',
+      color: '#2563eb',
+      unlocked: countriesCount >= 15,
+      progress: clamp01(countriesCount / 15),
+      currentText: `${Math.min(countriesCount, 15)}`,
+      targetText: '15',
+    },
+    {
+      id: 'countries_50',
+      icon: 'flag-outline',
+      color: '#7c3aed',
+      unlocked: countriesCount >= 50,
+      progress: clamp01(countriesCount / 50),
+      currentText: `${Math.min(countriesCount, 50)}`,
+      targetText: '50',
+    },
+    {
+      id: 'world_195',
+      icon: 'globe-outline',
+      color: '#b45309',
+      unlocked: countriesCount >= UN_COUNTRIES_TOTAL,
+      progress: clamp01(countriesCount / UN_COUNTRIES_TOTAL),
+      currentText: `${Math.min(countriesCount, UN_COUNTRIES_TOTAL)}`,
+      targetText: `${UN_COUNTRIES_TOTAL}`,
     },
     {
       id: 'multisport',
@@ -255,7 +314,8 @@ export function computeProgressStats(
     weeklyActivities,
     totalKm,
     totalActivities: activities.length,
-    citiesCount: cities.length,
+    citiesCount: validCities.length,
+    countriesCount,
     badges,
     unlockedCount: badges.filter((b) => b.unlocked).length,
   };

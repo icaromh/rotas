@@ -465,9 +465,14 @@
       "dist_50": "50 km explorer",
       "dist_250": "250 km explorer",
       "dist_1000": "1,000 km legend",
+      "world_circumference": "Around the world",
       "city_25": "Quarter city",
       "city_50": "Halfway there",
       "globetrotter": "Globetrotter",
+      "countries_5": "5 countries",
+      "countries_15": "15 countries",
+      "countries_50": "50 countries",
+      "world_195": "Complete the world",
       "multisport": "All-rounder"
     }
   }

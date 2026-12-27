@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [2.35.0] - 2026-12-27
+### Added
+- **World Exploration Badges (`apps/mobile/src/utils/achievements.ts`, locales)**:
+  - Added **Around the world** (`40,075 km` Earth circumference) and tiered **Countries visited** badges (`5`, `15`, `50`, and `195` UN countries / *Complete the world*) localized in `en-US`, `pt-BR`, and `es-ES`.
+### Changed
+- **Croatia (`HR`) City-Only Filtering (`worker/overture.ts`)**:
+  - Mapped Croatian municipalities (`Split`, `Solin`, `Zagreb`, `Dubrovnik`, etc.) via Overture `county` (matching Portugal `PT`) so sub-city districts (`Gradski kotar Lovret`, etc.) are excluded and **Split** is recognized as a city, bumping the edge cache key to `/v6/`.
+
 ## [2.34.1] - 2026-12-27
 ### Changed
 - **Hide Uncategorized "Other" Entries & Regression Tests (`packages/core/src/cityProgress.ts`, `apps/mobile/app/(tabs)/analytics.tsx`, `tests/cityProgress.test.ts`)**:
