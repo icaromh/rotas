@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **New Hand-Drawn App Icon (`apps/mobile/assets/icon.png`, `apps/mobile/ios/Rotas/Images.xcassets/AppIcon.appiconset/`, `public/`)**:
+  - Replaced the iOS app icon (`1024×1024`) and Web PWA / Apple Touch icons (`180×180`, `192×192`, `512×512`) with the new hand-drawn Siamese cat + map route logo.
 - **Custom Hand-Drawn Mascot Splash Screen (`apps/mobile/assets/mascot/splash-mascot.png`, `apps/mobile/ios/Rotas/`, `apps/mobile/app/_layout.tsx`)**:
   - Replaced the iOS LaunchScreen and React Native GPS-lock splash screen with the new custom hand-drawn Siamese cat mascot illustration (`260×260` pt centered on `#f4f1ea`).
 - **Live Off-Route Recalculation (`apps/mobile/app/(tabs)/live.tsx`, `apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:
