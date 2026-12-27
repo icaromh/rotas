@@ -45,7 +45,7 @@ export const SportTriggerPill: React.FC<SportTriggerPillProps> = ({
         showLabel && styles.triggerPillLabeled,
         open && styles.triggerPillOpen,
       ]}
-      accessibilityLabel={t('sport.title')}
+      accessibilityLabel={t('preferences.sport.title')}
     >
       <Ionicons name={sportIconName(sport)} size={17} color={open ? '#ffffff' : '#2f4c2c'} />
       {showLabel && (

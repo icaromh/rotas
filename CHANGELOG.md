@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Fixed Missing Mobile Localization Keys (`packages/core/src/locales/*`, `src/i18n/locales/*`, `apps/mobile`)**:
+  - Added `activities.all` and `mobile.layersTitle` in `en-US`, `pt-BR`, and `es-ES`, and wired `SportPickerPill` / Planner's sport section header to `preferences.sport.title`.
 - **Even Unvisited-Street Coverage Across All City Districts (`packages/core/src/divisionCoverage.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
   - Distributed the uncovered-segment visual cap (`24,000` segments) fairly across remaining city road chunks (`addRoadData(json, remainingChunks)`) so northern districts like Horta in Barcelona render gray unvisited streets instead of being starved by southern chunks.
 - **Exclude Regional Comarcas from City Progress (`worker/overture.ts`)**:

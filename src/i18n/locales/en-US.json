@@ -120,6 +120,7 @@
     "polygonEditedTooLarge": "The edited polygon exceeds the area limit. Selection cancelled."
   },
   "activities": {
+    "all": "All",
     "title": "My activities",
     "description": "Import GPX, TCX, GeoJSON, or a Strava export ZIP to overlay past rides and runs. Everything stays locally in your browser.",
     "importButton": "Import GPX / TCX / ZIP",
@@ -384,7 +385,8 @@
     "planErrorLostTitle": "Could not find a route",
     "planErrorServerTitle": "Something went wrong",
     "tryAgain": "Try again",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "layersTitle": "Map layers"
   },
   "results": {
     "navigateLive": "Navigate live",

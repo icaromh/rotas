@@ -120,6 +120,7 @@
     "polygonEditedTooLarge": "El polígono editado supera el límite de área. Selección cancelada."
   },
   "activities": {
+    "all": "Todos",
     "title": "Mis actividades",
     "description": "Importa archivos GPX, TCX, GeoJSON o un ZIP exportado de Strava para superponer tus rutas anteriores. Todo se guarda localmente en tu navegador.",
     "importButton": "Importar GPX / TCX / ZIP",
@@ -384,7 +385,8 @@
     "planErrorLostTitle": "No pudimos encontrar una ruta",
     "planErrorServerTitle": "Algo salió mal",
     "tryAgain": "Intentar de nuevo",
-    "dismiss": "Cerrar"
+    "dismiss": "Cerrar",
+    "layersTitle": "Capas del mapa"
   },
   "results": {
     "navigateLive": "Navegar en vivo",

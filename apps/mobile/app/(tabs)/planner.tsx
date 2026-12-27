@@ -686,7 +686,7 @@ export default function PlannerScreen() {
 
             {/* Expanded Section 1: Switch Sport (re-plans for new sport) */}
             <View style={styles.expandedSection}>
-              <Text style={styles.sectionCaption}>{t('sport.title')}</Text>
+              <Text style={styles.sectionCaption}>{t('preferences.sport.title')}</Text>
               <SportSegmentedBar sport={plannerSport} onSelect={handleSwitchPostPlanSport} />
             </View>
 
