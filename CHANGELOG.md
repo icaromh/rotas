@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Route Preview Restart & Scrub Fix (`apps/mobile/src/components/RoutePreviewPlayer.tsx`)**:
+  - Fixed pressing `Play` after a route preview finishes not restarting playback (synced `distanceRef.current = 0` and immediately moved the preview marker back to the start; also synced `distanceRef.current` when scrubbing mid-playback).
 - **Seamless & Accurate Completed-Block Fog Clearing (`apps/mobile/modules/rotas-fog-tiles/ios/RotasFogTilesModule.swift`)**:
   - Tightened enclosed-block detection to require both `area <= 9,000 m²` and bounding-box span `<= 105 m × 105 m` so multi-block regions with unwalked interior streets stay fogged while single completed city blocks still clear.
   - Eliminated jagged/serrated postage-stamp edges around cleared blocks by placing the flood-fill barrier inside `rInner - 1 px`, overlapping cleared pocket cells by `2 px` into the surrounding road's transparent core, and bumping the disk tile cache to `rotas-fog-tiles-v5`.

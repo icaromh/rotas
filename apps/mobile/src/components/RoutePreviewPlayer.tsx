@@ -113,7 +113,11 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
   const handleScrub = (locationX: number) => {
     if (barWidth <= 0 || totalKm <= 0) return;
     const ratio = Math.max(0, Math.min(1, locationX / barWidth));
-    setDistanceKm(ratio * totalKm);
+    const nextDist = ratio * totalKm;
+    distanceRef.current = nextDist;
+    setDistanceKm(nextDist);
+    const pos = interpolatePositionAtDistance(path, cumulativeKm, nextDist);
+    onPositionChangeRef.current(pos, followCameraRef.current);
   };
 
   return (
@@ -167,7 +171,15 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
         <Pressable
           onPress={() => {
             void Haptics.selectionAsync();
-            if (distanceKm >= totalKm) setDistanceKm(0);
+            if (
+              !isPlaying &&
+              (distanceRef.current >= totalKm - 1e-4 || distanceKm >= totalKm - 1e-4)
+            ) {
+              distanceRef.current = 0;
+              setDistanceKm(0);
+              const startPos = interpolatePositionAtDistance(path, cumulativeKm, 0);
+              onPositionChangeRef.current(startPos, followCameraRef.current);
+            }
             setIsPlaying((p) => !p);
           }}
           style={styles.playBtn}
