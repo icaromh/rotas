@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Cloudflare Edge Rate Limiting (`wrangler.jsonc`, `worker/index.ts`)**:
+  - Added native Cloudflare Workers `ratelimits` bindings: `AUTH_RATE_LIMITER` (20 req/min per IP on `/api/auth/login` and `/api/auth/register`) and `PLAN_RATE_LIMITER` (30 req/min per IP on `/api/plan` and `/api/overpass`), returning `429 Too Many Requests` with `Retry-After: 60`.
 - **API Security Hardening & Legacy Endpoint Cleanup (`worker/index.ts`, `worker/auth.ts`, `worker/overpass.ts`, `worker/planner.ts`, `tests/auth.test.ts`)**:
   - Replaced permissive CORS origin reflection with strict `isAllowedOrigin` allowlist enforcement and `403` preflight rejection for untrusted origins.
   - Removed the unused legacy `/proxy` route alias.

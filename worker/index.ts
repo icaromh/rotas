@@ -9,6 +9,23 @@ import { handleLiveTrackRequest } from './liveTrack';
 export interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
+  AUTH_RATE_LIMITER?: RateLimit;
+  PLAN_RATE_LIMITER?: RateLimit;
+}
+
+async function checkRateLimit(
+  limiter: RateLimit | undefined,
+  key: string,
+): Promise<Response | null> {
+  if (!limiter) return null;
+  const { success } = await limiter.limit({ key });
+  if (!success) {
+    return Response.json(
+      { error: 'Too many requests. Please try again in a minute.' },
+      { status: 429, headers: { 'Retry-After': '60' } },
+    );
+  }
+  return null;
 }
 
 export function buildCorsHeaders(request: Request): Headers {
@@ -54,7 +71,16 @@ export default {
       return withCors(Response.json({ status: 'ok', runtime: 'cloudflare-workers' }), request);
     }
 
+    const clientIp = request.headers.get('CF-Connecting-IP') || 'unknown';
+
     if (url.pathname.startsWith('/api/auth/')) {
+      if (
+        request.method === 'POST' &&
+        (url.pathname === '/api/auth/login' || url.pathname === '/api/auth/register')
+      ) {
+        const limited = await checkRateLimit(env.AUTH_RATE_LIMITER, `auth:${clientIp}`);
+        if (limited) return withCors(limited, request);
+      }
       return withCors(await handleAuthRequest(request, env.DB, url.pathname), request);
     }
 
@@ -67,6 +93,8 @@ export default {
     }
 
     if (url.pathname === '/api/plan') {
+      const limited = await checkRateLimit(env.PLAN_RATE_LIMITER, `plan:${clientIp}`);
+      if (limited) return withCors(limited, request);
       return withCors(await handlePlanRequest(request, env.DB, ctx), request);
     }
 
@@ -83,6 +111,8 @@ export default {
     }
 
     if (url.pathname === '/api/overpass') {
+      const limited = await checkRateLimit(env.PLAN_RATE_LIMITER, `overpass:${clientIp}`);
+      if (limited) return withCors(limited, request);
       return withCors(await handleOverpassRequest(request, ctx), request);
     }
 
