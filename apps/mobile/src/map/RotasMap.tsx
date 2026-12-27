@@ -145,28 +145,51 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       height: 0,
     });
     const [fogTileUrl, setFogTileUrl] = useState<string | null>(null);
+    const [fogGen, setFogGen] = useState(0);
     const useSkiaFog = fogEnabled && !isNativeFogTilesAvailable;
 
-    // Sync historical activities to native iOS Swift Fog Tile engine (120fps MapLibre RasterSource)
+    // Sync historical activities to native iOS Swift Fog Tile engine (120fps MapLibre RasterSource).
+    // IMPORTANT: Never overwrite the singleton native engine from tabs where fog is off (e.g. Analytics,
+    // which passes activities=[]), otherwise switching to Live wipes all previously cleared fog!
     useEffect(() => {
-      if (!isNativeFogTilesAvailable) return;
+      if (!isNativeFogTilesAvailable || !fogEnabled || isAnalyticsMode) return;
       let cancelled = false;
       const tracks = activities.map((a) => a.coordinates);
       void setFogActivities(tracks).then((url) => {
         if (!cancelled && url) {
-          setFogTileUrl(url);
+          setFogTileUrl((prev) => {
+            if (prev !== url) setFogGen((g) => g + 1);
+            return url;
+          });
         }
       });
       return () => {
         cancelled = true;
       };
-    }, [activities]);
+    }, [activities, fogEnabled, isAnalyticsMode]);
 
-    // Sync live recording trail to native Fog Tile engine (throttled to avoid remounting RasterSource on every GPS tick)
+    // Sync live recording trail to native Fog Tile engine (merges on top of historical activities)
     const liveTrailLen = liveTrail.length;
     const lastLiveFogSyncRef = useRef<number>(0);
+    const wasLiveRecordingRef = useRef<boolean>(false);
     useEffect(() => {
-      if (!isNativeFogTilesAvailable || !isLiveRecording || liveTrailLen === 0) return;
+      if (!isNativeFogTilesAvailable || !fogEnabled || isAnalyticsMode) return;
+      if (!isLiveRecording) {
+        if (wasLiveRecordingRef.current) {
+          wasLiveRecordingRef.current = false;
+          void setFogLiveState([], null, []).then((url) => {
+            if (url) {
+              setFogTileUrl((prev) => {
+                if (prev !== url) setFogGen((g) => g + 1);
+                return url;
+              });
+            }
+          });
+        }
+        return;
+      }
+      wasLiveRecordingRef.current = true;
+      if (liveTrailLen === 0) return;
       const now = Date.now();
       if (liveTrailLen > 1 && now - lastLiveFogSyncRef.current < 6000) return;
       lastLiveFogSyncRef.current = now;
@@ -175,13 +198,18 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       const last = liveTrail[liveTrail.length - 1];
       const posCoord = last ? [last.lng, last.lat] : null;
       void setFogLiveState(trailCoords, posCoord, []).then((url) => {
-        if (!cancelled && url) setFogTileUrl(url);
+        if (!cancelled && url) {
+          setFogTileUrl((prev) => {
+            if (prev !== url) setFogGen((g) => g + 1);
+            return url;
+          });
+        }
       });
       return () => {
         cancelled = true;
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isLiveRecording, liveTrailLen]);
+    }, [isLiveRecording, liveTrailLen, fogEnabled, isAnalyticsMode]);
     const initialViewState = useMemo<MapViewState>(
       () => ({
         center: centerCoord,
@@ -631,15 +659,15 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
 
           {fogEnabled && isNativeFogTilesAvailable && fogTileUrl && (
             <RasterSource
-              key={fogTileUrl}
-              id="fog-tiles"
+              key={`fog-tiles-${fogGen}`}
+              id={`fog-tiles-${fogGen}`}
               tiles={[fogTileUrl]}
               tileSize={256}
               minzoom={0}
               maxzoom={16}
             >
               <Layer
-                id="fog-tiles-layer"
+                id={`fog-tiles-layer-${fogGen}`}
                 type="raster"
                 beforeId="water-name"
                 paint={{
@@ -660,7 +688,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
                   ['==', ['geometry-type'], 'Polygon'],
                   ['==', ['get', 'selected'], true],
                 ]}
-                paint={{ 'fill-color': '#10b981', 'fill-opacity': 0.16 }}
+                paint={{ 'fill-color': '#4ade80', 'fill-opacity': 0.12 }}
               />
               <Layer
                 id="gapfill-rings-other"
@@ -671,10 +699,24 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
                   ['==', ['get', 'selected'], false],
                 ]}
                 paint={{
-                  'line-color': '#94a3b8',
-                  'line-width': 1.5,
-                  'line-opacity': 0.7,
+                  'line-color': '#e2e8f0',
+                  'line-width': 1.8,
+                  'line-opacity': 0.78,
                   'line-dasharray': [4, 4],
+                }}
+              />
+              <Layer
+                id="gapfill-rings-selected-shadow"
+                type="line"
+                filter={[
+                  'all',
+                  ['==', ['geometry-type'], 'Polygon'],
+                  ['==', ['get', 'selected'], true],
+                ]}
+                paint={{
+                  'line-color': '#0f172a',
+                  'line-width': 7.5,
+                  'line-opacity': 0.5,
                 }}
               />
               <Layer
@@ -687,8 +729,8 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
                 ]}
                 paint={{
                   'line-color': '#ffffff',
-                  'line-width': 5.5,
-                  'line-opacity': 0.9,
+                  'line-width': 5,
+                  'line-opacity': 0.96,
                 }}
               />
               <Layer
@@ -700,7 +742,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
                   ['==', ['get', 'selected'], true],
                 ]}
                 paint={{
-                  'line-color': '#10b981',
+                  'line-color': '#22c55e',
                   'line-width': 3,
                 }}
               />

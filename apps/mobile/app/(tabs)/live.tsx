@@ -2,8 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -641,88 +644,98 @@ export default function LiveScreen() {
 
       {/* Stop Confirmation & Summary Modal */}
       <Modal visible={isFinishOpen} transparent animationType="slide">
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{t('live.finishConfirmTitle')}</Text>
-            <Text style={styles.modalSub}>{t('live.finishConfirmSubtitle')}</Text>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
+          <ScrollView
+            contentContainerStyle={styles.modalScrollContent}
+            keyboardShouldPersistTaps="handled"
+            bounces={false}
+          >
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>{t('live.finishConfirmTitle')}</Text>
+              <Text style={styles.modalSub}>{t('live.finishConfirmSubtitle')}</Text>
 
-            <View style={styles.summaryGrid}>
-              <View style={styles.summaryCell}>
-                <Text style={styles.summaryVal}>{liveDistanceKm.toFixed(2)}</Text>
-                <Text style={styles.summaryLbl}>{t('live.summaryDistance')}</Text>
+              <View style={styles.summaryGrid}>
+                <View style={styles.summaryCell}>
+                  <Text style={styles.summaryVal}>{liveDistanceKm.toFixed(2)}</Text>
+                  <Text style={styles.summaryLbl}>{t('live.summaryDistance')}</Text>
+                </View>
+                <View style={styles.summaryCell}>
+                  <Text style={styles.summaryVal}>{formatDuration(elapsedSec)}</Text>
+                  <Text style={styles.summaryLbl}>{t('live.summaryDuration')}</Text>
+                </View>
+                <View style={styles.summaryCell}>
+                  <Text style={[styles.summaryVal, { color: '#4a6b46' }]}>{paceOrSpeed}</Text>
+                  <Text style={styles.summaryLbl}>
+                    {saveSport === 'bike' ? t('live.summarySpeed') : t('live.summaryPace')}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.summaryCell}>
-                <Text style={styles.summaryVal}>{formatDuration(elapsedSec)}</Text>
-                <Text style={styles.summaryLbl}>{t('live.summaryDuration')}</Text>
-              </View>
-              <View style={styles.summaryCell}>
-                <Text style={[styles.summaryVal, { color: '#4a6b46' }]}>{paceOrSpeed}</Text>
-                <Text style={styles.summaryLbl}>
-                  {saveSport === 'bike' ? t('live.summarySpeed') : t('live.summaryPace')}
-                </Text>
-              </View>
-            </View>
 
-            <TextInput
-              value={saveTitle}
-              onChangeText={setSaveTitle}
-              placeholder={t('live.activityNamePlaceholder')}
-              style={styles.input}
-            />
-
-            <View style={styles.sportSwitch}>
-              <Pressable
-                onPress={() => setSaveSport('walk')}
-                style={[styles.sportChoice, saveSport === 'walk' && styles.sportChoiceActive]}
-              >
-                <Text style={styles.sportChoiceText}>{t('sidebar.sport.walk')}</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setSaveSport('bike')}
-                style={[styles.sportChoice, saveSport === 'bike' && styles.sportChoiceActive]}
-              >
-                <Text style={styles.sportChoiceText}>{t('sidebar.sport.bike')}</Text>
-              </Pressable>
-            </View>
-
-            <AsyncButton
-              label={t('live.saveActivity')}
-              loading={isSaving}
-              loadingLabel={t('live.saving')}
-              disabled={liveTrail.length < 2}
-              onPress={handleSave}
-              style={styles.saveBtn}
-              textStyle={styles.saveBtnText}
-            />
-
-            <AsyncButton
-              label={t('live.exportGpx')}
-              loading={isExporting}
-              disabled={liveTrail.length < 2}
-              onPress={handleExportGpx}
-              style={styles.gpxBtn}
-              textStyle={styles.gpxBtnText}
-              spinnerColor="#1f2937"
-            />
-
-            <View style={styles.modalBtnRow}>
-              <Pressable
-                onPress={handleCancelStop}
-                style={[styles.modalBtn, { backgroundColor: '#eae6dc' }]}
-              >
-                <Text style={styles.modalBtnDarkText}>{t('draw.cancel')}</Text>
-              </Pressable>
-              <AsyncButton
-                label={t('live.discard')}
-                loading={isDiscarding}
-                onPress={handleDiscard}
-                style={[styles.modalBtn, { backgroundColor: '#fef2f2' }]}
-                textStyle={[styles.modalBtnDarkText, { color: '#b91c1c' }]}
-                spinnerColor="#b91c1c"
+              <TextInput
+                value={saveTitle}
+                onChangeText={setSaveTitle}
+                placeholder={t('live.activityNamePlaceholder')}
+                returnKeyType="done"
+                style={styles.input}
               />
+
+              <View style={styles.sportSwitch}>
+                <Pressable
+                  onPress={() => setSaveSport('walk')}
+                  style={[styles.sportChoice, saveSport === 'walk' && styles.sportChoiceActive]}
+                >
+                  <Text style={styles.sportChoiceText}>{t('sidebar.sport.walk')}</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setSaveSport('bike')}
+                  style={[styles.sportChoice, saveSport === 'bike' && styles.sportChoiceActive]}
+                >
+                  <Text style={styles.sportChoiceText}>{t('sidebar.sport.bike')}</Text>
+                </Pressable>
+              </View>
+
+              <AsyncButton
+                label={t('live.saveActivity')}
+                loading={isSaving}
+                loadingLabel={t('live.saving')}
+                disabled={liveTrail.length < 2}
+                onPress={handleSave}
+                style={styles.saveBtn}
+                textStyle={styles.saveBtnText}
+              />
+
+              <AsyncButton
+                label={t('live.exportGpx')}
+                loading={isExporting}
+                disabled={liveTrail.length < 2}
+                onPress={handleExportGpx}
+                style={styles.gpxBtn}
+                textStyle={styles.gpxBtnText}
+                spinnerColor="#1f2937"
+              />
+
+              <View style={styles.modalBtnRow}>
+                <Pressable
+                  onPress={handleCancelStop}
+                  style={[styles.modalBtn, { backgroundColor: '#eae6dc' }]}
+                >
+                  <Text style={styles.modalBtnDarkText}>{t('draw.cancel')}</Text>
+                </Pressable>
+                <AsyncButton
+                  label={t('live.discard')}
+                  loading={isDiscarding}
+                  onPress={handleDiscard}
+                  style={[styles.modalBtn, { backgroundColor: '#fef2f2' }]}
+                  textStyle={[styles.modalBtnDarkText, { color: '#b91c1c' }]}
+                  spinnerColor="#b91c1c"
+                />
+              </View>
             </View>
-          </View>
-        </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
 
       <LiveTrackingModal visible={isLiveTrackOpen} onClose={() => setIsLiveTrackOpen(false)} />
@@ -903,7 +916,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',
     justifyContent: 'flex-end',
+  },
+  modalScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'flex-end',
     padding: 12,
+    paddingBottom: 24,
   },
   modalCard: {
     backgroundColor: '#f6f4ee',

@@ -124,7 +124,10 @@ export default function SettingsScreen() {
   };
 
   const handleImport = async () => {
-    const res = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
+    const res = await DocumentPicker.getDocumentAsync({
+      multiple: true,
+      copyToCacheDirectory: true,
+    });
     if (res.canceled || !res.assets?.length) return;
     setImportBusy(true);
     try {
@@ -140,7 +143,10 @@ export default function SettingsScreen() {
           await uploadActivities(imported).catch(() => {});
         }
         setActivities([...imported, ...activities]);
-        Alert.alert(t('activities.title'), t('activities.importSuccess', { count: imported.length }));
+        Alert.alert(
+          t('activities.title'),
+          t('activities.importSuccess', { count: imported.length }),
+        );
       } else {
         Alert.alert(t('activities.title'), t('activities.noTracksFound'));
       }
@@ -193,10 +199,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.h1}>{t('settings.title')}</Text>
         <Text style={styles.sub}>{t('settings.subtitle')}</Text>
 
@@ -414,11 +417,7 @@ export default function SettingsScreen() {
 
           <View style={styles.switchRow}>
             <Text style={[styles.fieldLabel, { flex: 1 }]}>{t('activities.fogOfWar')}</Text>
-            <Switch
-              value={fogMode}
-              onValueChange={setFogMode}
-              trackColor={{ true: '#4a6b46' }}
-            />
+            <Switch value={fogMode} onValueChange={setFogMode} trackColor={{ true: '#4a6b46' }} />
           </View>
 
           <View style={styles.divider} />
@@ -519,7 +518,7 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#f8f7f5' },
-  content: { padding: 16, gap: 14, paddingBottom: 40 },
+  content: { padding: 16, gap: 14, paddingBottom: 120 },
   h1: { fontSize: 24, fontWeight: '800', color: '#111827' },
   sub: { fontSize: 13, color: '#6b7280', marginBottom: 4 },
   card: { backgroundColor: '#ffffff', borderRadius: 20, padding: 16, gap: 10 },
@@ -540,7 +539,12 @@ const styles = StyleSheet.create({
   fieldLabel: { fontSize: 14, fontWeight: '700', color: '#1f2937' },
   helpText: { fontSize: 11, color: '#6b7280', marginTop: 2 },
   divider: { height: 1, backgroundColor: '#f3f4f6', marginVertical: 2 },
-  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',

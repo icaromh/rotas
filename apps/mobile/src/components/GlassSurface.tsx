@@ -26,16 +26,19 @@ export const GlassSurface: React.FC<GlassSurfaceProps> = ({
   glassStyle = 'regular',
   isInteractive = false,
   tintColor,
-  fallbackColor = 'rgba(246, 244, 238, 0.94)',
+  fallbackColor = 'rgba(246, 244, 238, 0.96)',
   children,
   ...rest
 }) => {
   if (HAS_LIQUID_GLASS) {
+    // Give interactive light glass controls a bright frosted tint so icons stay
+    // crisp and high-contrast even over dark Fog of War or dark map themes.
+    const effectiveTint = tintColor ?? (isInteractive ? 'rgba(255, 255, 255, 0.78)' : undefined);
     return (
       <GlassView
         glassEffectStyle={glassStyle}
         isInteractive={isInteractive}
-        tintColor={tintColor}
+        tintColor={effectiveTint}
         colorScheme="light"
         style={style}
         {...rest}

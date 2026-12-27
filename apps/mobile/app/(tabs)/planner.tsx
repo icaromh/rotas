@@ -369,10 +369,10 @@ export default function PlannerScreen() {
         >
           <GlassSurface
             isInteractive
-            fallbackColor="rgba(255,255,255,0.95)"
+            fallbackColor="rgba(255,255,255,0.96)"
             style={styles.glassCircleBtn}
           >
-            <Ionicons name={sportMode === 'bike' ? 'bicycle' : 'walk'} size={22} color="#ea580c" />
+            <Ionicons name={sportMode === 'bike' ? 'bicycle' : 'walk'} size={22} color="#c2410c" />
           </GlassSurface>
         </Pressable>
 

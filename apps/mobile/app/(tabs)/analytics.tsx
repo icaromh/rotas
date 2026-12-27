@@ -511,7 +511,7 @@ export default function AnalyticsScreen() {
           </Pressable>
         </View>
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 16 }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 120 }}>
           {filteredCities.map((c) => {
             const key = `${c.divisionId}:${c.sport}`;
             const pct = getPct(c);
