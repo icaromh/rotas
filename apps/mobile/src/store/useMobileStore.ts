@@ -40,10 +40,13 @@ export interface ToastMessage {
   tone: 'info' | 'success' | 'error';
 }
 
+export type SportMode = 'walk' | 'run' | 'bike';
+
 interface MobileStore {
   user: AuthUser | null;
   toast: ToastMessage | null;
-  sportMode: 'bike' | 'walk';
+  sportMode: SportMode;
+  appendAppNameToStrava: boolean;
   fogMode: boolean;
   voiceGuidance: boolean;
   bufferMeters: number;
@@ -74,7 +77,8 @@ interface MobileStore {
   setUser: (user: AuthUser | null) => void;
   showToast: (message: string, tone?: 'info' | 'success' | 'error') => void;
   clearToast: () => void;
-  setSportMode: (mode: 'bike' | 'walk') => void;
+  setSportMode: (mode: SportMode) => void;
+  setAppendAppNameToStrava: (enabled: boolean) => void;
   setFogMode: (fog: boolean) => void;
   setVoiceGuidance: (enabled: boolean) => void;
   setBufferMeters: (meters: number) => void;
@@ -118,6 +122,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
   user: null,
   toast: null,
   sportMode: 'walk',
+  appendAppNameToStrava: true,
   fogMode: true,
   voiceGuidance: true,
   bufferMeters: 20,
@@ -151,6 +156,10 @@ export const useMobileStore = create<MobileStore>((set) => ({
   setSportMode: (sportMode) => {
     set({ sportMode });
     void savePref('sportMode', sportMode).catch(() => {});
+  },
+  setAppendAppNameToStrava: (appendAppNameToStrava) => {
+    set({ appendAppNameToStrava });
+    void savePref('appendAppNameToStrava', String(appendAppNameToStrava)).catch(() => {});
   },
   setFogMode: (fogMode) => {
     set({ fogMode });
@@ -207,7 +216,13 @@ export const useMobileStore = create<MobileStore>((set) => ({
   hydratePrefs: (prefs) =>
     set((s) => ({
       sportMode:
-        prefs.sportMode === 'bike' || prefs.sportMode === 'walk' ? prefs.sportMode : s.sportMode,
+        prefs.sportMode === 'bike' || prefs.sportMode === 'walk' || prefs.sportMode === 'run'
+          ? prefs.sportMode
+          : s.sportMode,
+      appendAppNameToStrava:
+        prefs.appendAppNameToStrava !== undefined
+          ? prefs.appendAppNameToStrava === 'true'
+          : s.appendAppNameToStrava,
       fogMode: prefs.fogMode !== undefined ? prefs.fogMode === 'true' : s.fogMode,
       voiceGuidance:
         prefs.voiceGuidance !== undefined ? prefs.voiceGuidance === 'true' : s.voiceGuidance,

@@ -28,7 +28,7 @@ export class PlanCancelledError extends Error {
 
 async function requestBackendPlan(
   payload: Record<string, unknown>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<PlannedRouteResult> {
   const token = await getAuthToken();
   const headers: Record<string, string> = {
@@ -85,7 +85,7 @@ async function requestBackendPlan(
 export async function generateGapFillRoute(options: {
   start: LatLngPoint;
   targetKm: number;
-  sport: 'walk' | 'bike';
+  sport: 'walk' | 'run' | 'bike';
   activities: LocalActivity[];
   signal?: AbortSignal;
 }): Promise<PlannedRouteResult> {
@@ -96,10 +96,10 @@ export async function generateGapFillRoute(options: {
   const prefs = useMobileStore.getState();
   const token = await getAuthToken();
 
-  return requestBackendPlan(
+  const res = await requestBackendPlan(
     {
       requestType: 'gap_fill',
-      mode: sport,
+      mode: sport === 'run' ? 'walk' : sport,
       startPoint: start,
       targetDistanceKm: targetKm,
       bufferMeters: prefs.bufferMeters,
@@ -109,13 +109,17 @@ export async function generateGapFillRoute(options: {
       // Only send local activities when guest (logged-in users are loaded directly from D1 on the Worker)
       activityPaths: token ? undefined : activities.map((a) => a.coordinates),
     },
-    signal
+    signal,
   );
+  if (sport === 'run' && res.distanceKm > 0) {
+    return { ...res, estimatedMinutes: Math.max(1, Math.round((res.distanceKm / 10) * 60)) };
+  }
+  return res;
 }
 
 export async function generateAreaRoute(options: {
   polygon: LatLngPoint[];
-  sport: 'walk' | 'bike';
+  sport: 'walk' | 'run' | 'bike';
   activities: LocalActivity[];
   signal?: AbortSignal;
 }): Promise<PlannedRouteResult> {
@@ -126,10 +130,10 @@ export async function generateAreaRoute(options: {
   const prefs = useMobileStore.getState();
   const token = await getAuthToken();
 
-  return requestBackendPlan(
+  const res = await requestBackendPlan(
     {
       requestType: 'polygon',
-      mode: sport,
+      mode: sport === 'run' ? 'walk' : sport,
       polygon,
       bufferMeters: prefs.bufferMeters,
       safety: prefs.safetyPreference,
@@ -137,29 +141,37 @@ export async function generateAreaRoute(options: {
       closeLoop: prefs.closeLoop,
       activityPaths: token ? undefined : activities.map((a) => a.coordinates),
     },
-    signal
+    signal,
   );
+  if (sport === 'run' && res.distanceKm > 0) {
+    return { ...res, estimatedMinutes: Math.max(1, Math.round((res.distanceKm / 10) * 60)) };
+  }
+  return res;
 }
 
 export async function generateNavigationRoute(options: {
   start: LatLngPoint;
   destination: LatLngPoint;
-  sport: 'walk' | 'bike';
+  sport: 'walk' | 'run' | 'bike';
   signal?: AbortSignal;
 }): Promise<PlannedRouteResult> {
   const { start, destination, sport, signal } = options;
   const prefs = useMobileStore.getState();
   const token = await getAuthToken();
 
-  return requestBackendPlan(
+  const res = await requestBackendPlan(
     {
       requestType: 'navigate_ab',
-      mode: sport,
+      mode: sport === 'run' ? 'walk' : sport,
       startPoint: start,
       endPoint: destination,
       penaltyMultiplier: prefs.noveltyPenalty,
       activityPaths: token ? undefined : prefs.activities.map((a) => a.coordinates),
     },
-    signal
+    signal,
   );
+  if (sport === 'run' && res.distanceKm > 0) {
+    return { ...res, estimatedMinutes: Math.max(1, Math.round((res.distanceKm / 10) * 60)) };
+  }
+  return res;
 }

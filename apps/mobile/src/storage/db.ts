@@ -3,7 +3,7 @@ import type { LocalActivity } from '@rotas/core';
 
 export interface ActiveSessionRow {
   startedAt: string;
-  sport: 'bike' | 'walk';
+  sport: 'bike' | 'walk' | 'run';
   routeName: string | null;
   points: { lat: number; lng: number; ts: number }[];
   updatedAt: string;
@@ -77,7 +77,9 @@ export async function loadLocalActivities(): Promise<LocalActivity[]> {
     started_at: string;
     coordinates_json: string;
     sync_status: 'synced' | 'pending';
-  }>('SELECT id, name, sport, started_at, coordinates_json, sync_status FROM activities ORDER BY started_at DESC');
+  }>(
+    'SELECT id, name, sport, started_at, coordinates_json, sync_status FROM activities ORDER BY started_at DESC',
+  );
 
   return rows.map((r) => ({
     id: r.id,
@@ -91,7 +93,7 @@ export async function loadLocalActivities(): Promise<LocalActivity[]> {
 
 export async function saveLocalActivities(
   activities: LocalActivity[],
-  syncStatus: 'synced' | 'pending' = 'synced'
+  syncStatus: 'synced' | 'pending' = 'synced',
 ): Promise<void> {
   if (activities.length === 0) return;
   const db = await getDb();
@@ -111,7 +113,7 @@ export async function saveLocalActivities(
         a.sport || 'walk',
         a.importedAt,
         JSON.stringify(a.coordinates),
-        a.syncStatus || syncStatus
+        a.syncStatus || syncStatus,
       );
     }
   });
@@ -126,7 +128,10 @@ export async function markActivitiesSynced(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const db = await getDb();
   const placeholders = ids.map(() => '?').join(',');
-  await db.runAsync(`UPDATE activities SET sync_status = 'synced' WHERE id IN (${placeholders})`, ...ids);
+  await db.runAsync(
+    `UPDATE activities SET sync_status = 'synced' WHERE id IN (${placeholders})`,
+    ...ids,
+  );
 }
 
 export async function clearLocalActivities(): Promise<void> {
@@ -134,7 +139,9 @@ export async function clearLocalActivities(): Promise<void> {
   await db.runAsync('DELETE FROM activities');
 }
 
-export async function saveActiveSession(session: Omit<ActiveSessionRow, 'updatedAt'>): Promise<void> {
+export async function saveActiveSession(
+  session: Omit<ActiveSessionRow, 'updatedAt'>,
+): Promise<void> {
   const db = await getDb();
   await db.runAsync(
     `INSERT INTO active_session (id, started_at, sport, route_name, points_json, updated_at)
@@ -149,7 +156,7 @@ export async function saveActiveSession(session: Omit<ActiveSessionRow, 'updated
     session.sport,
     session.routeName,
     JSON.stringify(session.points),
-    new Date().toISOString()
+    new Date().toISOString(),
   );
 }
 
@@ -157,11 +164,13 @@ export async function loadActiveSession(): Promise<ActiveSessionRow | null> {
   const db = await getDb();
   const row = await db.getFirstAsync<{
     started_at: string;
-    sport: 'bike' | 'walk';
+    sport: 'bike' | 'walk' | 'run';
     route_name: string | null;
     points_json: string;
     updated_at: string;
-  }>(`SELECT started_at, sport, route_name, points_json, updated_at FROM active_session WHERE id = 'current'`);
+  }>(
+    `SELECT started_at, sport, route_name, points_json, updated_at FROM active_session WHERE id = 'current'`,
+  );
 
   if (!row) return null;
   return {
@@ -206,7 +215,7 @@ export async function saveCachedCities(cities: CachedCityAnalyticsRow[]): Promis
           coveredSegments: c.coveredSegments,
           uncoveredSegments: c.uncoveredSegments,
         }),
-        new Date().toISOString()
+        new Date().toISOString(),
       );
     }
   });
@@ -223,7 +232,7 @@ export async function loadCachedCities(): Promise<CachedCityAnalyticsRow[]> {
     covered_meters: number;
     payload_json: string;
   }>(
-    'SELECT division_id, division_name, subtype, sport, total_meters, covered_meters, payload_json FROM city_analytics'
+    'SELECT division_id, division_name, subtype, sport, total_meters, covered_meters, payload_json FROM city_analytics',
   );
 
   return rows.map((r) => {
@@ -251,7 +260,7 @@ export async function clearCachedCities(): Promise<void> {
 export async function loadAllPrefs(): Promise<Record<string, string>> {
   const db = await getDb();
   const rows = await db.getAllAsync<{ key: string; value: string }>(
-    'SELECT key, value FROM kv_prefs'
+    'SELECT key, value FROM kv_prefs',
   );
   const out: Record<string, string> = {};
   for (const r of rows) {
@@ -266,6 +275,6 @@ export async function savePref(key: string, value: string): Promise<void> {
     `INSERT INTO kv_prefs (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     key,
-    value
+    value,
   );
 }

@@ -56,6 +56,7 @@ export default function PlannerScreen() {
   const router = useRouter();
   const fogMode = useMobileStore((s) => s.fogMode);
   const sportMode = useMobileStore((s) => s.sportMode);
+  const appendAppNameToStrava = useMobileStore((s) => s.appendAppNameToStrava);
   const activities = useMobileStore((s) => s.activities);
   const livePosition = useMobileStore((s) => s.livePosition);
   const lastKnownCenter = useMobileStore((s) => s.lastKnownCenter);
@@ -295,7 +296,11 @@ export default function PlannerScreen() {
       const now = Date.now();
       await shareRecordedGpx(
         plannedRoute.path.map((p, idx) => ({ lat: p.lat, lng: p.lng, ts: now + idx * 5000 })),
-        { name: plannedRoute.name, sport: sportMode },
+        {
+          name: plannedRoute.name,
+          sport: sportMode,
+          appendAppName: appendAppNameToStrava,
+        },
       );
       showToast(t('mobile.gpxReady'), 'success');
     } catch (err) {

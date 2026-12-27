@@ -8,7 +8,12 @@ import { buildRecordedGpxContent, type RecordedTrackPoint } from '@rotas/core';
  */
 export async function shareRecordedGpx(
   points: RecordedTrackPoint[],
-  options: { name: string; sport: 'walk' | 'bike'; startedAt?: string }
+  options: {
+    name: string;
+    sport: 'walk' | 'run' | 'bike';
+    startedAt?: string;
+    appendAppName?: boolean;
+  },
 ): Promise<void> {
   if (points.length < 2) return;
 

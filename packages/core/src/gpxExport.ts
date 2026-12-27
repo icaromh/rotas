@@ -139,7 +139,7 @@ export function buildGpxContent(path: Point[], routeName = 'Optimized Route'): s
   gpx += '  <trk>\n';
   gpx += `    <name>${escapeXml(routeName)}</name>\n`;
   gpx += '    <trkseg>\n';
-  path.forEach(p => {
+  path.forEach((p) => {
     gpx += `      <trkpt lat="${p.lat}" lon="${p.lng}"></trkpt>\n`;
   });
   gpx += '    </trkseg>\n';
@@ -178,21 +178,32 @@ export interface RecordedTrackPoint {
  */
 export function buildRecordedGpxContent(
   points: RecordedTrackPoint[],
-  options: { name: string; sport: 'walk' | 'bike'; startedAt?: string }
+  options: {
+    name: string;
+    sport: 'walk' | 'run' | 'bike';
+    startedAt?: string;
+    appendAppName?: boolean;
+  },
 ): string {
   const startIso =
     options.startedAt ||
     (points.length > 0 ? new Date(points[0].ts).toISOString() : new Date().toISOString());
-  const stravaType = options.sport === 'bike' ? 'cycling' : 'walking';
+  const stravaType =
+    options.sport === 'bike' ? 'cycling' : options.sport === 'run' ? 'running' : 'walking';
+  const baseName = options.name.trim() || 'Rotas activity';
+  const finalName =
+    options.appendAppName && !baseName.toLowerCase().includes('rotas.cc')
+      ? `${baseName} - rotas.cc`
+      : baseName;
 
   let gpx = '<?xml version="1.0" encoding="UTF-8"?>\n';
   gpx += '<gpx version="1.1" creator="Rotas App" xmlns="http://www.topografix.com/GPX/1/1">\n';
   gpx += '  <metadata>\n';
-  gpx += `    <name>${escapeXml(options.name)}</name>\n`;
+  gpx += `    <name>${escapeXml(finalName)}</name>\n`;
   gpx += `    <time>${escapeXml(startIso)}</time>\n`;
   gpx += '  </metadata>\n';
   gpx += '  <trk>\n';
-  gpx += `    <name>${escapeXml(options.name)}</name>\n`;
+  gpx += `    <name>${escapeXml(finalName)}</name>\n`;
   gpx += `    <type>${stravaType}</type>\n`;
   gpx += '    <trkseg>\n';
   for (const p of points) {
@@ -214,7 +225,12 @@ export function buildRecordedGpxContent(
  */
 export async function exportRecordedGpx(
   points: RecordedTrackPoint[],
-  options: { name: string; sport: 'walk' | 'bike'; startedAt?: string }
+  options: {
+    name: string;
+    sport: 'walk' | 'run' | 'bike';
+    startedAt?: string;
+    appendAppName?: boolean;
+  },
 ): Promise<void> {
   if (points.length < 2) return;
 

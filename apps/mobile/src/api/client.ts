@@ -228,7 +228,7 @@ export interface LiveTrackSessionInfo {
 }
 
 export async function createLiveTrackSession(params: {
-  sport: 'bike' | 'walk';
+  sport: 'bike' | 'walk' | 'run';
   routeName?: string | null;
   lat?: number;
   lng?: number;

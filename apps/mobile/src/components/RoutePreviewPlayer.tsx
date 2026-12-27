@@ -8,7 +8,7 @@ import { buildCumulativeDistances, interpolatePositionAtDistance } from '@rotas/
 interface Props {
   routeName: string;
   path: { lat: number; lng: number }[];
-  sport: 'walk' | 'bike';
+  sport: 'walk' | 'run' | 'bike';
   bottomOffset?: number;
   onPositionChange: (pos: { lat: number; lng: number } | null, follow: boolean) => void;
   onClose: () => void;
@@ -67,7 +67,7 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
 
     let rafId = 0;
     let active = true;
-    const baseKmPerSec = sport === 'bike' ? 0.08 : 0.035;
+    const baseKmPerSec = sport === 'bike' ? 0.08 : sport === 'run' ? 0.055 : 0.035;
 
     const tick = (now: number) => {
       if (!active) return;
@@ -104,7 +104,10 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
   }, [isPlaying, totalKm, sport, speed, path, cumulativeKm]);
 
   const progress = totalKm > 0 ? Math.min(1, Math.max(0, distanceKm / totalKm)) : 0;
-  const estTotalMin = Math.max(1, Math.round((totalKm / (sport === 'bike' ? 16 : 5)) * 60));
+  const estTotalMin = Math.max(
+    1,
+    Math.round((totalKm / (sport === 'bike' ? 16 : sport === 'run' ? 10 : 5)) * 60),
+  );
   const estElapsedMin = Math.round(estTotalMin * progress);
 
   const handleScrub = (locationX: number) => {

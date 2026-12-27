@@ -45,6 +45,8 @@ export default function SettingsScreen() {
   const setUser = useMobileStore((s) => s.setUser);
   const sportMode = useMobileStore((s) => s.sportMode);
   const setSportMode = useMobileStore((s) => s.setSportMode);
+  const appendAppNameToStrava = useMobileStore((s) => s.appendAppNameToStrava);
+  const setAppendAppNameToStrava = useMobileStore((s) => s.setAppendAppNameToStrava);
   const bufferMeters = useMobileStore((s) => s.bufferMeters);
   const setBufferMeters = useMobileStore((s) => s.setBufferMeters);
   const safetyPreference = useMobileStore((s) => s.safetyPreference);
@@ -332,6 +334,12 @@ export default function SettingsScreen() {
               <Text style={styles.choiceText}>{t('preferences.sport.walking')}</Text>
             </Pressable>
             <Pressable
+              onPress={() => setSportMode('run')}
+              style={[styles.choiceBtn, sportMode === 'run' && styles.choiceActive]}
+            >
+              <Text style={styles.choiceText}>{t('preferences.sport.running')}</Text>
+            </Pressable>
+            <Pressable
               onPress={() => setSportMode('bike')}
               style={[styles.choiceBtn, sportMode === 'bike' && styles.choiceActive]}
             >
@@ -426,6 +434,19 @@ export default function SettingsScreen() {
             <Switch
               value={voiceGuidance}
               onValueChange={setVoiceGuidance}
+              trackColor={{ true: '#4a6b46' }}
+            />
+          </View>
+
+          <View style={styles.divider} />
+          <View style={styles.switchRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabel}>{t('settings.stravaAppName')}</Text>
+              <Text style={styles.helpText}>{t('settings.stravaAppNameHelp')}</Text>
+            </View>
+            <Switch
+              value={appendAppNameToStrava}
+              onValueChange={setAppendAppNameToStrava}
               trackColor={{ true: '#4a6b46' }}
             />
           </View>

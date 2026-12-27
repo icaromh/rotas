@@ -83,7 +83,7 @@ export async function handleLiveTrackRequest(
     const rawToken = generateSecureToken();
     const tokenHash = await sha256Hex(rawToken);
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
-    const sport = body.sport === 'bike' ? 'bike' : 'walk';
+    const sport = body.sport === 'bike' ? 'bike' : body.sport === 'run' ? 'run' : 'walk';
     const routeName = typeof body.routeName === 'string' ? body.routeName.slice(0, 120) : null;
     const lat = typeof body.lat === 'number' && Number.isFinite(body.lat) ? body.lat : null;
     const lng = typeof body.lng === 'number' && Number.isFinite(body.lng) ? body.lng : null;

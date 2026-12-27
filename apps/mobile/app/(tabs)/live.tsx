@@ -67,6 +67,7 @@ export default function LiveScreen() {
   const user = useMobileStore((s) => s.user);
   const sportMode = useMobileStore((s) => s.sportMode);
   const setSportMode = useMobileStore((s) => s.setSportMode);
+  const appendAppNameToStrava = useMobileStore((s) => s.appendAppNameToStrava);
   const fogMode = useMobileStore((s) => s.fogMode);
   const setFogMode = useMobileStore((s) => s.setFogMode);
   const voiceGuidance = useMobileStore((s) => s.voiceGuidance);
@@ -97,7 +98,7 @@ export default function LiveScreen() {
   const [isFinishOpen, setIsFinishOpen] = useState(false);
   const [isLiveTrackOpen, setIsLiveTrackOpen] = useState(false);
   const [saveTitle, setSaveTitle] = useState('');
-  const [saveSport, setSaveSport] = useState<'bike' | 'walk'>(sportMode);
+  const [saveSport, setSaveSport] = useState<'walk' | 'run' | 'bike'>(sportMode);
   const [isSaving, setIsSaving] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
@@ -409,9 +410,10 @@ export default function LiveScreen() {
     setIsExporting(true);
     try {
       await shareRecordedGpx(liveTrail, {
-        name: saveTitle.trim() || 'Rotas Activity',
+        name: saveTitle.trim() || 'Rotas activity',
         sport: saveSport,
         startedAt: liveStartedAt || undefined,
+        appendAppName: appendAppNameToStrava,
       });
       showToast(t('mobile.gpxReady'), 'success');
     } catch (err) {
@@ -608,7 +610,9 @@ export default function LiveScreen() {
                 <View style={styles.timerRow}>
                   <Text style={styles.timerText}>{formatDuration(elapsedSec)}</Text>
                   <Ionicons
-                    name={sportMode === 'bike' ? 'bicycle' : 'walk'}
+                    name={
+                      sportMode === 'bike' ? 'bicycle' : sportMode === 'run' ? 'fitness' : 'walk'
+                    }
                     size={22}
                     color="#1c1917"
                     style={styles.sportIcon}
@@ -649,24 +653,35 @@ export default function LiveScreen() {
           </>
         ) : (
           <View style={styles.idleBarRow}>
-            <Pressable
-              onPress={() => {
-                void Haptics.selectionAsync();
-                setSportMode(sportMode === 'walk' ? 'bike' : 'walk');
-              }}
-              style={styles.sportToggleBtn}
-              hitSlop={8}
-            >
-              <Ionicons
-                name={sportMode === 'bike' ? 'bicycle' : 'walk'}
-                size={24}
-                color="#36492b"
-              />
-              <Text style={styles.sportToggleLabel}>
-                {sportMode === 'bike' ? t('sidebar.sport.bike') : t('sidebar.sport.walk')}
-              </Text>
-              <Ionicons name="chevron-down" size={18} color="#36492b" />
-            </Pressable>
+            <View style={styles.sportSegGroup}>
+              {(
+                [
+                  { id: 'walk' as const, icon: 'walk' as const, label: t('sidebar.sport.walk') },
+                  { id: 'run' as const, icon: 'fitness' as const, label: t('sidebar.sport.run') },
+                  { id: 'bike' as const, icon: 'bicycle' as const, label: t('sidebar.sport.bike') },
+                ] as const
+              ).map((opt) => {
+                const active = sportMode === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setSportMode(opt.id);
+                    }}
+                    style={[styles.sportSegBtn, active && styles.sportSegBtnActive]}
+                  >
+                    <Ionicons name={opt.icon} size={16} color={active ? '#ffffff' : '#36492b'} />
+                    <Text
+                      style={[styles.sportSegLabel, active && styles.sportSegLabelActive]}
+                      numberOfLines={1}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
 
             <AsyncButton
               label={hasUnsaved ? t('live.resume') : t('live.start')}
@@ -674,7 +689,7 @@ export default function LiveScreen() {
               onPress={handleRecord}
               style={styles.startPillBtn}
               textStyle={styles.pillBtnText}
-              icon={<Ionicons name="play" size={18} color="#ffffff" />}
+              icon={<Ionicons name="play" size={17} color="#ffffff" />}
             />
           </View>
         )}
@@ -730,18 +745,21 @@ export default function LiveScreen() {
             />
 
             <View style={styles.sportSwitch}>
-              <Pressable
-                onPress={() => setSaveSport('walk')}
-                style={[styles.sportChoice, saveSport === 'walk' && styles.sportChoiceActive]}
-              >
-                <Text style={styles.sportChoiceText}>{t('sidebar.sport.walk')}</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setSaveSport('bike')}
-                style={[styles.sportChoice, saveSport === 'bike' && styles.sportChoiceActive]}
-              >
-                <Text style={styles.sportChoiceText}>{t('sidebar.sport.bike')}</Text>
-              </Pressable>
+              {(
+                [
+                  { id: 'walk' as const, label: t('sidebar.sport.walk') },
+                  { id: 'run' as const, label: t('sidebar.sport.run') },
+                  { id: 'bike' as const, label: t('sidebar.sport.bike') },
+                ] as const
+              ).map((opt) => (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => setSaveSport(opt.id)}
+                  style={[styles.sportChoice, saveSport === opt.id && styles.sportChoiceActive]}
+                >
+                  <Text style={styles.sportChoiceText}>{opt.label}</Text>
+                </Pressable>
+              ))}
             </View>
 
             <AsyncButton
@@ -922,30 +940,46 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
   },
-  sportToggleBtn: {
+  sportSegGroup: {
+    flex: 1,
+    flexDirection: 'row',
+    backgroundColor: '#eae6dc',
+    borderRadius: 999,
+    padding: 3,
+    gap: 2,
+  },
+  sportSegBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 999,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 4,
   },
-  sportToggleLabel: {
-    fontSize: 20,
+  sportSegBtnActive: {
+    backgroundColor: '#36492b',
+  },
+  sportSegLabel: {
+    fontSize: 12,
     fontWeight: '700',
     color: '#36492b',
-    letterSpacing: -0.2,
+  },
+  sportSegLabelActive: {
+    color: '#ffffff',
   },
   startPillBtn: {
-    height: 52,
-    paddingHorizontal: 26,
+    height: 50,
+    paddingHorizontal: 20,
     borderRadius: 999,
     backgroundColor: '#4a6b46',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
   },
   pillBtnRow: { flexDirection: 'row', gap: 10 },
   olivePillBtn: {

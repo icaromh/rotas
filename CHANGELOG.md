@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 ### Changed
+- **Three-Sport Support (`Walk` / `Run` / `Ride`) & Strava Export App-Name Toggle (`packages/core/`, `apps/mobile/`, `worker/liveTrack.ts`)**:
+  - Replaced the 2-way Record sport chevron with a 3-way segmented button group (`Walk`, `Run`, `Ride`) propagated across `@rotas/core` GPX export (`<type>running</type>`), mobile store, Finish & Save sheet, Settings, Planner duration estimates, and Live Tracking.
+  - Added a Settings toggle (`Include rotas.cc in Strava export`) that appends ` - rotas.cc` to exported GPX activity names when enabled.
 - **Mobile UI Polish & Record Tab (`apps/mobile/`, `src/i18n/locales/`, `packages/core/src/locales/`)**:
   - Renamed the primary recording tab from `Live` to `Record` (`Gravar` in `pt-BR`, `Grabar` in `es-ES`).
   - Added a clear `N` North indicator to `CompassButton`, hid the Live Tracking broadcast button when not actively recording, updated the Draw mode icon (`pencil-outline`), replaced the tiny Undo link with full-size Undo/Clear pill buttons, removed the redundant arrow icon on `Plan`, and replaced the user cursor with native-style blue dot + directional vision cone (and centered chevron arrow during active navigation).

@@ -21,7 +21,8 @@
     },
     "sport": {
       "bike": "Bici",
-      "walk": "Caminata"
+      "walk": "Caminata",
+      "run": "Carrera"
     },
     "actions": {
       "stop": "Detener",
@@ -61,7 +62,8 @@
     "sport": {
       "title": "Deporte",
       "cycling": "Ciclismo",
-      "walking": "Caminata"
+      "walking": "Caminata",
+      "running": "Carrera"
     },
     "avoidCompleted": "Evitar calles completadas",
     "avoidCompletedHelp": "Omite calles que ya hayas recorrido en tus actividades de Strava/GPX, usándolas solo como puente cuando sea necesario.",
@@ -246,6 +248,8 @@
     "title": "Ajustes",
     "subtitle": "Gestiona tus preferencias de ruta, actividades sincronizadas, capas del mapa e idioma.",
     "routingSection": "Preferencias de ruta",
+    "stravaAppName": "Incluir rotas.cc al exportar a Strava",
+    "stravaAppNameHelp": "Añade \" - rotas.cc\" al nombre del GPX exportado.",
     "activitiesSection": "Actividades y capas del mapa",
     "appSection": "Aplicación",
     "language": "Idioma"

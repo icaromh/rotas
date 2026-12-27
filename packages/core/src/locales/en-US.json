@@ -21,7 +21,8 @@
     },
     "sport": {
       "bike": "Ride",
-      "walk": "Walk"
+      "walk": "Walk",
+      "run": "Run"
     },
     "actions": {
       "stop": "Stop",
@@ -61,7 +62,8 @@
     "sport": {
       "title": "Sport",
       "cycling": "Cycling",
-      "walking": "Walking"
+      "walking": "Walking",
+      "running": "Running"
     },
     "avoidCompleted": "Avoid completed streets",
     "avoidCompletedHelp": "Skip streets you already walked or rode in your imported Strava/GPX activities, using them only as bridges when needed.",
@@ -246,6 +248,8 @@
     "title": "Settings",
     "subtitle": "Manage your routing defaults, synced activities, overlay style, and app preferences.",
     "routingSection": "Routing defaults",
+    "stravaAppName": "Include rotas.cc in Strava export",
+    "stravaAppNameHelp": "Appends \" - rotas.cc\" to exported GPX activity names.",
     "activitiesSection": "Activities & map overlay",
     "appSection": "App",
     "language": "Language"
