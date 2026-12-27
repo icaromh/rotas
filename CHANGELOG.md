@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Pre-Commit Worker Typecheck & Unit Tests (`.husky/pre-commit`)**:
+  - Added `pnpm run typecheck` (covering both `tsconfig.json` and `tsconfig.worker.json`) and `pnpm run test:run` (all unit + component tests) to the pre-commit hook so Worker type errors or broken imports are caught locally before pushing or deploying.
 - **Progress Tab (Streaks, Weekly Distance & 11 Achievement Badges) (`apps/mobile/app/(tabs)/analytics.tsx`, `apps/mobile/src/utils/achievements.ts`, `apps/mobile/app/(tabs)/_layout.tsx`)**:
   - Renamed the Analytics tab to `Progress` (`Progresso` in `pt-BR`, `Progreso` in `es-ES`) with the native `trophy` SF Symbol.
   - Added a live stats strip (active daily streak, km explored in the last 7 days, unlocked badge count) and a `Cities` | `Badges` switcher with 11 achievement badges and progress bars computed directly from your activity history.
