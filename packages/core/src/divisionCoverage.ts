@@ -22,6 +22,9 @@ export interface DivisionCoverageResult {
   coveredSegmentCount: number;
   coveredSegments: [[number, number], [number, number]][];
   uncoveredSegments: [[number, number], [number, number]][];
+  /** Merged contiguous [lng, lat][] polylines for native tile rendering (uncapped). */
+  coveredPolylines?: [number, number][][];
+  uncoveredPolylines?: [number, number][][];
 }
 
 function pointInRing(lat: number, lng: number, ring: LatLng[]): boolean {
@@ -319,6 +322,7 @@ export function createDivisionCoverageAccumulator(
   toleranceMeters = 24,
   collectSegments = true,
   maxUncoveredSegments = 24_000,
+  collectPolylines = false,
 ): DivisionCoverageAccumulator {
   const seenUndirected = new Set<string>();
   let totalMeters = 0;
@@ -327,6 +331,8 @@ export function createDivisionCoverageAccumulator(
   let coveredSegmentCount = 0;
   const coveredSegments: [[number, number], [number, number]][] = [];
   const uncoveredSegments: [[number, number], [number, number]][] = [];
+  const coveredPolylines: [number, number][][] = [];
+  const uncoveredPolylines: [number, number][][] = [];
 
   const containsPoint = (lat: number, lng: number): boolean => {
     if (Array.isArray(target)) {
@@ -354,30 +360,65 @@ export function createDivisionCoverageAccumulator(
     for (const el of elements) {
       if (el.type !== 'way' || !Array.isArray(el.nodes)) continue;
 
+      let curCoveredRun: [number, number][] = [];
+      let curUncoveredRun: [number, number][] = [];
+      const flushCovered = () => {
+        if (curCoveredRun.length >= 2) coveredPolylines.push(curCoveredRun);
+        curCoveredRun = [];
+      };
+      const flushUncovered = () => {
+        if (curUncoveredRun.length >= 2) uncoveredPolylines.push(curUncoveredRun);
+        curUncoveredRun = [];
+      };
+
       for (let i = 0; i < el.nodes.length - 1; i++) {
         const u = el.nodes[i];
         const v = el.nodes[i + 1];
         const posU = nodes.get(u);
         const posV = nodes.get(v);
-        if (!posU || !posV) continue;
+        if (!posU || !posV) {
+          if (collectPolylines) {
+            flushCovered();
+            flushUncovered();
+          }
+          continue;
+        }
 
         const keyU = `${Math.round(posU.lat * 1e5)},${Math.round(posU.lon * 1e5)}`;
         const keyV = `${Math.round(posV.lat * 1e5)},${Math.round(posV.lon * 1e5)}`;
         if (keyU === keyV) continue;
         const key = keyU < keyV ? `${keyU}|${keyV}` : `${keyV}|${keyU}`;
-        if (seenUndirected.has(key)) continue;
+        if (seenUndirected.has(key)) {
+          if (collectPolylines) {
+            flushCovered();
+            flushUncovered();
+          }
+          continue;
+        }
         seenUndirected.add(key);
 
         const midLat = (posU.lat + posV.lat) / 2;
         const midLng = (posU.lon + posV.lon) / 2;
 
-        if (!containsPoint(midLat, midLng)) continue;
+        if (!containsPoint(midLat, midLng)) {
+          if (collectPolylines) {
+            flushCovered();
+            flushUncovered();
+          }
+          continue;
+        }
 
         const dist = haversineMeters(
           { lat: posU.lat, lng: posU.lon },
           { lat: posV.lat, lng: posV.lon },
         );
-        if (dist <= 0) continue;
+        if (dist <= 0) {
+          if (collectPolylines) {
+            flushCovered();
+            flushUncovered();
+          }
+          continue;
+        }
 
         totalMeters += dist;
         segmentCount++;
@@ -393,17 +434,40 @@ export function createDivisionCoverageAccumulator(
               [posV.lat, posV.lon],
             ]);
           }
-        } else if (
-          collectSegments &&
-          chunkUncoveredAdded < chunkUncoveredCap &&
-          uncoveredSegments.length < maxUncoveredSegments
-        ) {
-          uncoveredSegments.push([
-            [posU.lat, posU.lon],
-            [posV.lat, posV.lon],
-          ]);
-          chunkUncoveredAdded++;
+          if (collectPolylines) {
+            flushUncovered();
+            if (curCoveredRun.length === 0) {
+              curCoveredRun.push([posU.lon, posU.lat], [posV.lon, posV.lat]);
+            } else {
+              curCoveredRun.push([posV.lon, posV.lat]);
+            }
+          }
+        } else {
+          if (
+            collectSegments &&
+            chunkUncoveredAdded < chunkUncoveredCap &&
+            uncoveredSegments.length < maxUncoveredSegments
+          ) {
+            uncoveredSegments.push([
+              [posU.lat, posU.lon],
+              [posV.lat, posV.lon],
+            ]);
+            chunkUncoveredAdded++;
+          }
+          if (collectPolylines) {
+            flushCovered();
+            if (curUncoveredRun.length === 0) {
+              curUncoveredRun.push([posU.lon, posU.lat], [posV.lon, posV.lat]);
+            } else {
+              curUncoveredRun.push([posV.lon, posV.lat]);
+            }
+          }
         }
+      }
+
+      if (collectPolylines) {
+        flushCovered();
+        flushUncovered();
       }
     }
   };
@@ -418,6 +482,7 @@ export function createDivisionCoverageAccumulator(
       coveredSegmentCount,
       coveredSegments,
       uncoveredSegments,
+      ...(collectPolylines ? { coveredPolylines, uncoveredPolylines } : {}),
     };
   };
 

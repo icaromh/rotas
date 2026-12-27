@@ -94,6 +94,8 @@ interface Props {
   onCityBadgePress?: (id: string) => void;
   coveredStreets?: GeoJSON.FeatureCollection | null;
   uncoveredStreets?: GeoJSON.FeatureCollection | null;
+  cityStreetsTileUrl?: string | null;
+  cityStreetsGen?: number;
   onMapPress?: (coord: { lat: number; lng: number }) => void;
   onCenterChange?: (coord: { lat: number; lng: number }) => void;
   centerCoord?: [number, number];
@@ -307,6 +309,8 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       onCityBadgePress,
       coveredStreets = null,
       uncoveredStreets = null,
+      cityStreetsTileUrl = null,
+      cityStreetsGen = 0,
       onMapPress,
       onCenterChange,
       centerCoord = [2.1686, 41.3874],
@@ -956,7 +960,24 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </Marker>
           ))}
 
-          {uncoveredStreets && (
+          {isAnalyticsMode && isNativeFogTilesAvailable && cityStreetsTileUrl && (
+            <RasterSource
+              key={`city-streets-${cityStreetsGen}`}
+              id={`city-streets-${cityStreetsGen}`}
+              tiles={[cityStreetsTileUrl]}
+              tileSize={256}
+              minzoom={0}
+              maxzoom={16}
+            >
+              <Layer
+                id={`city-streets-layer-${cityStreetsGen}`}
+                type="raster"
+                beforeId="water-name"
+              />
+            </RasterSource>
+          )}
+
+          {!isNativeFogTilesAvailable && uncoveredStreets && (
             <GeoJSONSource id="analytics-uncovered" data={uncoveredStreets}>
               <Layer
                 id="analytics-uncovered-line"
@@ -966,7 +987,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {coveredStreets && (
+          {!isNativeFogTilesAvailable && coveredStreets && (
             <GeoJSONSource id="analytics-covered" data={coveredStreets}>
               <Layer
                 id="analytics-covered-line"

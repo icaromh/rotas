@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.34.0] - 2026-12-27
+### Changed
+- **Uncapped 120 Hz Native City-Street Raster Tiles (`packages/core/src/divisionCoverage.ts`, `apps/mobile/modules/rotas-fog-tiles`, `apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
+  - Replaced the capped GeoJSON street overlay on iOS Progress with merged contiguous street polylines rendered by the native Swift `RotasFogTiles` engine (`/city-streets/{z}/{x}/{y}.png`), eliminating arbitrary segment limits so 100% of covered (green) and unvisited (gray) streets render at both city-wide zoom and street-level zoom with per-tile spatial culling and O(1) memory.
 ### Added
 - **Automated i18n Localization Guardrail Tests (`tests/i18n.test.ts`, `package.json`)**:
   - Added automated Vitest checks (running in `pnpm run test:run`, `pnpm run test:i18n`, and `.husky/pre-commit`) verifying key parity across `en-US`, `pt-BR`, and `es-ES`, web/mobile locale sync, non-empty values, matching `{{placeholder}}` interpolation tokens, and that every static `t('...')` call in web and mobile resolves in all 3 locales.

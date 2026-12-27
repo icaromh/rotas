@@ -31,6 +31,11 @@ import { fetchCloudCoverage, saveCloudCoverage } from '../../src/api/client';
 import { API_BASE } from '../../src/api/config';
 import { useMobileStore } from '../../src/store/useMobileStore';
 import { computeProgressStats } from '../../src/utils/achievements';
+import {
+  clearCityStreetsTiles,
+  isNativeFogTilesAvailable,
+  setCityStreetsTiles,
+} from '../../modules/rotas-fog-tiles';
 
 type SortMode = 'pct' | 'distance' | 'name';
 
@@ -274,10 +279,18 @@ async function computeCityCoverageChunked(
   sport: string,
   grid: ReturnType<typeof buildActivitySegmentGrid>,
   collectSegments = false,
+  collectPolylines = false,
 ) {
   const [w, s, e, n] = bbox;
   const chunks = splitBboxIntoRoadChunks([s, w, n, e], geometry, 4);
-  const acc = createDivisionCoverageAccumulator(geometry, grid, 24, collectSegments);
+  const acc = createDivisionCoverageAccumulator(
+    geometry,
+    grid,
+    24,
+    collectSegments,
+    24_000,
+    collectPolylines,
+  );
   let loadedAny = false;
   const slicedChunks = chunks.slice(0, 16);
   for (let i = 0; i < slicedChunks.length; i++) {
@@ -351,6 +364,12 @@ export default function AnalyticsScreen() {
     covered: [[number, number], [number, number]][];
     uncovered: [[number, number], [number, number]][];
   } | null>(null);
+  const [cityStreetsTile, setCityStreetsTile] = useState<{
+    cityKey: string;
+    url: string;
+    gen: number;
+  } | null>(null);
+  const cityStreetsGenRef = useRef(0);
   const sheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ['22%', '58%'], []);
   const [sortMode, setSortMode] = useState<SortMode>('pct');
@@ -366,6 +385,7 @@ export default function AnalyticsScreen() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      void clearCityStreetsTiles();
     };
   }, []);
 
@@ -610,8 +630,10 @@ export default function AnalyticsScreen() {
     if (
       geometry &&
       bbox &&
-      selectedStreets?.cityKey === key &&
-      (selectedStreets.covered.length > 0 || selectedStreets.uncovered.length > 0)
+      ((isNativeFogTilesAvailable && cityStreetsTile?.cityKey === key && cityStreetsTile.url) ||
+        (!isNativeFogTilesAvailable &&
+          selectedStreets?.cityKey === key &&
+          (selectedStreets.covered.length > 0 || selectedStreets.uncovered.length > 0)))
     ) {
       return;
     }
@@ -652,13 +674,27 @@ export default function AnalyticsScreen() {
       });
 
       const grid = buildActivitySegmentGrid(toLatLngPolylines(activitiesRef.current));
-      const cov = await computeCityCoverageChunked(geometry, bbox, city.sport, grid, true);
-      if (cov && mountedRef.current) {
-        setSelectedStreets({
-          cityKey: key,
-          covered: cov.coveredSegments,
-          uncovered: cov.uncoveredSegments,
-        });
+      if (isNativeFogTilesAvailable) {
+        const cov = await computeCityCoverageChunked(geometry, bbox, city.sport, grid, false, true);
+        if (cov && mountedRef.current) {
+          const url = await setCityStreetsTiles(
+            cov.coveredPolylines ?? [],
+            cov.uncoveredPolylines ?? [],
+          );
+          if (mountedRef.current) {
+            cityStreetsGenRef.current += 1;
+            setCityStreetsTile(url ? { cityKey: key, url, gen: cityStreetsGenRef.current } : null);
+          }
+        }
+      } else {
+        const cov = await computeCityCoverageChunked(geometry, bbox, city.sport, grid, true, false);
+        if (cov && mountedRef.current) {
+          setSelectedStreets({
+            cityKey: key,
+            covered: cov.coveredSegments,
+            uncovered: cov.uncoveredSegments,
+          });
+        }
       }
 
       const updatedRow: CachedCityAnalyticsRow = {
@@ -820,6 +856,8 @@ export default function AnalyticsScreen() {
         }}
         coveredStreets={coveredStreets}
         uncoveredStreets={uncoveredStreets}
+        cityStreetsTileUrl={cityStreetsTile?.url ?? null}
+        cityStreetsGen={cityStreetsTile?.gen ?? 0}
         focusTarget={focusTarget}
       />
 
