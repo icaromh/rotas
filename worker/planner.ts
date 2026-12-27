@@ -176,22 +176,131 @@ way["highway"~"^(${highwayFilter})$"]["access"!="private"]["area"!="yes"]${modeA
 out body;`;
 }
 
+const MAX_PLANNER_DB_ROWS = 80;
+const MAX_PLANNER_ACTIVITY_POINTS = 12_000;
+
+/**
+ * Clips [lng, lat][] activity tracks to the planning bbox [minLat, minLng, maxLat, maxLng]
+ * and bounds total points so buildActivitySegmentGrid stays well within Worker CPU/RAM limits.
+ */
+function clipPathToBbox(
+  coords: [number, number][],
+  bboxArr: [number, number, number, number],
+  remainingBudget: number,
+): [number, number][][] {
+  if (remainingBudget < 2 || coords.length < 2) return [];
+  const pad = 0.003;
+  const minLat = bboxArr[0] - pad;
+  const minLng = bboxArr[1] - pad;
+  const maxLat = bboxArr[2] + pad;
+  const maxLng = bboxArr[3] + pad;
+
+  const runs: [number, number][][] = [];
+  let cur: [number, number][] = [];
+  let used = 0;
+
+  for (let i = 0; i < coords.length && used < remainingBudget; i++) {
+    const pt = coords[i];
+    if (!Array.isArray(pt) || pt.length < 2) continue;
+    const lng = pt[0];
+    const lat = pt[1];
+    const inside = lat >= minLat && lat <= maxLat && lng >= minLng && lng <= maxLng;
+    if (inside) {
+      if (cur.length === 0 && i > 0) {
+        const prev = coords[i - 1];
+        if (Array.isArray(prev) && prev.length >= 2) {
+          cur.push(prev);
+          used++;
+        }
+      }
+      cur.push(pt);
+      used++;
+    } else if (cur.length > 0) {
+      cur.push(pt);
+      used++;
+      if (cur.length >= 2) runs.push(cur);
+      cur = [];
+    }
+  }
+  if (cur.length >= 2) runs.push(cur);
+  return runs;
+}
+
+function clipPathsToBbox(
+  rawPaths: [number, number][][],
+  bboxArr: [number, number, number, number],
+): [number, number][][] {
+  const out: [number, number][][] = [];
+  let remaining = MAX_PLANNER_ACTIVITY_POINTS;
+  for (const path of rawPaths) {
+    if (remaining < 2) break;
+    const runs = clipPathToBbox(path, bboxArr, remaining);
+    for (const run of runs) {
+      out.push(run);
+      remaining -= run.length;
+    }
+  }
+  return out;
+}
+
 async function loadUserActivityPaths(
   request: Request,
   db: D1Database,
+  bboxArr: [number, number, number, number],
 ): Promise<[number, number][][]> {
   const user = await getAuthenticatedUser(request, db);
   if (!user) return [];
-  const { results } = await db
-    .prepare(`SELECT coordinates_json FROM activities WHERE user_id = ?`)
-    .bind(user.id)
-    .all<{ coordinates_json: string }>();
+
+  const pad = 0.004;
+  const minLat = bboxArr[0] - pad;
+  const minLng = bboxArr[1] - pad;
+  const maxLat = bboxArr[2] + pad;
+  const maxLng = bboxArr[3] + pad;
+
+  let results: Array<{ coordinates_json: string }> = [];
+  try {
+    const q = await db
+      .prepare(
+        `SELECT coordinates_json
+         FROM activities
+         WHERE user_id = ?
+           AND (
+             min_lat IS NULL
+             OR (max_lat >= ? AND min_lat <= ? AND max_lng >= ? AND min_lng <= ?)
+           )
+         ORDER BY started_at DESC, created_at DESC
+         LIMIT ?`,
+      )
+      .bind(user.id, minLat, maxLat, minLng, maxLng, MAX_PLANNER_DB_ROWS)
+      .all<{ coordinates_json: string }>();
+    results = q.results || [];
+  } catch {
+    // Graceful fallback if migration 0004 hasn't applied yet (still strictly bounded by LIMIT)
+    const q = await db
+      .prepare(
+        `SELECT coordinates_json
+         FROM activities
+         WHERE user_id = ?
+         ORDER BY started_at DESC, created_at DESC
+         LIMIT ?`,
+      )
+      .bind(user.id, MAX_PLANNER_DB_ROWS)
+      .all<{ coordinates_json: string }>();
+    results = q.results || [];
+  }
 
   const paths: [number, number][][] = [];
-  for (const row of results || []) {
+  let remaining = MAX_PLANNER_ACTIVITY_POINTS;
+  for (const row of results) {
+    if (remaining < 2) break;
     try {
       const coords = JSON.parse(row.coordinates_json) as [number, number][];
-      if (Array.isArray(coords) && coords.length >= 2) paths.push(coords);
+      if (!Array.isArray(coords) || coords.length < 2) continue;
+      const runs = clipPathToBbox(coords, bboxArr, remaining);
+      for (const run of runs) {
+        paths.push(run);
+        remaining -= run.length;
+      }
     } catch {
       // ignore corrupted row
     }
@@ -292,9 +401,14 @@ export async function handlePlanRequest(
     return { data: overpassData, source: 'overpass', status: 200 };
   };
 
+  const needsActivities = body.avoidCompleted !== false || body.requestType === 'navigate_ab';
+  const clientProvidedPaths = Array.isArray(body.activityPaths);
+
   const [roadResult, cloudPaths] = await Promise.all([
     fetchRoadGraph(),
-    loadUserActivityPaths(request, db),
+    needsActivities && !clientProvidedPaths
+      ? loadUserActivityPaths(request, db, bboxArr)
+      : Promise.resolve([] as [number, number][][]),
   ]);
 
   if (!roadResult.data) {
@@ -305,12 +419,11 @@ export async function handlePlanRequest(
   }
 
   const overpassData = roadResult.data;
-  const activityPaths =
-    cloudPaths.length > 0
-      ? cloudPaths
-      : Array.isArray(body.activityPaths)
-        ? body.activityPaths
-        : [];
+  const activityPaths = !needsActivities
+    ? []
+    : clientProvidedPaths
+      ? clipPathsToBbox(body.activityPaths!, bboxArr)
+      : cloudPaths;
 
   const solved = solvePlanRequest({
     requestType: body.requestType,

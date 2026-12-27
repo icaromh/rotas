@@ -86,4 +86,14 @@ describe('Mobile OOM & Large-Scale Memory Guardrails', () => {
     const block = mapSrc.slice(blockStart, blockEnd);
     expect(block).toContain('isNativeFogTilesAvailable');
   });
+
+  it('worker/planner.ts bounds D1 activity queries with bbox + LIMIT and clips coordinates to prevent 503 CPU crashes', () => {
+    const plannerSource = readFileSync(resolve(process.cwd(), 'worker/planner.ts'), 'utf8');
+    expect(plannerSource).toContain('LIMIT ?');
+    expect(plannerSource).toContain('clipPathToBbox');
+    expect(plannerSource).toContain('MAX_PLANNER_ACTIVITY_POINTS');
+    expect(plannerSource).not.toMatch(
+      /SELECT coordinates_json FROM activities WHERE user_id = \?`/,
+    );
+  });
 });

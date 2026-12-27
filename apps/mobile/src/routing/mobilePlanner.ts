@@ -19,6 +19,55 @@ export interface PlannedRouteResult {
 
 export const MAX_PLAN_DISTANCE_KM = 20;
 
+const MAX_CLIENT_ACTIVITY_POINTS = 10_000;
+
+/**
+ * Clips local [lng, lat][] activities to the planning bbox [minLat, minLng, maxLat, maxLng]
+ * on-device so POST /api/plan sends only tiny local segments and skips D1 scanning completely.
+ */
+function clipActivitiesForBbox(
+  activities: LocalActivity[],
+  bbox: [number, number, number, number],
+): [number, number][][] {
+  const pad = 0.004;
+  const minLat = bbox[0] - pad;
+  const minLng = bbox[1] - pad;
+  const maxLat = bbox[2] + pad;
+  const maxLng = bbox[3] + pad;
+
+  const out: [number, number][][] = [];
+  let remaining = MAX_CLIENT_ACTIVITY_POINTS;
+
+  for (const act of activities) {
+    if (remaining < 2) break;
+    const coords = act.coordinates;
+    if (!Array.isArray(coords) || coords.length < 2) continue;
+
+    let cur: [number, number][] = [];
+    for (let i = 0; i < coords.length && remaining > 0; i++) {
+      const pt = coords[i];
+      const lng = pt[0];
+      const lat = pt[1];
+      const inside = lat >= minLat && lat <= maxLat && lng >= minLng && lng <= maxLng;
+      if (inside) {
+        if (cur.length === 0 && i > 0) {
+          cur.push(coords[i - 1]);
+          remaining--;
+        }
+        cur.push(pt);
+        remaining--;
+      } else if (cur.length > 0) {
+        cur.push(pt);
+        remaining--;
+        if (cur.length >= 2) out.push(cur);
+        cur = [];
+      }
+    }
+    if (cur.length >= 2) out.push(cur);
+  }
+  return out;
+}
+
 export class PlanCancelledError extends Error {
   constructor() {
     super('Route planning cancelled.');
@@ -94,7 +143,15 @@ export async function generateGapFillRoute(options: {
     throw new Error(`Maximum route length is ${MAX_PLAN_DISTANCE_KM} km.`);
   }
   const prefs = useMobileStore.getState();
-  const token = await getAuthToken();
+  const radiusKm = Math.max(0.35, Math.min(3.5, targetKm / 3.2));
+  const latDeg = radiusKm / 111.32;
+  const lngDeg = radiusKm / (111.32 * Math.max(0.1, Math.cos((start.lat * Math.PI) / 180)));
+  const bbox: [number, number, number, number] = [
+    start.lat - latDeg,
+    start.lng - lngDeg,
+    start.lat + latDeg,
+    start.lng + lngDeg,
+  ];
 
   const res = await requestBackendPlan(
     {
@@ -106,8 +163,7 @@ export async function generateGapFillRoute(options: {
       safety: prefs.safetyPreference,
       avoidCompleted: prefs.avoidCompleted,
       closeLoop: prefs.closeLoop,
-      // Only send local activities when guest (logged-in users are loaded directly from D1 on the Worker)
-      activityPaths: token ? undefined : activities.map((a) => a.coordinates),
+      activityPaths: prefs.avoidCompleted ? clipActivitiesForBbox(activities, bbox) : [],
     },
     signal,
   );
@@ -128,7 +184,16 @@ export async function generateAreaRoute(options: {
     throw new Error('Tap at least 3 points on the map to define an area.');
   }
   const prefs = useMobileStore.getState();
-  const token = await getAuthToken();
+  let minLat = 90;
+  let maxLat = -90;
+  let minLng = 180;
+  let maxLng = -180;
+  for (const p of polygon) {
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lng < minLng) minLng = p.lng;
+    if (p.lng > maxLng) maxLng = p.lng;
+  }
 
   const res = await requestBackendPlan(
     {
@@ -139,7 +204,9 @@ export async function generateAreaRoute(options: {
       safety: prefs.safetyPreference,
       avoidCompleted: prefs.avoidCompleted,
       closeLoop: prefs.closeLoop,
-      activityPaths: token ? undefined : activities.map((a) => a.coordinates),
+      activityPaths: prefs.avoidCompleted
+        ? clipActivitiesForBbox(activities, [minLat, minLng, maxLat, maxLng])
+        : [],
     },
     signal,
   );
@@ -157,7 +224,13 @@ export async function generateNavigationRoute(options: {
 }): Promise<PlannedRouteResult> {
   const { start, destination, sport, signal } = options;
   const prefs = useMobileStore.getState();
-  const token = await getAuthToken();
+  const pad = 0.008;
+  const bbox: [number, number, number, number] = [
+    Math.min(start.lat, destination.lat) - pad,
+    Math.min(start.lng, destination.lng) - pad,
+    Math.max(start.lat, destination.lat) + pad,
+    Math.max(start.lng, destination.lng) + pad,
+  ];
 
   const res = await requestBackendPlan(
     {
@@ -166,7 +239,7 @@ export async function generateNavigationRoute(options: {
       startPoint: start,
       endPoint: destination,
       penaltyMultiplier: prefs.noveltyPenalty,
-      activityPaths: token ? undefined : prefs.activities.map((a) => a.coordinates),
+      activityPaths: clipActivitiesForBbox(prefs.activities, bbox),
     },
     signal,
   );

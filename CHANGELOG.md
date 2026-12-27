@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.35.1] - 2026-12-27
+### Changed
+- **Fix HTTP 503 CPU/RAM Crashes on Route Planning (`migrations/0004_activities_bbox.sql`, `worker/planner.ts`, `worker/activities.ts`, `apps/mobile/src/routing/mobilePlanner.ts`, `tests/oomGuardrails.test.ts`)**:
+  - Eliminated the unbounded `SELECT coordinates_json FROM activities WHERE user_id = ?` full-table scan in `worker/planner.ts` that exceeded Cloudflare Workers' CPU/RAM limits for accounts with 2,000+ activities.
+  - Added spatial bbox columns (`min_lat`, `max_lat`, `min_lng`, `max_lng`) + index to D1 `activities`, bounded Worker D1 reads (`LIMIT 80` + bbox overlap + `12,000`-point bbox clipping), and updated mobile `mobilePlanner.ts` to clip local activities to the planning bbox on-device so `/api/plan` skips D1 scanning altogether.
+
 ## [2.35.0] - 2026-12-27
 ### Added
 - **World Exploration Badges (`apps/mobile/src/utils/achievements.ts`, locales)**:

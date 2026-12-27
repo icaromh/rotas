@@ -8,6 +8,31 @@ export interface StoredActivityPayload {
   coordinates: [number, number][];
 }
 
+function computeCoordsBbox(coords: [number, number][]): {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+} | null {
+  let minLat = 90;
+  let maxLat = -90;
+  let minLng = 180;
+  let maxLng = -180;
+  let found = false;
+  for (const pt of coords) {
+    if (!Array.isArray(pt) || pt.length < 2) continue;
+    const lng = pt[0];
+    const lat = pt[1];
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    found = true;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+  }
+  return found ? { minLat, maxLat, minLng, maxLng } : null;
+}
+
 const BATCH_SIZE = 50;
 const FETCH_BATCH_LIMIT = 50;
 
@@ -176,28 +201,37 @@ export async function handleActivitiesRequest(
     }
 
     const stmt = db.prepare(
-      `INSERT INTO activities (id, user_id, name, sport, started_at, coordinates_json)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO activities (id, user_id, name, sport, started_at, coordinates_json, min_lat, max_lat, min_lng, max_lng)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id, id) DO UPDATE SET
          name = excluded.name,
          sport = excluded.sport,
          started_at = excluded.started_at,
-         coordinates_json = excluded.coordinates_json`,
+         coordinates_json = excluded.coordinates_json,
+         min_lat = excluded.min_lat,
+         max_lat = excluded.max_lat,
+         min_lng = excluded.min_lng,
+         max_lng = excluded.max_lng`,
     );
 
     for (let i = 0; i < valid.length; i += BATCH_SIZE) {
       const chunk = valid.slice(i, i + BATCH_SIZE);
       await db.batch(
-        chunk.map((a) =>
-          stmt.bind(
+        chunk.map((a) => {
+          const bb = computeCoordsBbox(a.coordinates);
+          return stmt.bind(
             a.id,
             user.id,
             a.name,
             a.sport,
             a.startedAt ?? null,
             JSON.stringify(a.coordinates),
-          ),
-        ),
+            bb?.minLat ?? null,
+            bb?.maxLat ?? null,
+            bb?.minLng ?? null,
+            bb?.maxLng ?? null,
+          );
+        }),
       );
     }
 
