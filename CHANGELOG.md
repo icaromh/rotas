@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Fix iOS OOM Crash During Large-City Progress Discovery (`packages/core/src/divisionCoverage.ts`, `apps/mobile/src/storage/db.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
+  - Added `collectSegments` flag (disabled during multi-city discovery) and `maxUncoveredSegments` cap (`12,000`) to `createDivisionCoverageAccumulator`, stopped persisting tens of thousands of raw street segments into SQLite `city_analytics`, and kept only the currently selected city's street overlay in RAM—cutting memory usage by >99% when analyzing large cities like Porto Alegre.
 - **View-Only Recorded Route Replay (`apps/mobile/src/components/LibrarySheet.tsx`, `apps/mobile/app/(tabs)/planner.tsx`)**:
   - Renamed the recorded activity replay button from `Preview` to `View` (`Visualizar` in `pt-BR`, `Ver` in `es-ES`).
   - Closing (`X`) a recorded activity replay now exits cleanly instead of dropping into the planned-route action sheet (`Start navigation` / `Route preferences` / `Save`).

@@ -228,11 +228,10 @@ export async function saveCachedCities(cities: CachedCityAnalyticsRow[]): Promis
         c.sport,
         c.totalMeters,
         c.coveredMeters,
+        // Only persist lightweight geometry & bbox (~5 KB/city); never persist tens of thousands of street segments (prevents iOS OOM)
         JSON.stringify({
           geometry: c.geometry,
           bbox: c.bbox,
-          coveredSegments: c.coveredSegments,
-          uncoveredSegments: c.uncoveredSegments,
         }),
         new Date().toISOString(),
       );

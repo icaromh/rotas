@@ -1,8 +1,5 @@
 import { haversineMeters } from './routeTimeline';
-import {
-  isSegmentCompleted,
-  type ActivitySegmentGrid,
-} from './coverageMatcher';
+import { isSegmentCompleted, type ActivitySegmentGrid } from './coverageMatcher';
 import type { ActivityFeatureCollection } from './activityParser';
 
 export interface LatLng {
@@ -30,11 +27,11 @@ export interface DivisionCoverageResult {
 function pointInRing(lat: number, lng: number, ring: LatLng[]): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i].lng, yi = ring[i].lat;
-    const xj = ring[j].lng, yj = ring[j].lat;
-    const intersect =
-      (yi > lat) !== (yj > lat) &&
-      lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+    const xi = ring[i].lng,
+      yi = ring[i].lat;
+    const xj = ring[j].lng,
+      yj = ring[j].lat;
+    const intersect = yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
     if (intersect) inside = !inside;
   }
   return inside;
@@ -43,11 +40,11 @@ function pointInRing(lat: number, lng: number, ring: LatLng[]): boolean {
 function pointInGeoJsonRing(lat: number, lng: number, ring: number[][]): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0], yi = ring[i][1];
-    const xj = ring[j][0], yj = ring[j][1];
-    const intersect =
-      (yi > lat) !== (yj > lat) &&
-      lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+    const xi = ring[i][0],
+      yi = ring[i][1];
+    const xj = ring[j][0],
+      yj = ring[j][1];
+    const intersect = yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
     if (intersect) inside = !inside;
   }
   return inside;
@@ -186,7 +183,7 @@ export function geometryIntersectsBbox(geometry: PolygonGeometry, bbox: BboxTupl
 export function sampleActivityPoints(
   polylines: [number, number][][],
   initialCellDeg = 0.015,
-  maxPoints = 60
+  maxPoints = 60,
 ): [number, number][] {
   if (polylines.length === 0) return [];
 
@@ -228,7 +225,7 @@ function lonLatToTileZ14(lon: number, lat: number): { x: number; y: number } {
 export function splitBboxIntoRoadChunks(
   bbox: BboxTuple,
   geometry?: PolygonGeometry,
-  maxTilesPerAxis = 4
+  maxTilesPerAxis = 4,
 ): BboxTuple[] {
   const [minLat, minLng, maxLat, maxLng] = bbox;
   const nw = lonLatToTileZ14(minLng, maxLat);
@@ -284,7 +281,7 @@ export function extractOuterRing(geometry: { type: string; coordinates: any }): 
  * Extracts `[lat, lng][][]` polylines from a GeoJSON ActivityFeatureCollection.
  */
 export function extractActivityPolylines(
-  collection?: ActivityFeatureCollection | null
+  collection?: ActivityFeatureCollection | null,
 ): [number, number][][] {
   const polylines: [number, number][][] = [];
   if (!collection?.features) return polylines;
@@ -319,7 +316,9 @@ export interface DivisionCoverageAccumulator {
 export function createDivisionCoverageAccumulator(
   target: LatLng[] | PolygonGeometry,
   activityGrid: ActivitySegmentGrid,
-  toleranceMeters = 24
+  toleranceMeters = 24,
+  collectSegments = true,
+  maxUncoveredSegments = 12_000,
 ): DivisionCoverageAccumulator {
   const seenUndirected = new Set<string>();
   let totalMeters = 0;
@@ -370,19 +369,29 @@ export function createDivisionCoverageAccumulator(
 
         const dist = haversineMeters(
           { lat: posU.lat, lng: posU.lon },
-          { lat: posV.lat, lng: posV.lon }
+          { lat: posV.lat, lng: posV.lon },
         );
         if (dist <= 0) continue;
 
         totalMeters += dist;
         segmentCount++;
 
-        if (isSegmentCompleted(posU.lat, posU.lon, posV.lat, posV.lon, activityGrid, toleranceMeters)) {
+        if (
+          isSegmentCompleted(posU.lat, posU.lon, posV.lat, posV.lon, activityGrid, toleranceMeters)
+        ) {
           coveredMeters += dist;
           coveredSegmentCount++;
-          coveredSegments.push([[posU.lat, posU.lon], [posV.lat, posV.lon]]);
-        } else {
-          uncoveredSegments.push([[posU.lat, posU.lon], [posV.lat, posV.lon]]);
+          if (collectSegments) {
+            coveredSegments.push([
+              [posU.lat, posU.lon],
+              [posV.lat, posV.lon],
+            ]);
+          }
+        } else if (collectSegments && uncoveredSegments.length < maxUncoveredSegments) {
+          uncoveredSegments.push([
+            [posU.lat, posU.lon],
+            [posV.lat, posV.lon],
+          ]);
         }
       }
     }
@@ -412,7 +421,7 @@ export function computeDivisionCoverage(
   polygon: LatLng[] | PolygonGeometry,
   roadData: { elements?: any[] },
   activityGrid: ActivitySegmentGrid,
-  toleranceMeters = 24
+  toleranceMeters = 24,
 ): DivisionCoverageResult {
   const acc = createDivisionCoverageAccumulator(polygon, activityGrid, toleranceMeters);
   acc.addRoadData(roadData);

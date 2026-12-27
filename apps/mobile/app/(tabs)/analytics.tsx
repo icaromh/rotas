@@ -219,10 +219,11 @@ async function computeCityCoverageChunked(
   bbox: [number, number, number, number],
   sport: string,
   grid: ReturnType<typeof buildActivitySegmentGrid>,
+  collectSegments = false,
 ) {
   const [w, s, e, n] = bbox;
   const chunks = splitBboxIntoRoadChunks([s, w, n, e], geometry, 4);
-  const acc = createDivisionCoverageAccumulator(geometry, grid);
+  const acc = createDivisionCoverageAccumulator(geometry, grid, 24, collectSegments);
   let loadedAny = false;
   for (const chunk of chunks.slice(0, 16)) {
     const res = await fetch(`${API_BASE}/api/roads`, {
@@ -288,6 +289,11 @@ export default function AnalyticsScreen() {
   const [cities, setCities] = useState<CachedCityAnalyticsRow[]>([]);
   const [activeTab, setActiveTab] = useState<'cities' | 'badges'>('cities');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedStreets, setSelectedStreets] = useState<{
+    cityKey: string;
+    covered: [[number, number], [number, number]][];
+    uncovered: [[number, number], [number, number]][];
+  } | null>(null);
   const sheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ['22%', '58%'], []);
   const [sortMode, setSortMode] = useState<SortMode>('pct');
@@ -342,7 +348,13 @@ export default function AnalyticsScreen() {
           if (discoveredByName.has(normKey)) continue;
 
           setLoadingCityName(feat.name);
-          const result = await computeCityCoverageChunked(feat.geometry, feat.bbox, 'walk', grid);
+          const result = await computeCityCoverageChunked(
+            feat.geometry,
+            feat.bbox,
+            'walk',
+            grid,
+            false,
+          );
           if (result && result.totalMeters > 0 && result.coveredMeters > 50) {
             const row: CachedCityAnalyticsRow = {
               divisionId: feat.id,
@@ -353,8 +365,6 @@ export default function AnalyticsScreen() {
               coveredMeters: result.coveredMeters,
               geometry: feat.geometry,
               bbox: feat.bbox,
-              coveredSegments: result.coveredSegments,
-              uncoveredSegments: result.uncoveredSegments,
             };
             discoveredByName.set(normKey, row);
 
@@ -530,8 +540,8 @@ export default function AnalyticsScreen() {
     if (
       geometry &&
       bbox &&
-      ((city.coveredSegments && city.coveredSegments.length > 0) ||
-        (city.uncoveredSegments && city.uncoveredSegments.length > 0))
+      selectedStreets?.cityKey === key &&
+      (selectedStreets.covered.length > 0 || selectedStreets.uncovered.length > 0)
     ) {
       return;
     }
@@ -572,18 +582,19 @@ export default function AnalyticsScreen() {
       });
 
       const grid = buildActivitySegmentGrid(toLatLngPolylines(activitiesRef.current));
-      const cov = await computeCityCoverageChunked(geometry, bbox, city.sport, grid);
-      const coveredSegments: [[number, number], [number, number]][] =
-        cov?.coveredSegments || city.coveredSegments || [];
-      const uncoveredSegments: [[number, number], [number, number]][] =
-        cov?.uncoveredSegments || city.uncoveredSegments || [];
+      const cov = await computeCityCoverageChunked(geometry, bbox, city.sport, grid, true);
+      if (cov && mountedRef.current) {
+        setSelectedStreets({
+          cityKey: key,
+          covered: cov.coveredSegments,
+          uncovered: cov.uncoveredSegments,
+        });
+      }
 
       const updatedRow: CachedCityAnalyticsRow = {
         ...city,
         geometry,
         bbox,
-        coveredSegments,
-        uncoveredSegments,
       };
 
       setCities((prev) =>
@@ -653,10 +664,7 @@ export default function AnalyticsScreen() {
   }, [sortedCities]);
 
   const coveredStreets = useMemo<GeoJSON.FeatureCollection>(() => {
-    const selected = sortedCities.find(
-      (c) => normalizeName(c.divisionName || c.divisionId) === selectedId,
-    );
-    const segs = selected?.coveredSegments || [];
+    const segs = selectedStreets?.cityKey === selectedId ? selectedStreets.covered : [];
     return {
       type: 'FeatureCollection',
       features: segs.map(([a, b]) => ({
@@ -671,13 +679,10 @@ export default function AnalyticsScreen() {
         },
       })),
     };
-  }, [sortedCities, selectedId]);
+  }, [selectedStreets, selectedId]);
 
   const uncoveredStreets = useMemo<GeoJSON.FeatureCollection>(() => {
-    const selected = sortedCities.find(
-      (c) => normalizeName(c.divisionName || c.divisionId) === selectedId,
-    );
-    const segs = selected?.uncoveredSegments || [];
+    const segs = selectedStreets?.cityKey === selectedId ? selectedStreets.uncovered : [];
     return {
       type: 'FeatureCollection',
       features: segs.map(([a, b]) => ({
@@ -692,7 +697,7 @@ export default function AnalyticsScreen() {
         },
       })),
     };
-  }, [sortedCities, selectedId]);
+  }, [selectedStreets, selectedId]);
 
   const progressStats = useMemo(
     () => computeProgressStats(activities, cities),
