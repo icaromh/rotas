@@ -15,8 +15,6 @@ import {
   buildActivitySegmentGrid,
   computeDivisionCoverage,
   computeGeometryBbox,
-  isSegmentCompleted,
-  pointInGeometry,
 } from '@rotas/core';
 import { RotasMap, type CityBadgeMarker, type FocusTarget } from '../../src/map/RotasMap';
 import {
@@ -41,6 +39,56 @@ function colorForPct(pct: number): string {
   if (pct >= 25) return '#84cc16';
   if (pct >= 5) return '#f59e0b';
   return '#64748b';
+}
+
+/**
+ * Fetches a city's GeoJSON Polygon/MultiPolygon boundary using Nominatim
+ * (fast, lightweight, cached permanently in SQLite once fetched).
+ */
+async function fetchCityBoundaryGeometry(
+  cityName: string,
+  bbox?: [number, number, number, number],
+): Promise<any | null> {
+  try {
+    const viewboxParam =
+      Array.isArray(bbox) && bbox.length === 4
+        ? `&viewbox=${bbox[0].toFixed(4)},${bbox[3].toFixed(4)},${bbox[2].toFixed(4)},${bbox[1].toFixed(4)}&bounded=1`
+        : '';
+    const url = `https://nominatim.openstreetmap.org/search?format=geojson&polygon_geojson=1&polygon_threshold=0.0002&limit=3&q=${encodeURIComponent(cityName)}${viewboxParam}`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'RotasMobile/2.28 (https://www.rotas.cc)' },
+    });
+    if (!res.ok) return null;
+    const fc = (await res.json()) as { features?: any[] };
+    const poly = (fc.features || []).find(
+      (f) => f?.geometry?.type === 'Polygon' || f?.geometry?.type === 'MultiPolygon',
+    );
+    return poly?.geometry ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetches the street network for a bbox from our Overture Maps PMTiles Worker endpoint (POST /api/roads).
+ */
+async function fetchCityRoadsOverture(
+  bbox: [number, number, number, number], // [w, s, e, n]
+  sport: string,
+): Promise<{ elements: any[] }> {
+  const [w, s, e, n] = bbox;
+  const res = await fetch(`${API_BASE}/api/roads`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      bbox: [s, w, n, e],
+      mode: sport === 'bike' ? 'bike' : 'walk',
+      safety: 'any',
+    }),
+  });
+  if (!res.ok) return { elements: [] };
+  const json = (await res.json()) as { elements?: any[] };
+  return { elements: json.elements || [] };
 }
 
 export default function AnalyticsScreen() {
@@ -83,13 +131,18 @@ export default function AnalyticsScreen() {
       }
     }
     if (minLat > maxLat) return [];
-    const bboxParam = `${(minLat - 0.01).toFixed(4)},${(minLng - 0.01).toFixed(4)},${(maxLat + 0.01).toFixed(4)},${(maxLng + 0.01).toFixed(4)}`;
 
-    const divRes = await fetch(`${API_BASE}/api/neighborhoods?bbox=${encodeURIComponent(bboxParam)}`);
+    const divRes = await fetch(`${API_BASE}/api/neighborhoods`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        bbox: [minLat - 0.01, minLng - 0.01, maxLat + 0.01, maxLng + 0.01],
+      }),
+    });
     if (!divRes.ok) return [];
     const divJson = (await divRes.json()) as { features?: any[] };
     const features = (divJson.features || []).filter(
-      (f) => f?.geometry && (f.properties?.subtype === 'city' || f.properties?.admin_level === '8')
+      (f) => f?.geometry && (f.properties?.subtype === 'city' || f.properties?.admin_level === '8'),
     );
 
     const grid = buildActivitySegmentGrid(activities.map((a) => a.coordinates));
@@ -98,18 +151,10 @@ export default function AnalyticsScreen() {
       const bbox = computeGeometryBbox(feat.geometry);
       if (!bbox) continue;
       const [s, w, n, e] = bbox;
-      const roadsRes = await fetch(
-        `${API_BASE}/api/roads?bbox=${encodeURIComponent(`${s},${w},${n},${e}`)}&sport=all`
-      );
-      if (!roadsRes.ok) continue;
-      const roadsJson = (await roadsRes.json()) as { elements?: any[]; features?: any[] };
+      const roadsData = await fetchCityRoadsOverture([w, s, e, n], 'walk');
       const divId = String(feat.id || feat.properties?.id || feat.properties?.name);
       const divName = String(feat.properties?.name || 'City');
-      const result = computeDivisionCoverage(
-        feat.geometry,
-        { elements: roadsJson.elements || [] },
-        grid
-      );
+      const result = computeDivisionCoverage(feat.geometry, roadsData, grid);
       if (result.totalMeters > 0) {
         discovered.push({
           divisionId: divId,
@@ -138,7 +183,7 @@ export default function AnalyticsScreen() {
             totalMeters: d.totalMeters,
             coveredMeters: d.coveredMeters,
             bbox: d.bbox,
-          }))
+          })),
         ).catch(() => {});
       }
     }
@@ -182,6 +227,35 @@ export default function AnalyticsScreen() {
           const [w, s, e, n] = latestRows[0].bbox;
           setFocusTarget({ lat: (s + n) / 2, lng: (w + e) / 2, zoom: 11.8, nonce: Date.now() });
         }
+
+        // Hydrate missing city boundary polygons in background so colored city overlays always show
+        const missingGeom = latestRows.filter((r) => !r.geometry && r.bbox);
+        if (missingGeom.length > 0) {
+          void (async () => {
+            const hydrated: CachedCityAnalyticsRow[] = [];
+            for (const row of missingGeom) {
+              if (!mountedRef.current) return;
+              const geom = await fetchCityBoundaryGeometry(row.divisionName, row.bbox);
+              if (geom) {
+                const updated: CachedCityAnalyticsRow = { ...row, geometry: geom };
+                hydrated.push(updated);
+                if (mountedRef.current) {
+                  setCities((prev) =>
+                    prev.map((c) =>
+                      c.divisionId === row.divisionId && c.sport === row.sport
+                        ? { ...c, geometry: geom }
+                        : c,
+                    ),
+                  );
+                }
+              }
+            }
+            if (hydrated.length > 0) {
+              await saveCachedCities(hydrated).catch(() => {});
+            }
+          })();
+        }
+
         if (manual) {
           showToast(t('mobile.analyticsUpdated'), 'success');
         }
@@ -191,7 +265,7 @@ export default function AnalyticsScreen() {
         if (mountedRef.current) setIsRefreshing(false);
       }
     },
-    [user, activities.length, discoverCitiesFromActivities, showToast, t]
+    [user, activities.length, discoverCitiesFromActivities, showToast, t],
   );
 
   useEffect(() => {
@@ -225,67 +299,20 @@ export default function AnalyticsScreen() {
     if (!Array.isArray(city.bbox) || city.bbox.length !== 4) return;
     setLoadingCityName(city.divisionName);
     try {
-      const [w, s, e, n] = city.bbox;
-      const bboxParam = `${s},${w},${n},${e}`;
-
       let geometry = city.geometry;
       if (!geometry) {
-        const divRes = await fetch(
-          `${API_BASE}/api/neighborhoods?bbox=${encodeURIComponent(bboxParam)}`
-        );
-        if (divRes.ok) {
-          const divJson = (await divRes.json()) as { features?: any[] };
-          const match = (divJson.features || []).find(
-            (f) =>
-              String(f.id) === String(city.divisionId) ||
-              (f.properties?.name || '').toLowerCase() === city.divisionName.toLowerCase()
-          );
-          if (match?.geometry) {
-            geometry = match.geometry;
-          }
-        }
+        geometry = await fetchCityBoundaryGeometry(city.divisionName, city.bbox);
       }
 
-      const roadsRes = await fetch(
-        `${API_BASE}/api/roads?bbox=${encodeURIComponent(bboxParam)}&sport=${city.sport}`
-      );
+      const roadsData = await fetchCityRoadsOverture(city.bbox, city.sport);
       let coveredSegments: [[number, number], [number, number]][] = city.coveredSegments || [];
       let uncoveredSegments: [[number, number], [number, number]][] = city.uncoveredSegments || [];
 
-      if (roadsRes.ok) {
-        const roadsJson = (await roadsRes.json()) as { features?: any[] };
+      if (roadsData.elements.length > 0 && geometry) {
         const grid = buildActivitySegmentGrid(activities.map((a) => a.coordinates));
-        coveredSegments = [];
-        uncoveredSegments = [];
-
-        for (const feat of roadsJson.features || []) {
-          const geom = feat.geometry;
-          const lines: [number, number][][] =
-            geom?.type === 'LineString'
-              ? [geom.coordinates]
-              : geom?.type === 'MultiLineString'
-                ? geom.coordinates
-                : [];
-
-          for (const line of lines) {
-            for (let i = 0; i < line.length - 1; i++) {
-              const [lng1, lat1] = line[i];
-              const [lng2, lat2] = line[i + 1];
-              if (geometry && !pointInGeometry((lat1 + lat2) / 2, (lng1 + lng2) / 2, geometry)) {
-                continue;
-              }
-              const seg: [[number, number], [number, number]] = [
-                [lat1, lng1],
-                [lat2, lng2],
-              ];
-              if (grid.segmentCount > 0 && isSegmentCompleted(lat1, lng1, lat2, lng2, grid)) {
-                coveredSegments.push(seg);
-              } else {
-                uncoveredSegments.push(seg);
-              }
-            }
-          }
-        }
+        const cov = computeDivisionCoverage(geometry, roadsData, grid);
+        coveredSegments = cov.coveredSegments;
+        uncoveredSegments = cov.uncoveredSegments;
       }
 
       const updatedRow: CachedCityAnalyticsRow = {
@@ -295,9 +322,7 @@ export default function AnalyticsScreen() {
         uncoveredSegments,
       };
 
-      setCities((prev) =>
-        prev.map((c) => (`${c.divisionId}:${c.sport}` === key ? updatedRow : c))
-      );
+      setCities((prev) => prev.map((c) => (`${c.divisionId}:${c.sport}` === key ? updatedRow : c)));
       await saveCachedCities([updatedRow]).catch(() => {});
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load city streets.';
@@ -375,7 +400,13 @@ export default function AnalyticsScreen() {
       features: segs.map(([a, b]) => ({
         type: 'Feature',
         properties: {},
-        geometry: { type: 'LineString', coordinates: [[a[1], a[0]], [b[1], b[0]]] },
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [a[1], a[0]],
+            [b[1], b[0]],
+          ],
+        },
       })),
     };
   }, [filteredCities]);
@@ -388,7 +419,13 @@ export default function AnalyticsScreen() {
       features: segs.map(([a, b]) => ({
         type: 'Feature',
         properties: {},
-        geometry: { type: 'LineString', coordinates: [[a[1], a[0]], [b[1], b[0]]] },
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [a[1], a[0]],
+            [b[1], b[0]],
+          ],
+        },
       })),
     };
   }, [filteredCities, selectedId]);
@@ -433,10 +470,15 @@ export default function AnalyticsScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>{t('coverage.title')}</Text>
             <Text style={styles.kpiSub}>
-              {summary.completed}/{summary.count} · {summary.pct.toFixed(1)}% ({summary.coveredKm.toFixed(0)}/{summary.totalKm.toFixed(0)} km)
+              {summary.completed}/{summary.count} · {summary.pct.toFixed(1)}% (
+              {summary.coveredKm.toFixed(0)}/{summary.totalKm.toFixed(0)} km)
             </Text>
           </View>
-          <Pressable onPress={() => void hydrate(true)} style={styles.refreshBtn} disabled={isRefreshing}>
+          <Pressable
+            onPress={() => void hydrate(true)}
+            style={styles.refreshBtn}
+            disabled={isRefreshing}
+          >
             {isRefreshing ? (
               <ActivityIndicator size="small" color="#4a6b46" />
             ) : (
