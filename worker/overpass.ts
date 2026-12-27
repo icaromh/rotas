@@ -20,6 +20,7 @@ export const OVERPASS_ENDPOINTS = [
 ];
 
 export const PER_ENDPOINT_TIMEOUT_MS = 15_000;
+export const MAX_OVERPASS_BODY_BYTES = 16_384; // 16 KB cap against proxy abuse
 export const ROAD_NETWORK_CACHE_TTL_SECONDS = 60 * 60 * 24; // 24 hours
 export const NEIGHBORHOOD_CACHE_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
@@ -91,7 +92,7 @@ async function sha256Hex(input: string): Promise<string> {
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
-  timeoutMs: number
+  timeoutMs: number,
 ): Promise<Response> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -104,7 +105,7 @@ async function fetchWithTimeout(
 
 export async function handleOverpassRequest(
   request: Request,
-  ctx: ExecutionContext
+  ctx: ExecutionContext,
 ): Promise<Response> {
   const origin = request.headers.get('Origin');
 
@@ -131,6 +132,12 @@ export async function handleOverpassRequest(
 
   try {
     const bodyText = await request.text();
+    if (bodyText.length === 0 || bodyText.length > MAX_OVERPASS_BODY_BYTES) {
+      return new Response('Payload too large or empty.', {
+        status: 413,
+        headers: corsHeaders,
+      });
+    }
     const contentType = request.headers.get('Content-Type') || 'application/x-www-form-urlencoded';
     const normalizedBody = normalizeOverpassQuery(bodyText);
     const cacheHash = await sha256Hex(normalizedBody);
@@ -171,7 +178,7 @@ export async function handleOverpassRequest(
             },
             body: bodyText,
           },
-          PER_ENDPOINT_TIMEOUT_MS
+          PER_ENDPOINT_TIMEOUT_MS,
         );
 
         if (!shouldFallback(overpassResponse.status)) {
@@ -187,9 +194,7 @@ export async function handleOverpassRequest(
               'Content-Type': responseContentType,
               'X-Rotas-Cache': 'MISS',
               'X-Overpass-Upstream': new URL(endpoint).hostname,
-              ...(overpassResponse.ok
-                ? { 'Cache-Control': `public, max-age=${ttl}` }
-                : {}),
+              ...(overpassResponse.ok ? { 'Cache-Control': `public, max-age=${ttl}` } : {}),
             },
           });
 
@@ -237,16 +242,13 @@ export async function handleOverpassRequest(
       {
         status: 502,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      }
+      },
     );
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-    return new Response(
-      JSON.stringify({ error: 'Proxy fetch failed', details: message }),
-      {
-        status: 502,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      }
-    );
+    return new Response(JSON.stringify({ error: 'Proxy fetch failed', details: message }), {
+      status: 502,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
   }
 }

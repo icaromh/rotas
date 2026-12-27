@@ -1,5 +1,5 @@
 import { getAuthenticatedUser } from './auth';
-import { handleOverpassRequest } from './overpass';
+import { handleOverpassRequest, isAllowedOrigin } from './overpass';
 import { handleRoadsRequest } from './overture';
 import { MAX_PLAN_DISTANCE_KM, solvePlanRequest } from '../src/workers/optimizer.worker';
 
@@ -206,6 +206,11 @@ export async function handlePlanRequest(
 ): Promise<Response> {
   if (request.method !== 'POST') {
     return Response.json({ error: 'Method not allowed' }, { status: 405 });
+  }
+
+  const origin = request.headers.get('Origin');
+  if (origin && !isAllowedOrigin(origin, request.url)) {
+    return Response.json({ error: 'Forbidden origin' }, { status: 403 });
   }
 
   let body: ApiPlanRequestBody;

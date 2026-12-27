@@ -49,7 +49,18 @@ describe('worker/auth crypto utilities', () => {
     });
     const headers = buildCorsHeaders(req);
     expect(headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:8081');
+    expect(headers.get('Access-Control-Allow-Credentials')).toBe('true');
     expect(headers.get('Access-Control-Allow-Headers')).toContain('Authorization');
     expect(headers.get('Access-Control-Allow-Headers')).toContain('X-Rotas-Client');
+  });
+
+  it('buildCorsHeaders rejects untrusted origins and never reflects credentials for them', () => {
+    const req = new Request('https://www.rotas.cc/api/activities', {
+      method: 'GET',
+      headers: { Origin: 'https://evil.example.com' },
+    });
+    const headers = buildCorsHeaders(req);
+    expect(headers.get('Access-Control-Allow-Origin')).toBeNull();
+    expect(headers.get('Access-Control-Allow-Credentials')).toBeNull();
   });
 });

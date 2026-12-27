@@ -1,6 +1,9 @@
 const SESSION_COOKIE_NAME = 'rotas_session';
 const SESSION_TTL_DAYS = 30;
 const PBKDF2_ITERATIONS = 100_000;
+const DUMMY_SALT_HEX = '0123456789abcdef0123456789abcdef';
+const MAX_EMAIL_LEN = 254;
+const MAX_PASSWORD_LEN = 256;
 
 export interface AuthUser {
   id: string;
@@ -29,14 +32,17 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function hashPassword(password: string, saltHex?: string): Promise<{ hash: string; salt: string }> {
+export async function hashPassword(
+  password: string,
+  saltHex?: string,
+): Promise<{ hash: string; salt: string }> {
   const salt = saltHex ? fromHex(saltHex) : crypto.getRandomValues(new Uint8Array(16));
   const keyMaterial = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(password),
     'PBKDF2',
     false,
-    ['deriveBits']
+    ['deriveBits'],
   );
   const bits = await crypto.subtle.deriveBits(
     {
@@ -46,7 +52,7 @@ export async function hashPassword(password: string, saltHex?: string): Promise<
       hash: 'SHA-256',
     },
     keyMaterial,
-    256
+    256,
   );
   return {
     hash: toHex(new Uint8Array(bits)),
@@ -95,7 +101,10 @@ export function extractSessionToken(request: Request): string | null {
   return cookies[SESSION_COOKIE_NAME] || null;
 }
 
-export async function getAuthenticatedUser(request: Request, db: D1Database): Promise<AuthUser | null> {
+export async function getAuthenticatedUser(
+  request: Request,
+  db: D1Database,
+): Promise<AuthUser | null> {
   const token = extractSessionToken(request);
   if (!token) return null;
 
@@ -105,7 +114,7 @@ export async function getAuthenticatedUser(request: Request, db: D1Database): Pr
       `SELECT u.id, u.email, u.name, s.expires_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = ?`
+       WHERE s.token_hash = ?`,
     )
     .bind(tokenHash)
     .first<{ id: string; email: string; name: string; expires_at: string }>();
@@ -119,7 +128,10 @@ export async function getAuthenticatedUser(request: Request, db: D1Database): Pr
   return { id: row.id, email: row.email, name: row.name };
 }
 
-async function createSession(userId: string, db: D1Database): Promise<{ token: string; maxAgeSeconds: number }> {
+async function createSession(
+  userId: string,
+  db: D1Database,
+): Promise<{ token: string; maxAgeSeconds: number }> {
   const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
   const token = toHex(tokenBytes);
   const tokenHash = await sha256Hex(token);
@@ -134,7 +146,11 @@ async function createSession(userId: string, db: D1Database): Promise<{ token: s
   return { token, maxAgeSeconds };
 }
 
-export async function handleAuthRequest(request: Request, db: D1Database, pathname: string): Promise<Response> {
+export async function handleAuthRequest(
+  request: Request,
+  db: D1Database,
+  pathname: string,
+): Promise<Response> {
   if (pathname === '/api/auth/me' && request.method === 'GET') {
     const user = await getAuthenticatedUser(request, db);
     return Response.json({ user });
@@ -148,7 +164,7 @@ export async function handleAuthRequest(request: Request, db: D1Database, pathna
     }
     return Response.json(
       { ok: true },
-      { headers: { 'Set-Cookie': buildSessionCookie('', request, 0) } }
+      { headers: { 'Set-Cookie': buildSessionCookie('', request, 0) } },
     );
   }
 
@@ -164,16 +180,22 @@ export async function handleAuthRequest(request: Request, db: D1Database, pathna
     const password = body.password || '';
     const name = (body.name || email.split('@')[0] || 'Athlete').trim();
 
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!email || email.length > MAX_EMAIL_LEN || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return Response.json({ error: 'Please enter a valid email address.' }, { status: 400 });
     }
-    if (password.length < 8) {
-      return Response.json({ error: 'Password must be at least 8 characters.' }, { status: 400 });
+    if (password.length < 8 || password.length > MAX_PASSWORD_LEN) {
+      return Response.json(
+        { error: 'Password must be between 8 and 256 characters.' },
+        { status: 400 },
+      );
     }
 
     const existing = await db.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
     if (existing) {
-      return Response.json({ error: 'An account with this email already exists.' }, { status: 409 });
+      return Response.json(
+        { error: 'An account with this email already exists.' },
+        { status: 409 },
+      );
     }
 
     const userId = crypto.randomUUID();
@@ -191,7 +213,7 @@ export async function handleAuthRequest(request: Request, db: D1Database, pathna
       {
         status: 201,
         headers: { 'Set-Cookie': buildSessionCookie(token, request, maxAgeSeconds) },
-      }
+      },
     );
   }
 
@@ -206,7 +228,7 @@ export async function handleAuthRequest(request: Request, db: D1Database, pathna
     const email = (body.email || '').trim().toLowerCase();
     const password = body.password || '';
 
-    if (!email || !password) {
+    if (!email || !password || email.length > MAX_EMAIL_LEN || password.length > MAX_PASSWORD_LEN) {
       return Response.json({ error: 'Email and password are required.' }, { status: 400 });
     }
 
@@ -216,6 +238,8 @@ export async function handleAuthRequest(request: Request, db: D1Database, pathna
       .first<{ id: string; email: string; name: string; password_hash: string; salt: string }>();
 
     if (!userRow) {
+      // Run dummy PBKDF2 to equalize response timing and prevent email enumeration
+      await hashPassword(password, DUMMY_SALT_HEX);
       return Response.json({ error: 'Invalid email or password.' }, { status: 401 });
     }
 
@@ -227,8 +251,11 @@ export async function handleAuthRequest(request: Request, db: D1Database, pathna
     const { token, maxAgeSeconds } = await createSession(userRow.id, db);
     const isMobileClient = request.headers.get('X-Rotas-Client') === 'mobile';
     return Response.json(
-      { user: { id: userRow.id, email: userRow.email, name: userRow.name }, ...(isMobileClient ? { token } : {}) },
-      { headers: { 'Set-Cookie': buildSessionCookie(token, request, maxAgeSeconds) } }
+      {
+        user: { id: userRow.id, email: userRow.email, name: userRow.name },
+        ...(isMobileClient ? { token } : {}),
+      },
+      { headers: { 'Set-Cookie': buildSessionCookie(token, request, maxAgeSeconds) } },
     );
   }
 

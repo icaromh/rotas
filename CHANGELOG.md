@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 ### Changed
+- **API Security Hardening & Legacy Endpoint Cleanup (`worker/index.ts`, `worker/auth.ts`, `worker/overpass.ts`, `worker/planner.ts`, `tests/auth.test.ts`)**:
+  - Replaced permissive CORS origin reflection with strict `isAllowedOrigin` allowlist enforcement and `403` preflight rejection for untrusted origins.
+  - Removed the unused legacy `/proxy` route alias.
+  - Added timing-safe dummy PBKDF2 hashing on unknown login emails plus max email/password length bounds (`254`/`256` chars) in `worker/auth.ts`.
+  - Added a `16 KB` payload cap on `/api/overpass` and strict Origin validation on `/api/plan`.
 - **Pre-Commit Worker Typecheck & Unit Tests (`.husky/pre-commit`)**:
   - Added `pnpm run typecheck` (covering both `tsconfig.json` and `tsconfig.worker.json`) and `pnpm run test:run` (all unit + component tests) to the pre-commit hook so Worker type errors or broken imports are caught locally before pushing or deploying.
 - **Progress Tab (Streaks, Weekly Distance & 11 Achievement Badges) (`apps/mobile/app/(tabs)/analytics.tsx`, `apps/mobile/src/utils/achievements.ts`, `apps/mobile/app/(tabs)/_layout.tsx`)**:

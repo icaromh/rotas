@@ -1,4 +1,4 @@
-import { handleOverpassRequest } from './overpass';
+import { handleOverpassRequest, isAllowedOrigin } from './overpass';
 import { handleNeighborhoodsRequest, handleRoadsRequest } from './overture';
 import { handleAuthRequest } from './auth';
 import { handleActivitiesRequest } from './activities';
@@ -12,14 +12,16 @@ export interface Env {
 }
 
 export function buildCorsHeaders(request: Request): Headers {
-  const origin = request.headers.get('Origin') || '*';
+  const origin = request.headers.get('Origin');
   const headers = new Headers();
-  headers.set('Access-Control-Allow-Origin', origin);
   headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Rotas-Client');
-  if (origin !== '*') {
+  headers.set('Vary', 'Origin');
+
+  // Strict allowlist: never reflect arbitrary Origins with Access-Control-Allow-Credentials
+  if (origin && isAllowedOrigin(origin, request.url)) {
+    headers.set('Access-Control-Allow-Origin', origin);
     headers.set('Access-Control-Allow-Credentials', 'true');
-    headers.set('Vary', 'Origin');
   }
   return headers;
 }
@@ -38,9 +40,13 @@ function withCors(response: Response, request: Request): Response {
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    const isApiRoute = url.pathname.startsWith('/api/') || url.pathname === '/proxy';
+    const isApiRoute = url.pathname.startsWith('/api/');
 
     if (isApiRoute && request.method === 'OPTIONS') {
+      const origin = request.headers.get('Origin');
+      if (origin && !isAllowedOrigin(origin, request.url)) {
+        return new Response('Forbidden', { status: 403 });
+      }
       return new Response(null, { status: 204, headers: buildCorsHeaders(request) });
     }
 
@@ -76,7 +82,7 @@ export default {
       return withCors(await handleNeighborhoodsRequest(request, ctx), request);
     }
 
-    if (url.pathname === '/api/overpass' || url.pathname === '/proxy') {
+    if (url.pathname === '/api/overpass') {
       return withCors(await handleOverpassRequest(request, ctx), request);
     }
 
