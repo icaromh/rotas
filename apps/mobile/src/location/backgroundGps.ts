@@ -103,10 +103,21 @@ export async function startBackgroundGps(): Promise<boolean> {
   const fg = await Location.requestForegroundPermissionsAsync();
   if (fg.status !== 'granted') return false;
 
-  // Fetch an immediate initial fix so the blue dot appears right away
-  const initial = await getCurrentFix();
-  if (initial) {
-    useMobileStore.getState().setLivePosition(initial);
+  // Use cached/last-known position immediately so Record never stalls indoors waiting for a cold GPS fix
+  if (!useMobileStore.getState().livePosition) {
+    const last = await Location.getLastKnownPositionAsync().catch(() => null);
+    if (last) {
+      useMobileStore.getState().setLivePosition({
+        lat: last.coords.latitude,
+        lng: last.coords.longitude,
+        accuracy: last.coords.accuracy ?? undefined,
+        heading: last.coords.heading,
+      });
+    } else {
+      void getCurrentFix().then((fix) => {
+        if (fix) useMobileStore.getState().setLivePosition(fix);
+      });
+    }
   }
 
   // Always start a foreground watcher so Simulator and "While Using" users get live updates
@@ -117,7 +128,7 @@ export async function startBackgroundGps(): Promise<boolean> {
         distanceInterval: 3,
         timeInterval: 1500,
       },
-      (loc) => ingestLocations([loc])
+      (loc) => ingestLocations([loc]),
     );
   }
 
@@ -126,7 +137,7 @@ export async function startBackgroundGps(): Promise<boolean> {
   }));
   if (bg.status === 'granted') {
     const alreadyRunning = await Location.hasStartedLocationUpdatesAsync(
-      ROTAS_BG_LOCATION_TASK
+      ROTAS_BG_LOCATION_TASK,
     ).catch(() => false);
     if (!alreadyRunning) {
       await Location.startLocationUpdatesAsync(ROTAS_BG_LOCATION_TASK, {
@@ -155,7 +166,7 @@ export async function stopBackgroundGps(): Promise<void> {
     foregroundSub = null;
   }
   const running = await Location.hasStartedLocationUpdatesAsync(ROTAS_BG_LOCATION_TASK).catch(
-    () => false
+    () => false,
   );
   if (running) {
     await Location.stopLocationUpdatesAsync(ROTAS_BG_LOCATION_TASK);

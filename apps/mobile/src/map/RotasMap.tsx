@@ -162,16 +162,18 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       };
     }, [activities]);
 
-    // Sync live recording trail & initial GPS fix to native Fog Tile engine
+    // Sync live recording trail to native Fog Tile engine (throttled to avoid remounting RasterSource on every GPS tick)
     const liveTrailLen = liveTrail.length;
-    const liveLat = isLiveRecording ? (livePosition?.lat ?? null) : null;
-    const liveLng = isLiveRecording ? (livePosition?.lng ?? null) : null;
+    const lastLiveFogSyncRef = useRef<number>(0);
     useEffect(() => {
-      if (!isNativeFogTilesAvailable) return;
-      if (liveTrailLen === 0 && liveLat === null) return;
+      if (!isNativeFogTilesAvailable || !isLiveRecording || liveTrailLen === 0) return;
+      const now = Date.now();
+      if (liveTrailLen > 1 && now - lastLiveFogSyncRef.current < 6000) return;
+      lastLiveFogSyncRef.current = now;
       let cancelled = false;
       const trailCoords = liveTrail.map((p) => [p.lng, p.lat]);
-      const posCoord = liveLat !== null && liveLng !== null ? [liveLng, liveLat] : null;
+      const last = liveTrail[liveTrail.length - 1];
+      const posCoord = last ? [last.lng, last.lat] : null;
       void setFogLiveState(trailCoords, posCoord, []).then((url) => {
         if (!cancelled && url) setFogTileUrl(url);
       });
@@ -179,7 +181,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
         cancelled = true;
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [liveTrailLen, liveLat, liveLng]);
+    }, [isLiveRecording, liveTrailLen]);
     const initialViewState = useMemo<MapViewState>(
       () => ({
         center: centerCoord,
@@ -221,13 +223,17 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             if (pt.lat > maxLat) maxLat = pt.lat;
           }
           if (!Number.isFinite(minLng)) return;
-          // Ensure a minimum span so single-point or tiny routes don't over-zoom
-          const padLng = Math.max(0.0012, (maxLng - minLng) * 0.08);
-          const padLat = Math.max(0.0012, (maxLat - minLat) * 0.08);
+          // Use symmetric padding and extend south bound instead of asymmetric camera padding,
+          // so MapLibre's reported center stays at exact screen center (keeps preview dot 100% aligned).
+          const lngSpan = Math.max(0.004, maxLng - minLng);
+          const latSpan = Math.max(0.004, maxLat - minLat);
+          const padLng = lngSpan * 0.14;
+          const padNorth = latSpan * 0.18;
+          const padSouth = latSpan * 0.42; // leaves room for the bottom dock/preview player
           cameraRef.current.fitBounds(
-            [minLng - padLng, minLat - padLat, maxLng + padLng, maxLat + padLat],
+            [minLng - padLng, minLat - padSouth, maxLng + padLng, maxLat + padNorth],
             {
-              padding: { top: 96, right: 44, bottom: 260, left: 44 },
+              padding: { top: 44, right: 44, bottom: 44, left: 44 },
               duration: 500,
             },
           );
@@ -889,57 +895,47 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
 
           {!useSkiaFog && (
             <GeoJSONSource id="user-pos" data={userGeoJson}>
-              {isLiveRecording && activeRoute.length >= 2 ? (
-                <>
-                  <Layer
-                    id="user-pos-nav-halo"
-                    type="circle"
-                    paint={{
-                      'circle-radius': 17,
-                      'circle-color': '#ffffff',
-                      'circle-opacity': 0.96,
-                    }}
-                  />
-                  <Layer
-                    id="user-pos-nav-arrow"
-                    type="symbol"
-                    layout={{
-                      'text-field': '▲',
-                      'text-font': ['Noto Sans Bold'],
-                      'text-size': 20,
-                      'text-rotate': ['get', 'heading'],
-                      'text-rotation-alignment': 'map',
-                      'text-allow-overlap': true,
-                      'text-ignore-placement': true,
-                    }}
-                    paint={{
-                      'text-color': '#2563eb',
-                      'text-halo-color': '#ffffff',
-                      'text-halo-width': 2,
-                    }}
-                  />
-                </>
-              ) : (
-                <>
-                  <Layer
-                    id="user-pos-halo"
-                    type="circle"
-                    paint={{
-                      'circle-radius': 11,
-                      'circle-color': '#ffffff',
-                      'circle-opacity': 0.95,
-                    }}
-                  />
-                  <Layer
-                    id="user-pos-dot"
-                    type="circle"
-                    paint={{
-                      'circle-radius': 7.5,
-                      'circle-color': '#2563eb',
-                    }}
-                  />
-                </>
-              )}
+              {/* Always keep all user-pos layers mounted and toggle via layout.visibility
+                  to prevent MapLibre Fabric layer-swap freezes when starting Live navigation */}
+              <Layer
+                id="user-pos-halo"
+                type="circle"
+                paint={{
+                  'circle-radius': isLiveRecording && activeRoute.length >= 2 ? 17 : 11,
+                  'circle-color': '#ffffff',
+                  'circle-opacity': 0.95,
+                }}
+              />
+              <Layer
+                id="user-pos-dot"
+                type="circle"
+                layout={{
+                  visibility: isLiveRecording && activeRoute.length >= 2 ? 'none' : 'visible',
+                }}
+                paint={{
+                  'circle-radius': 7.5,
+                  'circle-color': '#2563eb',
+                }}
+              />
+              <Layer
+                id="user-pos-nav-arrow"
+                type="symbol"
+                layout={{
+                  visibility: isLiveRecording && activeRoute.length >= 2 ? 'visible' : 'none',
+                  'text-field': '▲',
+                  'text-font': ['Noto Sans Bold'],
+                  'text-size': 20,
+                  'text-rotate': ['get', 'heading'],
+                  'text-rotation-alignment': 'map',
+                  'text-allow-overlap': true,
+                  'text-ignore-placement': true,
+                }}
+                paint={{
+                  'text-color': '#2563eb',
+                  'text-halo-color': '#ffffff',
+                  'text-halo-width': 2,
+                }}
+              />
             </GeoJSONSource>
           )}
         </Map>
