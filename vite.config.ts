@@ -15,7 +15,12 @@ export default defineConfig(({ mode }) => {
       ...(!isTest ? [cloudflare()] : []),
       VitePWA({
         registerType: 'prompt',
-        includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+        includeAssets: [
+          'favicon.svg',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+        ],
         manifest: {
           name: 'Rotas',
           short_name: 'Rotas',
@@ -87,6 +92,16 @@ export default defineConfig(({ mode }) => {
             name: 'unit',
             environment: 'node',
             include: ['tests/**/*.test.ts'],
+            exclude: ['tests/**/*.contract.test.ts'],
+            globals: true,
+          },
+        },
+        {
+          test: {
+            name: 'contract',
+            environment: 'node',
+            include: ['tests/**/*.contract.test.ts'],
+            testTimeout: 20_000,
             globals: true,
           },
         },

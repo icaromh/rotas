@@ -1,5 +1,6 @@
 import { getAuthenticatedUser } from './auth';
 import { handleOverpassRequest } from './overpass';
+import { handleRoadsRequest } from './overture';
 import { MAX_PLAN_DISTANCE_KM, solvePlanRequest } from '../src/workers/optimizer.worker';
 
 export interface LatLng {
@@ -102,36 +103,38 @@ export function validatePlanRequest(body: ApiPlanRequestBody): string | null {
   return null;
 }
 
-function buildOverpassQueryForPlan(body: ApiPlanRequestBody, polygon: LatLng[]): string {
-  let s: number;
-  let w: number;
-  let n: number;
-  let e: number;
-
+function computePlanBbox(
+  body: ApiPlanRequestBody,
+  polygon: LatLng[],
+): [number, number, number, number] {
   if (body.requestType === 'navigate_ab' && body.startPoint && body.endPoint) {
     const pad = 0.008;
-    s = Math.min(body.startPoint.lat, body.endPoint.lat) - pad;
-    n = Math.max(body.startPoint.lat, body.endPoint.lat) + pad;
-    w = Math.min(body.startPoint.lng, body.endPoint.lng) - pad;
-    e = Math.max(body.startPoint.lng, body.endPoint.lng) + pad;
-  } else {
-    let minLat = 90;
-    let maxLat = -90;
-    let minLng = 180;
-    let maxLng = -180;
-    for (const p of polygon) {
-      if (p.lat < minLat) minLat = p.lat;
-      if (p.lat > maxLat) maxLat = p.lat;
-      if (p.lng < minLng) minLng = p.lng;
-      if (p.lng > maxLng) maxLng = p.lng;
-    }
-    const pad = 0.002;
-    s = minLat - pad;
-    w = minLng - pad;
-    n = maxLat + pad;
-    e = maxLng + pad;
+    return [
+      Math.min(body.startPoint.lat, body.endPoint.lat) - pad,
+      Math.min(body.startPoint.lng, body.endPoint.lng) - pad,
+      Math.max(body.startPoint.lat, body.endPoint.lat) + pad,
+      Math.max(body.startPoint.lng, body.endPoint.lng) + pad,
+    ];
   }
+  let minLat = 90;
+  let maxLat = -90;
+  let minLng = 180;
+  let maxLng = -180;
+  for (const p of polygon) {
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lng < minLng) minLng = p.lng;
+    if (p.lng > maxLng) maxLng = p.lng;
+  }
+  const pad = 0.002;
+  return [minLat - pad, minLng - pad, maxLat + pad, maxLng + pad];
+}
 
+function buildOverpassQueryForPlan(
+  body: ApiPlanRequestBody,
+  bboxArr: [number, number, number, number],
+): string {
+  const [s, w, n, e] = bboxArr;
   const bbox = `${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)}`;
 
   // Respect bike safety modes matching src/api/overpass.ts
@@ -225,28 +228,78 @@ export async function handlePlanRequest(
         )
       : body.polygon || [];
 
-  const query = buildOverpassQueryForPlan(body, polygon);
+  const bboxArr = computePlanBbox(body, polygon);
+  const normalizedSafety: 'any' | 'safe' | 'strict' =
+    body.safety === 'any' || body.safety === 'safe' || body.safety === 'strict'
+      ? body.safety
+      : body.mode === 'bike'
+        ? 'safe'
+        : 'any';
 
-  // Fetch streets via the Worker's own edge-cached Overpass proxy + load D1 activities in parallel
-  const overpassReq = new Request(new URL('/api/overpass', request.url).toString(), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: 'data=' + encodeURIComponent(query),
-  });
+  // 1. Primary street-graph provider: Overture Maps PMTiles via Worker's 7-day edge cache
+  const fetchRoadGraph = async (): Promise<{
+    data: { elements?: unknown[] } | null;
+    source: string;
+    status: number;
+  }> => {
+    try {
+      const overtureReq = new Request(new URL('/api/roads', request.url).toString(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bbox: bboxArr,
+          mode: body.mode,
+          safety: normalizedSafety,
+        }),
+      });
+      const overtureRes = await handleRoadsRequest(overtureReq, ctx);
+      if (overtureRes.ok) {
+        const overtureData = (await overtureRes.json()) as {
+          elements?: unknown[];
+          release?: string;
+        };
+        if (Array.isArray(overtureData.elements) && overtureData.elements.length >= 4) {
+          return {
+            data: overtureData,
+            source:
+              overtureRes.headers.get('X-Rotas-Road-Source') ||
+              `overture:${overtureData.release || 'latest'}`,
+            status: 200,
+          };
+        }
+      }
+    } catch (err) {
+      console.warn('[planner] Overture primary failed, falling back to Overpass:', err);
+    }
 
-  const [overpassRes, cloudPaths] = await Promise.all([
-    handleOverpassRequest(overpassReq, ctx),
+    // 2. Fallback: edge-cached Overpass proxy (e.g. if bbox exceeds 36 Overture z14 tiles or sparse region)
+    const query = buildOverpassQueryForPlan(body, bboxArr);
+    const overpassReq = new Request(new URL('/api/overpass', request.url).toString(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'data=' + encodeURIComponent(query),
+    });
+    const overpassRes = await handleOverpassRequest(overpassReq, ctx);
+    if (!overpassRes.ok) {
+      return { data: null, source: 'overpass', status: overpassRes.status };
+    }
+    const overpassData = (await overpassRes.json()) as { elements?: unknown[] };
+    return { data: overpassData, source: 'overpass', status: 200 };
+  };
+
+  const [roadResult, cloudPaths] = await Promise.all([
+    fetchRoadGraph(),
     loadUserActivityPaths(request, db),
   ]);
 
-  if (!overpassRes.ok) {
+  if (!roadResult.data) {
     return Response.json(
-      { error: `Failed to fetch street map data (HTTP ${overpassRes.status}).` },
+      { error: `Failed to fetch street map data (HTTP ${roadResult.status}).` },
       { status: 502 },
     );
   }
 
-  const overpassData = await overpassRes.json();
+  const overpassData = roadResult.data;
   const activityPaths =
     cloudPaths.length > 0
       ? cloudPaths
@@ -289,12 +342,19 @@ export async function handlePlanRequest(
         ? 'Novelty navigation'
         : 'Area exploration';
 
-  return Response.json({
-    name,
-    path: solved.path,
-    distanceKm,
-    newKm: solved.newDistance ?? 0,
-    repeatKm: solved.repeatedDistance ?? 0,
-    estimatedMinutes,
-  });
+  return Response.json(
+    {
+      name,
+      path: solved.path,
+      distanceKm,
+      newKm: solved.newDistance ?? 0,
+      repeatKm: solved.repeatedDistance ?? 0,
+      estimatedMinutes,
+    },
+    {
+      headers: {
+        'X-Rotas-Road-Source': roadResult.source,
+      },
+    },
+  );
 }
