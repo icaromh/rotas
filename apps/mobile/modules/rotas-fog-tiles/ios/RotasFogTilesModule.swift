@@ -374,7 +374,7 @@ private final class FogTileEngine {
 
     let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
       ?? URL(fileURLWithPath: NSTemporaryDirectory())
-    self.diskCacheRoot = caches.appendingPathComponent("rotas-fog-tiles-v4", isDirectory: true)
+    self.diskCacheRoot = caches.appendingPathComponent("rotas-fog-tiles-v5", isDirectory: true)
     try? FileManager.default.createDirectory(at: self.diskCacheRoot, withIntermediateDirectories: true)
   }
 
@@ -776,7 +776,9 @@ private final class FogTileEngine {
       let gridN = tileCells + padCells * 2 // 96
       let totalCells = gridN * gridN
       var grid = [UInt8](repeating: 0, count: totalCells) // 0=fog, 1=cleared, 2=exterior fog
-      let rCell = max(1.0, (rInner + 2.0) / stepPx)
+      // Keep the grid barrier strictly inside rInner (the mask==255 core) so the inner soft-feather
+      // ring belongs to the pocket and gets completely wiped when a completed block clears.
+      let rCell = max(0.75, (rInner - 1.0) / stepPx)
       let rCellSq = rCell * rCell
 
       for (x0, y0, x1, y1) in segs {
@@ -839,10 +841,13 @@ private final class FogTileEngine {
         if cy + 1 < gridN && grid[cur + gridN] == 0 { grid[cur + gridN] = 2; queue.append(cur + gridN) }
       }
 
-      // Only clear enclosed pockets up to ~28,000 m² (~167m x 167m urban block) so large unexplored parks stay fogged
+      // Only clear true single completed city blocks (e.g. Barcelona Eixample ~62m x 62m interior):
+      // enforce BOTH area <= 9,000 m² AND bounding-box width/height <= 105 m so multi-block spans
+      // with unwalked interior streets (e.g. 2-3 blocks wide) stay fogged.
       let cellMeters = metersPerPx * Double(stepPx)
       let cellAreaM2 = max(1.0, cellMeters * cellMeters)
-      let maxPocketCells = max(4, Int(28_000.0 / cellAreaM2))
+      let maxAreaM2 = 9_000.0
+      let maxSpanM = 105.0
       var visited = [UInt8](repeating: 0, count: totalCells)
 
       for cy in padCells..<(padCells + tileCells) {
@@ -853,31 +858,46 @@ private final class FogTileEngine {
           var comp = [Int]()
           comp.append(startIdx)
           visited[startIdx] = 1
+          var minGX = cx
+          var maxGX = cx
+          var minGY = cy
+          var maxGY = cy
           var head = 0
           while head < comp.count {
             let cur = comp[head]
             head += 1
             let x = cur % gridN
             let y = cur / gridN
+            if x < minGX { minGX = x }
+            if x > maxGX { maxGX = x }
+            if y < minGY { minGY = y }
+            if y > maxGY { maxGY = y }
             if x > 0 && grid[cur - 1] == 0 && visited[cur - 1] == 0 { visited[cur - 1] = 1; comp.append(cur - 1) }
             if x + 1 < gridN && grid[cur + 1] == 0 && visited[cur + 1] == 0 { visited[cur + 1] = 1; comp.append(cur + 1) }
             if y > 0 && grid[cur - gridN] == 0 && visited[cur - gridN] == 0 { visited[cur - gridN] = 1; comp.append(cur - gridN) }
             if y + 1 < gridN && grid[cur + gridN] == 0 && visited[cur + gridN] == 0 { visited[cur + gridN] = 1; comp.append(cur + gridN) }
           }
 
-          if comp.count <= maxPocketCells {
+          let areaM2 = Double(comp.count) * cellAreaM2
+          let widthM = Double(maxGX - minGX + 1) * cellMeters
+          let heightM = Double(maxGY - minGY + 1) * cellMeters
+          if areaM2 <= maxAreaM2 && widthM <= maxSpanM && heightM <= maxSpanM {
+            // Overlap 2px beyond each 4x4 cell into the surrounding road's mask==255 core
+            // so zero serrated/postage-stamp feather border remains around cleared blocks.
             for cell in comp {
               let gx = (cell % gridN) - padCells
               let gy = (cell / gridN) - padCells
-              if gx < 0 || gx >= tileCells || gy < 0 || gy >= tileCells { continue }
-              let pyStart = gy * 4
-              let pxStart = gx * 4
-              for dy in 0..<4 {
-                let row = (pyStart + dy) * kTileSize + pxStart
-                mask[row + 0] = 255
-                mask[row + 1] = 255
-                mask[row + 2] = 255
-                mask[row + 3] = 255
+              if gx < -1 || gx > tileCells || gy < -1 || gy > tileCells { continue }
+              let pyStart = max(0, gy * 4 - 2)
+              let pyEnd = min(kTileSize - 1, gy * 4 + 5)
+              let pxStart = max(0, gx * 4 - 2)
+              let pxEnd = min(kTileSize - 1, gx * 4 + 5)
+              if pyStart > pyEnd || pxStart > pxEnd { continue }
+              for py in pyStart...pyEnd {
+                let row = py * kTileSize
+                for px in pxStart...pxEnd {
+                  mask[row + px] = 255
+                }
               }
             }
           }
