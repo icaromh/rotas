@@ -4,6 +4,17 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'src/**'
+      - 'worker/**'
+      - 'packages/core/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'vite.config.ts'
+      - 'wrangler.jsonc'
+  workflow_dispatch:
 
 jobs:
   deploy:

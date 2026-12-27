@@ -2,6 +2,8 @@
 
 - **English Language Requirement**: Regardless of the language used by the user, you (the agent) MUST ALWAYS respond in English.
 
+- **No Unsolicited Mobile Builds**: Do NOT run `xcodebuild`, install, or launch the iOS/mobile app (on Simulator or physical device) unless the user explicitly asks you to build or run it.
+
 - **Changelog Requirement**: For each newly finished feature, you (the agent) must always update the `CHANGELOG.md` file, documenting the functionality before completing the task.
 
 - **Versioning Requirement**: Whenever you update `CHANGELOG.md` with a new feature or fix and commit directly to `main`, you must also release a new version via the command `pnpm version <major|minor|patch> -m "..."` respecting Semantic Versioning (SemVer), and then push with tags (`git push origin main --tags`). If the work is bundled in a PR (Pull Request), this changelog update and version bump process must also be part of the PR flow before integrating it.
