@@ -53,11 +53,11 @@ export default {
     }
 
     if (url.pathname === '/api/activities') {
-      return withCors(await handleActivitiesRequest(request, env.DB), request);
+      return withCors(await handleActivitiesRequest(request, env.DB, ctx), request);
     }
 
-    if (url.pathname === '/api/coverage') {
-      return withCors(await handleCoverageRequest(request, env.DB), request);
+    if (url.pathname === '/api/coverage' || url.pathname === '/api/coverage/recompute') {
+      return withCors(await handleCoverageRequest(request, env.DB, url.pathname), request);
     }
 
     if (url.pathname === '/api/plan') {

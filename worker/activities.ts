@@ -1,4 +1,5 @@
 import { getAuthenticatedUser } from './auth';
+import { recomputeUserCoverage } from './coverage';
 
 export interface StoredActivityPayload {
   id: string;
@@ -10,7 +11,11 @@ export interface StoredActivityPayload {
 
 const BATCH_SIZE = 50;
 
-export async function handleActivitiesRequest(request: Request, db: D1Database): Promise<Response> {
+export async function handleActivitiesRequest(
+  request: Request,
+  db: D1Database,
+  ctx?: ExecutionContext,
+): Promise<Response> {
   const user = await getAuthenticatedUser(request, db);
   if (!user) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 });
@@ -22,7 +27,7 @@ export async function handleActivitiesRequest(request: Request, db: D1Database):
         `SELECT id, name, sport, started_at, coordinates_json
          FROM activities
          WHERE user_id = ?
-         ORDER BY started_at DESC, created_at DESC`
+         ORDER BY started_at DESC, created_at DESC`,
       )
       .bind(user.id)
       .all<{
@@ -87,7 +92,7 @@ export async function handleActivitiesRequest(request: Request, db: D1Database):
          name = excluded.name,
          sport = excluded.sport,
          started_at = excluded.started_at,
-         coordinates_json = excluded.coordinates_json`
+         coordinates_json = excluded.coordinates_json`,
     );
 
     for (let i = 0; i < valid.length; i += BATCH_SIZE) {
@@ -100,9 +105,18 @@ export async function handleActivitiesRequest(request: Request, db: D1Database):
             a.name,
             a.sport,
             a.startedAt ?? null,
-            JSON.stringify(a.coordinates)
-          )
-        )
+            JSON.stringify(a.coordinates),
+          ),
+        ),
+      );
+    }
+
+    if (valid.length > 0 && ctx) {
+      // Automatically recompute affected city coverage in the background after uploading new activities
+      ctx.waitUntil(
+        recomputeUserCoverage(db, user.id, valid).catch(() => {
+          // Non-fatal background recompute
+        }),
       );
     }
 

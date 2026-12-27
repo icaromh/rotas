@@ -37,6 +37,7 @@ import { GlassStack, GlassSurface } from '../../src/components/GlassSurface';
 import { savePlannedRoute } from '../../src/storage/db';
 import { CompassButton } from '../../src/components/CompassButton';
 import { PlaceSearchModal } from '../../src/components/PlaceSearchModal';
+import { SportSegmentedBar, SportTriggerPill } from '../../src/components/SportPickerPill';
 import {
   RouteErrorModal,
   classifyPlanError,
@@ -672,44 +673,7 @@ export default function PlannerScreen() {
             {/* Expanded Section 1: Switch Sport (re-plans for new sport) */}
             <View style={styles.expandedSection}>
               <Text style={styles.sectionCaption}>{t('sport.title')}</Text>
-              <View style={styles.sportSegBar}>
-                {(
-                  [
-                    {
-                      id: 'walk' as const,
-                      icon: 'walk-outline' as const,
-                      label: t('nav.sport.walk'),
-                    },
-                    {
-                      id: 'run' as const,
-                      icon: 'fitness-outline' as const,
-                      label: t('nav.sport.run'),
-                    },
-                    {
-                      id: 'bike' as const,
-                      icon: 'bicycle-outline' as const,
-                      label: t('nav.sport.bike'),
-                    },
-                  ] as const
-                ).map((sp) => {
-                  const active = plannerSport === sp.id;
-                  return (
-                    <Pressable
-                      key={sp.id}
-                      onPress={() => handleSwitchPostPlanSport(sp.id)}
-                      style={[styles.sportSegBtn, active && styles.sportSegBtnActive]}
-                    >
-                      <Ionicons name={sp.icon} size={15} color={active ? '#ffffff' : '#44403c'} />
-                      <Text
-                        style={[styles.sportSegLabel, active && styles.sportSegLabelActive]}
-                        numberOfLines={1}
-                      >
-                        {sp.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <SportSegmentedBar sport={plannerSport} onSelect={handleSwitchPostPlanSport} />
             </View>
 
             {/* Expanded Section 2: Collapsible Route Preferences (quiet row, not a bold CTA) */}
@@ -908,76 +872,21 @@ export default function PlannerScreen() {
               })}
             </View>
 
-            <Pressable
-              onPress={() => {
-                void Haptics.selectionAsync();
-                setShowSportPicker((v) => !v);
-              }}
-              style={[styles.sportTriggerPill, showSportPicker && styles.sportTriggerPillOpen]}
-              accessibilityLabel={t('sport.title')}
-            >
-              <Ionicons
-                name={
-                  plannerSport === 'bike'
-                    ? 'bicycle-outline'
-                    : plannerSport === 'run'
-                      ? 'fitness-outline'
-                      : 'walk-outline'
-                }
-                size={16}
-                color={showSportPicker ? '#ffffff' : '#2f4c2c'}
-              />
-              <Ionicons
-                name={showSportPicker ? 'chevron-up' : 'chevron-down'}
-                size={12}
-                color={showSportPicker ? '#ffffff' : '#57534e'}
-              />
-            </Pressable>
+            <SportTriggerPill
+              sport={plannerSport}
+              open={showSportPicker}
+              onPress={() => setShowSportPicker((v) => !v)}
+            />
           </View>
 
           {showSportPicker && (
-            <View style={styles.sportSegBar}>
-              {(
-                [
-                  {
-                    id: 'walk' as const,
-                    icon: 'walk-outline' as const,
-                    label: t('nav.sport.walk'),
-                  },
-                  {
-                    id: 'run' as const,
-                    icon: 'fitness-outline' as const,
-                    label: t('nav.sport.run'),
-                  },
-                  {
-                    id: 'bike' as const,
-                    icon: 'bicycle-outline' as const,
-                    label: t('nav.sport.bike'),
-                  },
-                ] as const
-              ).map((sp) => {
-                const active = plannerSport === sp.id;
-                return (
-                  <Pressable
-                    key={sp.id}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setPlannerSport(sp.id);
-                      setShowSportPicker(false);
-                    }}
-                    style={[styles.sportSegBtn, active && styles.sportSegBtnActive]}
-                  >
-                    <Ionicons name={sp.icon} size={15} color={active ? '#ffffff' : '#44403c'} />
-                    <Text
-                      style={[styles.sportSegLabel, active && styles.sportSegLabelActive]}
-                      numberOfLines={1}
-                    >
-                      {sp.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <SportSegmentedBar
+              sport={plannerSport}
+              onSelect={(sp) => {
+                setPlannerSport(sp);
+                setShowSportPicker(false);
+              }}
+            />
           )}
 
           {/* Tier 2: Single focused mode slot */}

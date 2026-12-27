@@ -339,12 +339,20 @@ private final class FogTileEngine {
   private var livePosition: (Double, Double)? = nil
   private var completedBlocks: [MercatorPolyline] = []
   private var clearCompletedBlocks: Bool = true
+  private var trackR: UInt8 = 249
+  private var trackG: UInt8 = 115
+  private var trackB: UInt8 = 22
+  private var trackOpacity: UInt8 = 204
+  private var trackStyleKey: String = "f97316-cc"
   private var version: Int = 1
 
   private let cloudStraightRGBA: [UInt8]
   private let emptyFogPNG: Data
+  private let transparentTilePNG: Data
   private let tileCache = NSCache<NSString, NSData>()
+  private let trackTileCache = NSCache<NSString, NSData>()
   private let diskCacheRoot: URL
+  private let trackDiskCacheRoot: URL
   private let diskQueue = DispatchQueue(label: "cc.rotas.fogtiles.disk", qos: .utility)
 
   private var listener: NWListener?
@@ -370,12 +378,19 @@ private final class FogTileEngine {
     let (straight, png) = makeSeamlessCloudAssets()
     self.cloudStraightRGBA = straight
     self.emptyFogPNG = png
+    let zeroPx = [UInt8](repeating: 0, count: 4)
+    self.transparentTilePNG = zeroPx.withUnsafeBufferPointer { ptr in
+      encodeFastPNGStraightRGBA(rgba: ptr.baseAddress!, width: 1, height: 1)
+    }
     self.tileCache.countLimit = 600
+    self.trackTileCache.countLimit = 600
 
     let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
       ?? URL(fileURLWithPath: NSTemporaryDirectory())
     self.diskCacheRoot = caches.appendingPathComponent("rotas-fog-tiles-v5", isDirectory: true)
+    self.trackDiskCacheRoot = caches.appendingPathComponent("rotas-track-tiles-v1", isDirectory: true)
     try? FileManager.default.createDirectory(at: self.diskCacheRoot, withIntermediateDirectories: true)
+    try? FileManager.default.createDirectory(at: self.trackDiskCacheRoot, withIntermediateDirectories: true)
   }
 
   func ensureStarted() -> UInt16 {
@@ -440,6 +455,50 @@ private final class FogTileEngine {
     return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(v)"
   }
 
+  func currentTrackUrlTemplate() -> String {
+    let p = ensureStarted()
+    lock.lock()
+    let v = version
+    let fp = activitiesFingerprint
+    let sk = trackStyleKey
+    lock.unlock()
+    return "http://127.0.0.1:\(p)/tracks/{z}/{x}/{y}.png?v=\(fp)-\(sk)-\(v)"
+  }
+
+  func setTrackStyle(hexColor: String, opacity: Double) -> String {
+    var clean = hexColor.trimmingCharacters(in: .whitespacesAndNewlines)
+    if clean.hasPrefix("#") { clean.removeFirst() }
+    var rgb: UInt64 = 0xf97316
+    if clean.count == 6, let parsed = UInt64(clean, radix: 16) {
+      rgb = parsed
+    }
+    let r = UInt8((rgb >> 16) & 0xFF)
+    let g = UInt8((rgb >> 8) & 0xFF)
+    let b = UInt8(rgb & 0xFF)
+    let a = UInt8(max(10, min(255, Int(opacity * 255.0))))
+    let nextKey = String(format: "%02x%02x%02x-%02x", r, g, b, a)
+
+    let p = ensureStarted()
+    lock.lock()
+    if self.trackStyleKey == nextKey {
+      let v = self.version
+      let fp = self.activitiesFingerprint
+      lock.unlock()
+      return "http://127.0.0.1:\(p)/tracks/{z}/{x}/{y}.png?v=\(fp)-\(nextKey)-\(v)"
+    }
+    self.trackR = r
+    self.trackG = g
+    self.trackB = b
+    self.trackOpacity = a
+    self.trackStyleKey = nextKey
+    self.version += 1
+    let v = self.version
+    let fp = self.activitiesFingerprint
+    lock.unlock()
+    trackTileCache.removeAllObjects()
+    return "http://127.0.0.1:\(p)/tracks/{z}/{x}/{y}.png?v=\(fp)-\(nextKey)-\(v)"
+  }
+
   func getDebugStats() -> [String: Any] {
     lock.lock()
     defer { lock.unlock() }
@@ -495,13 +554,21 @@ private final class FogTileEngine {
     lock.unlock()
 
     tileCache.removeAllObjects()
+    trackTileCache.removeAllObjects()
 
     let fpDir = diskCacheRoot.appendingPathComponent(nextFp, isDirectory: true)
-    diskQueue.async { [diskCacheRoot] in
+    let trackFpDir = trackDiskCacheRoot.appendingPathComponent(nextFp, isDirectory: true)
+    diskQueue.async { [diskCacheRoot, trackDiskCacheRoot] in
       let fm = FileManager.default
       try? fm.createDirectory(at: fpDir, withIntermediateDirectories: true)
+      try? fm.createDirectory(at: trackFpDir, withIntermediateDirectories: true)
       if let entries = try? fm.contentsOfDirectory(at: diskCacheRoot, includingPropertiesForKeys: nil) {
-        for entry in entries where entry.lastPathComponent != nextFp {
+        for entry in entries where !entry.lastPathComponent.hasPrefix(nextFp) {
+          try? fm.removeItem(at: entry)
+        }
+      }
+      if let entries = try? fm.contentsOfDirectory(at: trackDiskCacheRoot, includingPropertiesForKeys: nil) {
+        for entry in entries where !entry.lastPathComponent.hasPrefix(nextFp) {
           try? fm.removeItem(at: entry)
         }
       }
@@ -583,7 +650,7 @@ private final class FogTileEngine {
       let pathOnly = parts[1].split(separator: "?", maxSplits: 1).first ?? parts[1]
       let segments = pathOnly.split(separator: "/")
       guard segments.count == 4,
-            segments[0] == "fog",
+            (segments[0] == "fog" || segments[0] == "tracks"),
             let z = Int(segments[1]),
             let x = Int(segments[2]),
             let yStr = segments[3].split(separator: ".").first,
@@ -598,7 +665,9 @@ private final class FogTileEngine {
         return
       }
 
-      let png = self.renderTilePNG(z: z, x: x, y: y)
+      let png = segments[0] == "tracks"
+        ? self.renderTracksTilePNG(z: z, x: x, y: y)
+        : self.renderTilePNG(z: z, x: x, y: y)
       let header = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: \(png.count)\r\nCache-Control: public, max-age=86400\r\nConnection: close\r\n\r\n"
       var response = Data(header.utf8)
       response.append(png)
@@ -952,6 +1021,149 @@ private final class FogTileEngine {
 
     return pngData
   }
+
+  /// Renders a 256x256 transparent RGBA PNG tile containing ONLY the historical activity tracks
+  /// intersecting this viewport tile. Eliminates multi-megabyte GeoJSON serialization & GPU vertex
+  /// bloat when users import 2,000+ routes across multiple cities.
+  private func renderTracksTilePNG(z: Int, x: Int, y: Int) -> Data {
+    lock.lock()
+    let fp = activitiesFingerprint
+    let acts = activities
+    let r = trackR
+    let g = trackG
+    let b = trackB
+    let op = Int(trackOpacity)
+    let sk = trackStyleKey
+    lock.unlock()
+
+    if acts.isEmpty { return transparentTilePNG }
+
+    let cacheKey = "\(fp)-\(sk)/\(z)/\(x)/\(y)" as NSString
+    if let cached = trackTileCache.object(forKey: cacheKey) {
+      return cached as Data
+    }
+
+    let diskFile = trackDiskCacheRoot
+      .appendingPathComponent("\(fp)-\(sk)", isDirectory: true)
+      .appendingPathComponent("\(z)_\(x)_\(y).png")
+
+    if let diskData = try? Data(contentsOf: diskFile), !diskData.isEmpty {
+      trackTileCache.setObject(diskData as NSData, forKey: cacheKey)
+      return diskData
+    }
+
+    let n = pow(2.0, Double(z))
+    let invN = 1.0 / n
+    let tileMinX = Double(x) * invN
+    let tileMaxX = Double(x + 1) * invN
+    let tileMinY = Double(y) * invN
+    let tileMaxY = Double(y + 1) * invN
+
+    let worldPx = Double(kTileSize) * n
+    let rInner: Float = z >= 14 ? 1.35 : (z >= 11 ? 1.15 : 0.95)
+    let rOuter: Float = rInner + 0.95
+    let marginNorm = (Double(rOuter) + 2.0) / worldPx
+    let hitMinX = tileMinX - marginNorm
+    let hitMaxX = tileMaxX + marginNorm
+    let hitMinY = tileMinY - marginNorm
+    let hitMaxY = tileMaxY + marginNorm
+
+    var intersectingTracks = [MercatorPolyline]()
+    for act in acts {
+      if act.maxX >= hitMinX && act.minX <= hitMaxX && act.maxY >= hitMinY && act.minY <= hitMaxY {
+        intersectingTracks.append(act)
+      }
+    }
+    if intersectingTracks.isEmpty {
+      return transparentTilePNG
+    }
+
+    let scalePx = Double(kTileSize) * n
+    let originPxX = Double(x * kTileSize)
+    let originPxY = Double(y * kTileSize)
+
+    var seenSegs = Set<UInt64>()
+    seenSegs.reserveCapacity(256)
+    var segs = [(Float, Float, Float, Float)]()
+    segs.reserveCapacity(256)
+
+    for poly in intersectingTracks {
+      let count = poly.xs.count
+      guard count >= 2 else { continue }
+      for i in 1..<count {
+        let x0 = poly.xs[i - 1]
+        let y0 = poly.ys[i - 1]
+        let x1 = poly.xs[i]
+        let y1 = poly.ys[i]
+
+        let segMinX = min(x0, x1)
+        let segMaxX = max(x0, x1)
+        let segMinY = min(y0, y1)
+        let segMaxY = max(y0, y1)
+        if segMaxX < hitMinX || segMinX > hitMaxX || segMaxY < hitMinY || segMinY > hitMaxY {
+          continue
+        }
+
+        let px0 = Float(x0 * scalePx - originPxX)
+        let py0 = Float(y0 * scalePx - originPxY)
+        let px1 = Float(x1 * scalePx - originPxX)
+        let py1 = Float(y1 * scalePx - originPxY)
+
+        // Quantize to 1px bins for crisp anti-aliased streets while collapsing overlapping walks
+        let qx0 = UInt64(max(0, min(511, Int(px0 + 128))))
+        let qy0 = UInt64(max(0, min(511, Int(py0 + 128))))
+        let qx1 = UInt64(max(0, min(511, Int(px1 + 128))))
+        let qy1 = UInt64(max(0, min(511, Int(py1 + 128))))
+        let pA = (qx0 << 9) | qy0
+        let pB = (qx1 << 9) | qy1
+        let key = pA <= pB ? ((pA << 18) | pB) : ((pB << 18) | pA)
+        if seenSegs.insert(key).inserted {
+          segs.append((px0, py0, px1, py1))
+        }
+      }
+    }
+
+    if segs.isEmpty {
+      return transparentTilePNG
+    }
+
+    var mask = [UInt8](repeating: 0, count: kTilePixels)
+    mask.withUnsafeMutableBufferPointer { maskBuf in
+      let maskPtr = maskBuf.baseAddress!
+      for (x0, y0, x1, y1) in segs {
+        rasterizeCapsule(mask: maskPtr, x0: x0, y0: y0, x1: x1, y1: y1, rInner: rInner, rOuter: rOuter)
+      }
+    }
+
+    var outRGBA = [UInt8](repeating: 0, count: kTilePixels * 4)
+    outRGBA.withUnsafeMutableBufferPointer { outBuf in
+      let outPtr = outBuf.baseAddress!
+      mask.withUnsafeBufferPointer { maskBuf in
+        let maskPtr = maskBuf.baseAddress!
+        for i in 0..<kTilePixels {
+          let m = Int(maskPtr[i])
+          if m == 0 { continue }
+          let idx = i * 4
+          outPtr[idx + 0] = r
+          outPtr[idx + 1] = g
+          outPtr[idx + 2] = b
+          outPtr[idx + 3] = UInt8((m * op) >> 8)
+        }
+      }
+    }
+
+    let pngData = outRGBA.withUnsafeBufferPointer { ptr in
+      encodeFastPNGStraightRGBA(rgba: ptr.baseAddress!, width: kTileSize, height: kTileSize)
+    }
+
+    trackTileCache.setObject(pngData as NSData, forKey: cacheKey)
+    diskQueue.async {
+      try? FileManager.default.createDirectory(at: diskFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try? pngData.write(to: diskFile, options: .atomic)
+    }
+
+    return pngData
+  }
 }
 
 public class RotasFogTilesModule: Module {
@@ -962,6 +1174,14 @@ public class RotasFogTilesModule: Module {
 
     AsyncFunction("getTileUrlTemplate") { () -> String in
       return self.engine.currentUrlTemplate()
+    }
+
+    AsyncFunction("getTrackTileUrlTemplate") { () -> String in
+      return self.engine.currentTrackUrlTemplate()
+    }
+
+    AsyncFunction("setTrackStyle") { (hexColor: String, opacity: Double) -> String in
+      return self.engine.setTrackStyle(hexColor: hexColor, opacity: opacity)
     }
 
     AsyncFunction("setActivities") { (tracks: [[[Double]]]) -> String in

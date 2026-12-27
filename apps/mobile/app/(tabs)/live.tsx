@@ -29,6 +29,7 @@ import { GlassStack, GlassSurface } from '../../src/components/GlassSurface';
 import { LiveTrackingModal } from '../../src/components/LiveTrackingModal';
 import { LibrarySheet } from '../../src/components/LibrarySheet';
 import { CompassButton } from '../../src/components/CompassButton';
+import { SportSegmentedBar, SportTriggerPill } from '../../src/components/SportPickerPill';
 import {
   getCurrentFix,
   speakTurnCueNative,
@@ -109,6 +110,7 @@ export default function LiveScreen() {
   const [isRecalculating, setIsRecalculating] = useState(false);
   const [isLayersOpen, setIsLayersOpen] = useState(false);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
+  const [showSportPicker, setShowSportPicker] = useState(false);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [compassMode, setCompassMode] = useState<'north' | 'heading'>('north');
   const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
@@ -720,45 +722,33 @@ export default function LiveScreen() {
             </View>
           </>
         ) : (
-          <View style={styles.idleBarRow}>
-            <View style={styles.sportSegGroup}>
-              {(
-                [
-                  { id: 'walk' as const, icon: 'walk' as const, label: t('sidebar.sport.walk') },
-                  { id: 'run' as const, icon: 'fitness' as const, label: t('sidebar.sport.run') },
-                  { id: 'bike' as const, icon: 'bicycle' as const, label: t('sidebar.sport.bike') },
-                ] as const
-              ).map((opt) => {
-                const active = sportMode === opt.id;
-                return (
-                  <Pressable
-                    key={opt.id}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setSportMode(opt.id);
-                    }}
-                    style={[styles.sportSegBtn, active && styles.sportSegBtnActive]}
-                  >
-                    <Ionicons name={opt.icon} size={16} color={active ? '#ffffff' : '#36492b'} />
-                    <Text
-                      style={[styles.sportSegLabel, active && styles.sportSegLabelActive]}
-                      numberOfLines={1}
-                    >
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+          <View style={{ gap: 10 }}>
+            {showSportPicker && (
+              <SportSegmentedBar
+                sport={sportMode}
+                onSelect={(sp) => {
+                  setSportMode(sp);
+                  setShowSportPicker(false);
+                }}
+              />
+            )}
+            <View style={styles.idleBarRow}>
+              <SportTriggerPill
+                sport={sportMode}
+                open={showSportPicker}
+                showLabel
+                onPress={() => setShowSportPicker((v) => !v)}
+              />
 
-            <AsyncButton
-              label={hasUnsaved ? t('live.resume') : t('live.start')}
-              loading={isStarting}
-              onPress={handleRecord}
-              style={styles.startPillBtn}
-              textStyle={styles.pillBtnText}
-              icon={<Ionicons name="play" size={17} color="#ffffff" />}
-            />
+              <AsyncButton
+                label={hasUnsaved ? t('live.resume') : t('live.start')}
+                loading={isStarting}
+                onPress={handleRecord}
+                style={styles.startPillBtn}
+                textStyle={styles.pillBtnText}
+                icon={<Ionicons name="play" size={17} color="#ffffff" />}
+              />
+            </View>
           </View>
         )}
       </View>

@@ -1,14 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import {
@@ -23,7 +16,11 @@ import {
   saveCachedCities,
   type CachedCityAnalyticsRow,
 } from '../../src/storage/db';
-import { fetchCloudCoverage, saveCloudCoverage } from '../../src/api/client';
+import {
+  fetchCloudCoverage,
+  recomputeCloudCoverage,
+  saveCloudCoverage,
+} from '../../src/api/client';
 import { API_BASE } from '../../src/api/config';
 import { useMobileStore } from '../../src/store/useMobileStore';
 
@@ -49,23 +46,74 @@ function normalizeName(name: string): string {
     .trim();
 }
 
-function computeActivitiesBbox(
-  activities: LocalActivity[],
-): [number, number, number, number] | null {
-  let minLat = 90;
-  let maxLat = -90;
-  let minLng = 180;
-  let maxLng = -180;
-  for (const act of activities.slice(0, 120)) {
+interface ActivityRegionCluster {
+  bbox: [number, number, number, number]; // [minLat, minLng, maxLat, maxLng]
+  activities: LocalActivity[];
+}
+
+/**
+ * Clusters all activities (even 2,000+ across Barcelona, Lisbon, Vienna) into tight ~25 km
+ * regional bboxes so Overture Maps division queries never exceed tile limits.
+ */
+function clusterActivityRegions(activities: LocalActivity[]): ActivityRegionCluster[] {
+  const CELL_DEG = 0.25;
+  const buckets = new Map<
+    string,
+    {
+      minLat: number;
+      maxLat: number;
+      minLng: number;
+      maxLng: number;
+      activities: LocalActivity[];
+    }
+  >();
+
+  for (const act of activities) {
+    if (!act.coordinates || act.coordinates.length < 2) continue;
+    let aMinLat = 90;
+    let aMaxLat = -90;
+    let aMinLng = 180;
+    let aMaxLng = -180;
     for (const [lng, lat] of act.coordinates) {
-      if (lat < minLat) minLat = lat;
-      if (lat > maxLat) maxLat = lat;
-      if (lng < minLng) minLng = lng;
-      if (lng > maxLng) maxLng = lng;
+      if (lat < aMinLat) aMinLat = lat;
+      if (lat > aMaxLat) aMaxLat = lat;
+      if (lng < aMinLng) aMinLng = lng;
+      if (lng > aMaxLng) aMaxLng = lng;
+    }
+    if (aMinLat > aMaxLat) continue;
+    const cLat = (aMinLat + aMaxLat) * 0.5;
+    const cLng = (aMinLng + aMaxLng) * 0.5;
+    const key = `${Math.floor(cLat / CELL_DEG)}:${Math.floor(cLng / CELL_DEG)}`;
+    const existing = buckets.get(key);
+    if (existing) {
+      existing.minLat = Math.min(existing.minLat, aMinLat);
+      existing.maxLat = Math.max(existing.maxLat, aMaxLat);
+      existing.minLng = Math.min(existing.minLng, aMinLng);
+      existing.maxLng = Math.max(existing.maxLng, aMaxLng);
+      existing.activities.push(act);
+    } else {
+      buckets.set(key, {
+        minLat: aMinLat,
+        maxLat: aMaxLat,
+        minLng: aMinLng,
+        maxLng: aMaxLng,
+        activities: [act],
+      });
     }
   }
-  if (minLat > maxLat) return null;
-  return [minLat - 0.02, minLng - 0.02, maxLat + 0.02, maxLng + 0.02];
+
+  return Array.from(buckets.values())
+    .sort((a, b) => b.activities.length - a.activities.length)
+    .map((b) => {
+      const cLat = (b.minLat + b.maxLat) * 0.5;
+      const cLng = (b.minLng + b.maxLng) * 0.5;
+      const halfLat = Math.min(0.22, (b.maxLat - b.minLat) * 0.5 + 0.015);
+      const halfLng = Math.min(0.22, (b.maxLng - b.minLng) * 0.5 + 0.015);
+      return {
+        bbox: [cLat - halfLat, cLng - halfLng, cLat + halfLat, cLng + halfLng],
+        activities: b.activities,
+      };
+    });
 }
 
 /**
@@ -206,7 +254,8 @@ export default function AnalyticsScreen() {
 
   const [cities, setCities] = useState<CachedCityAnalyticsRow[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [sheetState, setSheetState] = useState<'peek' | 'half'>('half');
+  const sheetRef = useRef<BottomSheet>(null);
+  const snapPoints = useMemo(() => ['18%', '54%'], []);
   const [sortMode, setSortMode] = useState<SortMode>('pct');
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [loadingCityName, setLoadingCityName] = useState<string | null>(null);
@@ -225,37 +274,42 @@ export default function AnalyticsScreen() {
 
   const discoverCitiesFromActivities = useCallback(async (): Promise<CachedCityAnalyticsRow[]> => {
     const acts = activitiesRef.current;
-    const actBbox = computeActivitiesBbox(acts);
-    if (!actBbox) return [];
+    const clusters = clusterActivityRegions(acts);
+    if (clusters.length === 0) return [];
 
-    const features = await fetchOvertureCityPolygons(actBbox);
-    if (features.length === 0) return [];
+    const discoveredByName = new Map<string, CachedCityAnalyticsRow>();
 
-    const grid = buildActivitySegmentGrid(acts.map((a) => a.coordinates));
-    const discovered: CachedCityAnalyticsRow[] = [];
+    for (const cluster of clusters.slice(0, 10)) {
+      const features = await fetchOvertureCityPolygons(cluster.bbox);
+      if (features.length === 0) continue;
 
-    for (const feat of features.slice(0, 8)) {
-      const roadsData = await fetchCityRoadsOverture(feat.bbox, 'walk').catch(() => ({
-        elements: [],
-      }));
-      if (roadsData.elements.length === 0) continue;
-      const result = computeDivisionCoverage(feat.geometry, roadsData, grid);
-      if (result.totalMeters > 0 && result.coveredMeters > 50) {
-        discovered.push({
-          divisionId: feat.id,
-          divisionName: feat.name,
-          subtype: 'city',
-          sport: 'all',
-          totalMeters: result.totalMeters,
-          coveredMeters: result.coveredMeters,
-          geometry: feat.geometry,
-          bbox: feat.bbox,
-          coveredSegments: result.coveredSegments,
-          uncoveredSegments: result.uncoveredSegments,
-        });
+      const grid = buildActivitySegmentGrid(cluster.activities.map((a) => a.coordinates));
+      for (const feat of features.slice(0, 8)) {
+        const normKey = normalizeName(feat.name);
+        if (discoveredByName.has(normKey)) continue;
+        const roadsData = await fetchCityRoadsOverture(feat.bbox, 'walk').catch(() => ({
+          elements: [],
+        }));
+        if (roadsData.elements.length === 0) continue;
+        const result = computeDivisionCoverage(feat.geometry, roadsData, grid);
+        if (result.totalMeters > 0 && result.coveredMeters > 50) {
+          discoveredByName.set(normKey, {
+            divisionId: feat.id,
+            divisionName: feat.name,
+            subtype: 'city',
+            sport: 'all',
+            totalMeters: result.totalMeters,
+            coveredMeters: result.coveredMeters,
+            geometry: feat.geometry,
+            bbox: feat.bbox,
+            coveredSegments: result.coveredSegments,
+            uncoveredSegments: result.uncoveredSegments,
+          });
+        }
       }
     }
 
+    const discovered = Array.from(discoveredByName.values());
     if (discovered.length > 0) {
       await saveCachedCities(discovered).catch(() => {});
       if (user) {
@@ -287,7 +341,10 @@ export default function AnalyticsScreen() {
         }
 
         if (user) {
-          const cloud = await fetchCloudCoverage().catch(() => []);
+          // On manual refresh, trigger server-side background recomputation across all activity clusters
+          const cloud = manual
+            ? await recomputeCloudCoverage().catch(() => fetchCloudCoverage().catch(() => []))
+            : await fetchCloudCoverage().catch(() => []);
           if (!mountedRef.current) return;
           if (cloud.length > 0) {
             const byName = new Map(local.map((l) => [normalizeName(l.divisionName), l]));
@@ -312,18 +369,27 @@ export default function AnalyticsScreen() {
           const discovered = await discoverCitiesFromActivities();
           if (!mountedRef.current) return;
           if (discovered.length > 0) {
-            latestRows = dedupeCities(discovered);
+            latestRows = dedupeCities([...discovered, ...latestRows]);
             setCities(latestRows);
           }
         }
 
-        // Hydrate missing city polygons & bboxes in ONE fast Overture Maps call
+        // Hydrate missing city polygons & bboxes across all regional activity clusters
         const missingGeom = latestRows.filter((r) => !r.geometry || !r.bbox);
         if (missingGeom.length > 0) {
           void (async () => {
-            const actBbox = computeActivitiesBbox(activitiesRef.current);
-            const overturePolys = actBbox ? await fetchOvertureCityPolygons(actBbox) : [];
-            const byNormName = new Map(overturePolys.map((p) => [normalizeName(p.name), p]));
+            const clusters = clusterActivityRegions(activitiesRef.current);
+            const byNormName = new Map<
+              string,
+              { id: string; name: string; geometry: any; bbox: [number, number, number, number] }
+            >();
+            for (const cluster of clusters.slice(0, 10)) {
+              const polys = await fetchOvertureCityPolygons(cluster.bbox);
+              for (const p of polys) {
+                const k = normalizeName(p.name);
+                if (!byNormName.has(k)) byNormName.set(k, p);
+              }
+            }
 
             const hydrated: CachedCityAnalyticsRow[] = [];
             for (const row of missingGeom) {
@@ -392,7 +458,7 @@ export default function AnalyticsScreen() {
     await Haptics.selectionAsync();
     const key = normalizeName(city.divisionName || city.divisionId);
     setSelectedId(key);
-    setSheetState('peek');
+    sheetRef.current?.snapToIndex(0);
 
     let geometry = city.geometry;
     let bbox = city.bbox;
@@ -420,15 +486,16 @@ export default function AnalyticsScreen() {
     try {
       // Ensure geometry & bbox exist even for cloud-synced rows that arrived without bbox
       if (!geometry || !bbox) {
-        const actBbox = computeActivitiesBbox(activitiesRef.current);
-        if (actBbox) {
-          const polys = await fetchOvertureCityPolygons(actBbox);
+        const clusters = clusterActivityRegions(activitiesRef.current);
+        for (const cluster of clusters.slice(0, 10)) {
+          const polys = await fetchOvertureCityPolygons(cluster.bbox);
           const match = polys.find(
             (p) => normalizeName(p.name) === normalizeName(city.divisionName),
           );
           if (match) {
             geometry = match.geometry;
             bbox = match.bbox;
+            break;
           }
         }
         if (!geometry || !bbox) {
@@ -608,77 +675,73 @@ export default function AnalyticsScreen() {
         </View>
       )}
 
-      <View style={[styles.sheet, sheetState === 'half' && styles.sheetExpanded]}>
-        <View style={styles.kpiRow}>
-          <Pressable
-            onPress={() => setSheetState((s) => (s === 'half' ? 'peek' : 'half'))}
-            style={{ flex: 1 }}
-          >
-            <Text style={styles.title}>{t('coverage.title')}</Text>
-            <Text style={styles.kpiSub}>
-              {summary.completed}/{summary.count} · {summary.pct.toFixed(1)}% (
-              {summary.coveredKm.toFixed(0)}/{summary.totalKm.toFixed(0)} km)
-            </Text>
-          </Pressable>
-          <Pressable onPress={cycleSort} style={styles.sortPill}>
-            <Ionicons name="swap-vertical" size={12} color="#57534e" />
-            <Text style={styles.sortText}>
-              {sortMode === 'pct' ? '%' : sortMode === 'distance' ? 'km' : 'A–Z'}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => void hydrate(true)}
-            style={styles.refreshBtn}
-            disabled={isRefreshing}
-          >
-            {isRefreshing ? (
-              <ActivityIndicator size="small" color="#4a6b46" />
-            ) : (
-              <Ionicons name="refresh" size={16} color="#4a6b46" />
-            )}
-          </Pressable>
-          <Pressable
-            onPress={() => setSheetState((s) => (s === 'half' ? 'peek' : 'half'))}
-            style={styles.toggleBtn}
-          >
-            <Ionicons
-              name={sheetState === 'half' ? 'chevron-down' : 'chevron-up'}
-              size={18}
-              color="#1c1917"
-            />
-          </Pressable>
+      <BottomSheet
+        ref={sheetRef}
+        index={1}
+        snapPoints={snapPoints}
+        detached={true}
+        bottomInset={98}
+        style={styles.sheetOuter}
+        backgroundStyle={styles.sheetBg}
+        handleIndicatorStyle={styles.sheetHandle}
+      >
+        <View style={styles.sheetHeader}>
+          <View style={styles.kpiRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.title}>{t('coverage.title')}</Text>
+              <Text style={styles.kpiSub}>
+                {summary.completed}/{summary.count} · {summary.pct.toFixed(1)}% (
+                {summary.coveredKm.toFixed(0)}/{summary.totalKm.toFixed(0)} km)
+              </Text>
+            </View>
+            <Pressable onPress={cycleSort} style={styles.sortPill}>
+              <Ionicons name="swap-vertical" size={12} color="#57534e" />
+              <Text style={styles.sortText}>
+                {sortMode === 'pct' ? '%' : sortMode === 'distance' ? 'km' : 'A–Z'}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void hydrate(true)}
+              style={styles.refreshBtn}
+              disabled={isRefreshing}
+            >
+              {isRefreshing ? (
+                <ActivityIndicator size="small" color="#4a6b46" />
+              ) : (
+                <Ionicons name="refresh" size={16} color="#4a6b46" />
+              )}
+            </Pressable>
+          </View>
         </View>
 
-        {sheetState === 'half' && (
-          <ScrollView
-            style={{ flex: 1, marginTop: 10 }}
-            contentContainerStyle={{ gap: 8, paddingBottom: 12 }}
-          >
-            {sortedCities.map((c) => {
-              const key = normalizeName(c.divisionName || c.divisionId);
-              const pct = getPct(c);
-              const active = key === selectedId;
-              return (
-                <Pressable
-                  key={key}
-                  onPress={() => void handleSelectCity(c)}
-                  style={[styles.card, active && styles.cardActive]}
-                >
-                  <View style={styles.cardTop}>
-                    <Text style={styles.cityName}>{c.divisionName}</Text>
-                    <Text style={[styles.pctPill, { backgroundColor: colorForPct(pct) }]}>
-                      {pct.toFixed(1)}%
-                    </Text>
-                  </View>
-                  <Text style={styles.cardSub}>
-                    {(c.coveredMeters / 1000).toFixed(1)} / {(c.totalMeters / 1000).toFixed(1)} km
+        <BottomSheetScrollView
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {sortedCities.map((c) => {
+            const key = normalizeName(c.divisionName || c.divisionId);
+            const pct = getPct(c);
+            const active = key === selectedId;
+            return (
+              <Pressable
+                key={key}
+                onPress={() => void handleSelectCity(c)}
+                style={[styles.card, active && styles.cardActive]}
+              >
+                <View style={styles.cardTop}>
+                  <Text style={styles.cityName}>{c.divisionName}</Text>
+                  <Text style={[styles.pctPill, { backgroundColor: colorForPct(pct) }]}>
+                    {pct.toFixed(1)}%
                   </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        )}
-      </View>
+                </View>
+                <Text style={styles.cardSub}>
+                  {(c.coveredMeters / 1000).toFixed(1)} / {(c.totalMeters / 1000).toFixed(1)} km
+                </Text>
+              </Pressable>
+            );
+          })}
+        </BottomSheetScrollView>
+      </BottomSheet>
     </View>
   );
 }
@@ -702,24 +765,30 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   loadingText: { fontSize: 12, fontWeight: '700', color: '#1c1917' },
-  sheet: {
-    position: 'absolute',
-    left: 14,
-    right: 14,
-    bottom: 98,
-    backgroundColor: '#f6f4ee',
-    borderRadius: 26,
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 14,
+  sheetOuter: {
+    marginHorizontal: 14,
     shadowColor: '#000',
     shadowOpacity: 0.14,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
     elevation: 8,
   },
-  sheetExpanded: {
-    height: '46%',
+  sheetBg: {
+    backgroundColor: '#f6f4ee',
+    borderRadius: 26,
+  },
+  sheetHandle: {
+    backgroundColor: '#d6d1c6',
+    width: 38,
+  },
+  sheetHeader: {
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 20,
+    gap: 8,
   },
   kpiRow: {
     flexDirection: 'row',

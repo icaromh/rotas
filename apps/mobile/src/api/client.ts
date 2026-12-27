@@ -212,6 +212,13 @@ export async function fetchCloudCoverage(): Promise<any[]> {
   return data.progress || [];
 }
 
+export async function recomputeCloudCoverage(): Promise<any[]> {
+  const res = await apiFetch('/api/coverage/recompute', { method: 'POST' });
+  if (!res.ok) return [];
+  const data = (await res.json()) as { progress?: any[] };
+  return data.progress || [];
+}
+
 export async function saveCloudCoverage(items: any[]): Promise<void> {
   if (items.length === 0) return;
   await apiFetch('/api/coverage', {

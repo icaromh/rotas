@@ -1,6 +1,16 @@
 # Changelog
 
 ## [Unreleased]
+### Changed
+- **120 Hz Native Activity Track Tiles for 2,000+ Routes (`apps/mobile/modules/rotas-fog-tiles/`, `apps/mobile/src/map/RotasMap.tsx`)**:
+  - Added a `/tracks/{z}/{x}/{y}.png` viewport-culled raster tile endpoint to the native Swift `RotasFogTiles` engine (with 1 px segment deduplication and RAM + disk cache) and deduplicated `setFogActivities` across tabs so importing 2,000+ routes across multiple cities renders at 120 Hz with zero GeoJSON bridge lag.
+- **Multi-City Spatial Clustering & Server-Side Background Analytics (`worker/coverage.ts`, `worker/activities.ts`, `worker/index.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
+  - Replaced the single global activity bounding box (which broke Overture tile limits when activities spanned Barcelona, Lisbon, and Vienna) with ~25 km regional clustering across all activities.
+  - Added `POST /api/coverage/recompute` on the Cloudflare Worker and automatic `ctx.waitUntil` background recomputation on `POST /api/activities`, wired to the Analytics refresh button.
+  - Upgraded the Analytics city panel to a real draggable `@gorhom/bottom-sheet` matching Planner, completing the native modal/sheet standardization pass.
+- **Shared `SportPickerPill` & Sport Localization Fix (`apps/mobile/src/components/SportPickerPill.tsx`, `apps/mobile/app/(tabs)/live.tsx`, `apps/mobile/app/(tabs)/planner.tsx`)**:
+  - Fixed `nav.sport.*` typo to `sidebar.sport.*` so `Walk` / `Run` / `Ride` translate properly in English, Portuguese, and Spanish.
+  - Extracted a single reusable `SportTriggerPill` + `SportSegmentedBar` component shared by both Record and Planner so Portuguese labels fit cleanly alongside the Record button.
 
 ## [2.30.0] - 2026-12-27
 ### Changed

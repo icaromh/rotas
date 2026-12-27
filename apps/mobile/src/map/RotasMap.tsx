@@ -25,10 +25,12 @@ const MAP_SPRITE_IMAGES = {
 };
 import { CLASSIC_VECTOR_STYLE, type LocalActivity } from '@rotas/core';
 import {
+  getTrackTileUrlTemplate,
   isNativeFogTilesAvailable,
   setFogActivities,
   setFogClearCompletedBlocks,
   setFogLiveState,
+  setTrackTileStyle,
 } from '../../modules/rotas-fog-tiles';
 import { useMobileStore } from '../store/useMobileStore';
 import {
@@ -326,27 +328,59 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
     });
     const [fogTileUrl, setFogTileUrl] = useState<string | null>(null);
     const [fogGen, setFogGen] = useState(0);
+    const [trackTileUrl, setTrackTileUrl] = useState<string | null>(null);
+    const [trackGen, setTrackGen] = useState(0);
     const useSkiaFog = fogEnabled && !isNativeFogTilesAvailable;
 
-    // Sync historical activities to native iOS Swift Fog Tile engine (120fps MapLibre RasterSource).
-    // IMPORTANT: Never overwrite the singleton native engine from tabs where fog is off (e.g. Analytics,
+    // Sync historical activities to native iOS Swift Tile engine (120fps MapLibre RasterSource for both Fog & Activity Tracks).
+    // IMPORTANT: Never overwrite the singleton native engine from tabs where both fog and tracks are off (e.g. Analytics,
     // which passes activities=[]), otherwise switching to Live wipes all previously cleared fog!
     useEffect(() => {
-      if (!isNativeFogTilesAvailable || !fogEnabled || isAnalyticsMode) return;
+      if (!isNativeFogTilesAvailable || isAnalyticsMode || (!fogEnabled && !showActivityTracks)) {
+        return;
+      }
       let cancelled = false;
       const tracks = activities.map((a) => a.coordinates);
-      void setFogActivities(tracks).then((url) => {
-        if (!cancelled && url) {
+      void setFogActivities(tracks, activities).then((url) => {
+        if (cancelled) return;
+        if (url && fogEnabled) {
           setFogTileUrl((prev) => {
             if (prev !== url) setFogGen((g) => g + 1);
             return url;
+          });
+        }
+        if (showActivityTracks) {
+          void getTrackTileUrlTemplate().then((tUrl) => {
+            if (!cancelled && tUrl) {
+              setTrackTileUrl((prev) => {
+                if (prev !== tUrl) setTrackGen((g) => g + 1);
+                return tUrl;
+              });
+            }
           });
         }
       });
       return () => {
         cancelled = true;
       };
-    }, [activities, fogEnabled, isAnalyticsMode]);
+    }, [activities, fogEnabled, showActivityTracks, isAnalyticsMode]);
+
+    // Sync activity track color & opacity to native Swift Tile engine
+    useEffect(() => {
+      if (!isNativeFogTilesAvailable || !showActivityTracks || isAnalyticsMode) return;
+      let cancelled = false;
+      void setTrackTileStyle(stravaColor, stravaOpacity).then((tUrl) => {
+        if (!cancelled && tUrl) {
+          setTrackTileUrl((prev) => {
+            if (prev !== tUrl) setTrackGen((g) => g + 1);
+            return tUrl;
+          });
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [stravaColor, stravaOpacity, showActivityTracks, isAnalyticsMode]);
 
     // Sync clearCompletedBlocks toggle to native Swift Fog Tile engine
     useEffect(() => {
@@ -647,7 +681,9 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
     }, [fogEnabled, isAnalyticsMode, mapTheme]);
 
     const activityTracksGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-      if (!showActivityTracks || activities.length === 0) {
+      // On iOS native, activity tracks render via 120Hz RasterSource tiles (/tracks/{z}/{x}/{y}.png)
+      // with spatial viewport culling — never serialize 2,000+ routes as GeoJSON over the RN bridge!
+      if (isNativeFogTilesAvailable || !showActivityTracks || activities.length === 0) {
         return { type: 'FeatureCollection', features: [] };
       }
       return {
@@ -957,6 +993,27 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
                 }}
               />
             </GeoJSONSource>
+          )}
+
+          {showActivityTracks && !isAnalyticsMode && isNativeFogTilesAvailable && trackTileUrl && (
+            <RasterSource
+              key={`track-tiles-${trackGen}`}
+              id={`track-tiles-${trackGen}`}
+              tiles={[trackTileUrl]}
+              tileSize={256}
+              minzoom={0}
+              maxzoom={16}
+            >
+              <Layer
+                id={`track-tiles-layer-${trackGen}`}
+                type="raster"
+                beforeId="water-name"
+                paint={{
+                  'raster-opacity': 1,
+                  'raster-fade-duration': 0,
+                }}
+              />
+            </RasterSource>
           )}
 
           {fogEnabled && isNativeFogTilesAvailable && fogTileUrl && (
