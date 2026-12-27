@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.30.0] - 2026-12-27
 ### Changed
 - **Planner Information Architecture Redesign & Independent Sport Selector (`apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:
   - Decoupled `plannerSport` (`walk | run | bike`, persisted independently) from Record's `sportMode` so Planner sport can be chosen before planning and switched after planning (automatically re-planning for the new sport or updating ETA on loaded routes).
