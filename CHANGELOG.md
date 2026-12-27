@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 ### Changed
+- **Progress Tab (Streaks, Weekly Distance & 11 Achievement Badges) (`apps/mobile/app/(tabs)/analytics.tsx`, `apps/mobile/src/utils/achievements.ts`, `apps/mobile/app/(tabs)/_layout.tsx`)**:
+  - Renamed the Analytics tab to `Progress` (`Progresso` in `pt-BR`, `Progreso` in `es-ES`) with the native `trophy` SF Symbol.
+  - Added a live stats strip (active daily streak, km explored in the last 7 days, unlocked badge count) and a `Cities` | `Badges` switcher with 11 achievement badges and progress bars computed directly from your activity history.
 - **Delta & Batched Cloud Activity Sync (`worker/activities.ts`, `worker/index.ts`, `apps/mobile/src/api/client.ts`)**:
   - Added lightweight `GET /api/activities?ids_only=1` manifest, `GET /api/activities?limit=&offset=` pagination, and `POST /api/activities/batch` selective ID fetching so syncing 2,000+ activities never times out the Cloudflare Worker.
   - Upgraded `refreshAndCacheActivities()` on mobile to diff cloud IDs against local SQLite and download only missing activities in 40-item incremental batches.

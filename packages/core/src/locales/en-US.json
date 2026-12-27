@@ -2,7 +2,7 @@
   "nav": {
     "planner": "Planner",
     "live": "Record",
-    "analytics": "Analytics",
+    "analytics": "Progress",
     "settings": "Settings",
     "about": "About"
   },
@@ -447,5 +447,25 @@
     "savePromptBody": "Choose a name for this planned route.",
     "routeSaved": "Route saved locally.",
     "deleteTitle": "Delete saved route?"
+  },
+  "progress": {
+    "citiesTab": "Cities",
+    "badgesTab": "Badges",
+    "streakDays": "{{count}}d streak",
+    "thisWeek": "{{km}} km this week",
+    "unlockedCount": "{{unlocked}}/{{total}} badges",
+    "badges": {
+      "first_steps": "First steps",
+      "streak_3": "3-day streak",
+      "streak_7": "7-day streak",
+      "streak_30": "30-day streak",
+      "dist_50": "50 km explorer",
+      "dist_250": "250 km explorer",
+      "dist_1000": "1,000 km legend",
+      "city_25": "Quarter city",
+      "city_50": "Halfway there",
+      "globetrotter": "Globetrotter",
+      "multisport": "All-rounder"
+    }
   }
 }

@@ -23,6 +23,7 @@ import {
 } from '../../src/api/client';
 import { API_BASE } from '../../src/api/config';
 import { useMobileStore } from '../../src/store/useMobileStore';
+import { computeProgressStats } from '../../src/utils/achievements';
 
 type SortMode = 'pct' | 'distance' | 'name';
 
@@ -253,9 +254,10 @@ export default function AnalyticsScreen() {
   const showToast = useMobileStore((s) => s.showToast);
 
   const [cities, setCities] = useState<CachedCityAnalyticsRow[]>([]);
+  const [activeTab, setActiveTab] = useState<'cities' | 'badges'>('cities');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const sheetRef = useRef<BottomSheet>(null);
-  const snapPoints = useMemo(() => ['18%', '54%'], []);
+  const snapPoints = useMemo(() => ['22%', '58%'], []);
   const [sortMode, setSortMode] = useState<SortMode>('pct');
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [loadingCityName, setLoadingCityName] = useState<string | null>(null);
@@ -644,6 +646,11 @@ export default function AnalyticsScreen() {
     };
   }, [sortedCities, selectedId]);
 
+  const progressStats = useMemo(
+    () => computeProgressStats(activities, cities),
+    [activities, cities],
+  );
+
   const cycleSort = () => {
     void Haptics.selectionAsync();
     setSortMode((m) => (m === 'pct' ? 'distance' : m === 'distance' ? 'name' : 'pct'));
@@ -688,18 +695,20 @@ export default function AnalyticsScreen() {
         <View style={styles.sheetHeader}>
           <View style={styles.kpiRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.title}>{t('coverage.title')}</Text>
+              <Text style={styles.title}>{t('nav.analytics')}</Text>
               <Text style={styles.kpiSub}>
                 {summary.completed}/{summary.count} · {summary.pct.toFixed(1)}% (
                 {summary.coveredKm.toFixed(0)}/{summary.totalKm.toFixed(0)} km)
               </Text>
             </View>
-            <Pressable onPress={cycleSort} style={styles.sortPill}>
-              <Ionicons name="swap-vertical" size={12} color="#57534e" />
-              <Text style={styles.sortText}>
-                {sortMode === 'pct' ? '%' : sortMode === 'distance' ? 'km' : 'A–Z'}
-              </Text>
-            </Pressable>
+            {activeTab === 'cities' && (
+              <Pressable onPress={cycleSort} style={styles.sortPill}>
+                <Ionicons name="swap-vertical" size={12} color="#57534e" />
+                <Text style={styles.sortText}>
+                  {sortMode === 'pct' ? '%' : sortMode === 'distance' ? 'km' : 'A–Z'}
+                </Text>
+              </Pressable>
+            )}
             <Pressable
               onPress={() => void hydrate(true)}
               style={styles.refreshBtn}
@@ -712,34 +721,127 @@ export default function AnalyticsScreen() {
               )}
             </Pressable>
           </View>
+
+          {/* Compact streak + weekly km + unlocked badges strip */}
+          <View style={styles.statsStrip}>
+            <View style={styles.statChip}>
+              <Ionicons name="flame" size={13} color="#ea580c" />
+              <Text style={styles.statChipText}>
+                {t('progress.streakDays', { count: progressStats.currentStreakDays })}
+              </Text>
+            </View>
+            <View style={styles.statChip}>
+              <Ionicons name="compass-outline" size={13} color="#4a6b46" />
+              <Text style={styles.statChipText}>
+                {t('progress.thisWeek', { km: progressStats.weeklyKm.toFixed(1) })}
+              </Text>
+            </View>
+            <View style={styles.statChip}>
+              <Ionicons name="trophy-outline" size={13} color="#d97706" />
+              <Text style={styles.statChipText}>
+                {progressStats.unlockedCount}/{progressStats.badges.length}
+              </Text>
+            </View>
+          </View>
+
+          {/* Cities | Badges switcher */}
+          <View style={styles.tabSegWrap}>
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setActiveTab('cities');
+              }}
+              style={[styles.tabSegBtn, activeTab === 'cities' && styles.tabSegBtnActive]}
+            >
+              <Text style={[styles.tabSegText, activeTab === 'cities' && styles.tabSegTextActive]}>
+                {t('progress.citiesTab')} ({sortedCities.length})
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setActiveTab('badges');
+              }}
+              style={[styles.tabSegBtn, activeTab === 'badges' && styles.tabSegBtnActive]}
+            >
+              <Text style={[styles.tabSegText, activeTab === 'badges' && styles.tabSegTextActive]}>
+                {t('progress.badgesTab')} ({progressStats.unlockedCount}/
+                {progressStats.badges.length})
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
         <BottomSheetScrollView
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
         >
-          {sortedCities.map((c) => {
-            const key = normalizeName(c.divisionName || c.divisionId);
-            const pct = getPct(c);
-            const active = key === selectedId;
-            return (
-              <Pressable
-                key={key}
-                onPress={() => void handleSelectCity(c)}
-                style={[styles.card, active && styles.cardActive]}
-              >
-                <View style={styles.cardTop}>
-                  <Text style={styles.cityName}>{c.divisionName}</Text>
-                  <Text style={[styles.pctPill, { backgroundColor: colorForPct(pct) }]}>
-                    {pct.toFixed(1)}%
+          {activeTab === 'cities' ? (
+            sortedCities.map((c) => {
+              const key = normalizeName(c.divisionName || c.divisionId);
+              const pct = getPct(c);
+              const active = key === selectedId;
+              return (
+                <Pressable
+                  key={key}
+                  onPress={() => void handleSelectCity(c)}
+                  style={[styles.card, active && styles.cardActive]}
+                >
+                  <View style={styles.cardTop}>
+                    <Text style={styles.cityName}>{c.divisionName}</Text>
+                    <Text style={[styles.pctPill, { backgroundColor: colorForPct(pct) }]}>
+                      {pct.toFixed(1)}%
+                    </Text>
+                  </View>
+                  <Text style={styles.cardSub}>
+                    {(c.coveredMeters / 1000).toFixed(1)} / {(c.totalMeters / 1000).toFixed(1)} km
+                  </Text>
+                </Pressable>
+              );
+            })
+          ) : (
+            <View style={styles.badgeGrid}>
+              {progressStats.badges.map((b) => (
+                <View key={b.id} style={[styles.badgeCard, !b.unlocked && styles.badgeCardLocked]}>
+                  <View style={styles.badgeTopRow}>
+                    <View
+                      style={[
+                        styles.badgeIconCircle,
+                        { backgroundColor: b.unlocked ? b.color : '#e7e5e4' },
+                      ]}
+                    >
+                      <Ionicons
+                        name={b.icon}
+                        size={18}
+                        color={b.unlocked ? '#ffffff' : '#78716c'}
+                      />
+                    </View>
+                    {b.unlocked && <Ionicons name="checkmark-circle" size={16} color="#4a6b46" />}
+                  </View>
+                  <Text
+                    style={[styles.badgeName, !b.unlocked && styles.badgeNameLocked]}
+                    numberOfLines={1}
+                  >
+                    {t(`progress.badges.${b.id}`)}
+                  </Text>
+                  <View style={styles.badgeBarBg}>
+                    <View
+                      style={[
+                        styles.badgeBarFill,
+                        {
+                          width: `${Math.round(b.progress * 100)}%`,
+                          backgroundColor: b.unlocked ? b.color : '#a8a29e',
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={styles.badgeMeta}>
+                    {b.currentText} / {b.targetText}
                   </Text>
                 </View>
-                <Text style={styles.cardSub}>
-                  {(c.coveredMeters / 1000).toFixed(1)} / {(c.totalMeters / 1000).toFixed(1)} km
-                </Text>
-              </Pressable>
-            );
-          })}
+              ))}
+            </View>
+          )}
         </BottomSheetScrollView>
       </BottomSheet>
     </View>
@@ -784,6 +886,108 @@ const styles = StyleSheet.create({
   sheetHeader: {
     paddingHorizontal: 16,
     paddingBottom: 10,
+    gap: 10,
+  },
+  statsStrip: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  statChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#eae6dc',
+  },
+  statChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#1c1917',
+    fontVariant: ['tabular-nums'],
+  },
+  tabSegWrap: {
+    flexDirection: 'row',
+    backgroundColor: '#eae6dc',
+    borderRadius: 999,
+    padding: 3,
+    gap: 3,
+  },
+  tabSegBtn: {
+    flex: 1,
+    height: 32,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabSegBtnActive: {
+    backgroundColor: '#1c1917',
+  },
+  tabSegText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#57534e',
+  },
+  tabSegTextActive: {
+    color: '#ffffff',
+  },
+  badgeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  badgeCard: {
+    width: '48.5%',
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#d9e5d6',
+    gap: 6,
+  },
+  badgeCardLocked: {
+    backgroundColor: '#f9f8f4',
+    borderColor: '#eae6dc',
+    opacity: 0.85,
+  },
+  badgeTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  badgeIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1c1917',
+  },
+  badgeNameLocked: {
+    color: '#57534e',
+  },
+  badgeBarBg: {
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#eae6dc',
+    overflow: 'hidden',
+  },
+  badgeBarFill: {
+    height: 5,
+    borderRadius: 3,
+  },
+  badgeMeta: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#78716c',
+    fontVariant: ['tabular-nums'],
   },
   listContent: {
     paddingHorizontal: 16,

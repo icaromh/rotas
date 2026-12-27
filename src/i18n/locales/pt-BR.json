@@ -2,7 +2,7 @@
   "nav": {
     "planner": "Rotas",
     "live": "Gravar",
-    "analytics": "Análises",
+    "analytics": "Progresso",
     "settings": "Ajustes",
     "about": "Sobre"
   },
@@ -447,5 +447,25 @@
     "savePromptBody": "Escolha um nome para esta rota planejada.",
     "routeSaved": "Rota salva localmente.",
     "deleteTitle": "Excluir rota salva?"
+  },
+  "progress": {
+    "citiesTab": "Cidades",
+    "badgesTab": "Conquistas",
+    "streakDays": "{{count}}d seguidos",
+    "thisWeek": "{{km}} km na semana",
+    "unlockedCount": "{{unlocked}}/{{total}} conquistas",
+    "badges": {
+      "first_steps": "Primeiros passos",
+      "streak_3": "Sequência de 3 dias",
+      "streak_7": "Sequência de 7 dias",
+      "streak_30": "Sequência de 30 dias",
+      "dist_50": "Explorador 50 km",
+      "dist_250": "Explorador 250 km",
+      "dist_1000": "Lenda 1.000 km",
+      "city_25": "25% da cidade",
+      "city_50": "Metade da cidade",
+      "globetrotter": "Viajante",
+      "multisport": "Multiesporte"
+    }
   }
 }
