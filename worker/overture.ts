@@ -800,13 +800,11 @@ export async function fetchCitiesFromOverture(bbox: [number, number, number, num
   });
 
   const citiesOnly = entries.filter((candidate) => {
-    let containedCities = 0;
     for (const other of entries) {
       if (other === candidate) continue;
-      if (other.areaKm2 >= candidate.areaKm2 * 0.85) continue;
+      if (other.areaKm2 >= candidate.areaKm2 * 0.75) continue;
       if (pointInPolygonGeometry(other.cLat, other.cLng, candidate.feature.geometry)) {
-        containedCities += 1;
-        if (containedCities >= 2) return false;
+        return false;
       }
     }
     return true;
@@ -863,7 +861,7 @@ export async function handleNeighborhoodsRequest(
     ];
 
     const cacheKey = new Request(
-      `https://rotas-neighborhoods-cache.internal/v4/${mode}/${quantizedBbox.join(',')}`,
+      `https://rotas-neighborhoods-cache.internal/v5/${mode}/${quantizedBbox.join(',')}`,
       { method: 'GET' },
     );
 
