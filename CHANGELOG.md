@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Preview Saved Planned Routes (`apps/mobile/src/components/LibrarySheet.tsx`, `apps/mobile/app/(tabs)/planner.tsx`)**:
+  - Added a one-tap `Preview` button on every saved planned route inside `My routes` (`LibrarySheet`) that loads the route onto the Planner map, fits bounds, and immediately starts the animated `RoutePreviewPlayer`.
 - **Draggable Planner Result Sheet & Named Route Saving (`apps/mobile/app/(tabs)/planner.tsx`, `docs/ROADMAP_APPLE_HEALTH.md`)**:
   - Upgraded the planned route dock to a real gesture-driven draggable `@gorhom/bottom-sheet` (`32%` collapsed with spacious `Navigate live`, `Preview`, and `Save`/`Saved` controls; drag up to `68%` for `GPX`, `Share`, and `Tune route`).
   - Added native iOS `Alert.prompt` naming when saving a planned route and a linked `Saved` button state that opens `My routes` directly.

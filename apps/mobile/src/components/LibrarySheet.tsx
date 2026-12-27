@@ -3,7 +3,7 @@ import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { haversineMeters, type LocalActivity } from '@rotas/core';
 import {
@@ -43,6 +43,7 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
   const activities = useMobileStore((s) => s.activities);
   const appendAppNameToStrava = useMobileStore((s) => s.appendAppNameToStrava);
   const setActiveLiveRoute = useMobileStore((s) => s.setActiveLiveRoute);
+  const setPendingPreviewRoute = useMobileStore((s) => s.setPendingPreviewRoute);
   const showToast = useMobileStore((s) => s.showToast);
 
   const [tab, setTab] = useState<'recorded' | 'saved'>(initialTab);
@@ -97,9 +98,25 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
       name: route.name,
       path: route.path,
       distanceKm: route.distanceKm,
+      destination: route.path[route.path.length - 1] ?? null,
+      sport: route.sport,
     });
     onClose();
     router.push('/(tabs)/live');
+  };
+
+  const handlePreviewSaved = (route: SavedPlannedRouteRow) => {
+    void Haptics.selectionAsync();
+    setPendingPreviewRoute({
+      id: route.id,
+      name: route.name,
+      sport: route.sport,
+      distanceKm: route.distanceKm,
+      estimatedMinutes: route.estimatedMinutes,
+      path: route.path,
+    });
+    onClose();
+    router.push('/(tabs)/planner' as Href);
   };
 
   const handleExportSaved = async (route: SavedPlannedRouteRow) => {
@@ -240,6 +257,10 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
                     <Ionicons name="navigate" size={14} color="#ffffff" />
                     <Text style={styles.navPillLabel}>{t('results.navigateLive')}</Text>
                   </Pressable>
+                  <Pressable onPress={() => handlePreviewSaved(r)} style={styles.previewPill}>
+                    <Ionicons name="play-circle-outline" size={15} color="#2f4c2c" />
+                    <Text style={styles.previewPillLabel}>{t('mobile.preview')}</Text>
+                  </Pressable>
                   <Pressable
                     onPress={() => void handleExportSaved(r)}
                     disabled={exportingId === r.id}
@@ -333,6 +354,17 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   navPillLabel: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
+  previewPill: {
+    height: 38,
+    paddingHorizontal: 13,
+    borderRadius: 999,
+    backgroundColor: '#e5efe4',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  previewPillLabel: { color: '#2f4c2c', fontSize: 13, fontWeight: '700' },
   gpxPill: {
     height: 38,
     paddingHorizontal: 14,

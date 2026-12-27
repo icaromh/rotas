@@ -66,6 +66,8 @@ export default function PlannerScreen() {
   const setLivePosition = useMobileStore((s) => s.setLivePosition);
   const activeLiveRoute = useMobileStore((s) => s.activeLiveRoute);
   const setActiveLiveRoute = useMobileStore((s) => s.setActiveLiveRoute);
+  const pendingPreviewRoute = useMobileStore((s) => s.pendingPreviewRoute);
+  const setPendingPreviewRoute = useMobileStore((s) => s.setPendingPreviewRoute);
   const avoidCompleted = useMobileStore((s) => s.avoidCompleted);
   const setAvoidCompleted = useMobileStore((s) => s.setAvoidCompleted);
   const closeLoop = useMobileStore((s) => s.closeLoop);
@@ -107,6 +109,34 @@ export default function PlannerScreen() {
   const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
   const [mapBearing, setMapBearing] = useState<number>(0);
   const planAbortRef = useRef<AbortController | null>(null);
+
+  // Open animated preview immediately when a saved route is chosen from My routes
+  useEffect(() => {
+    if (!pendingPreviewRoute) return;
+    const r = pendingPreviewRoute;
+    setPendingPreviewRoute(null);
+    setTappedWaypoint(null);
+    setSavedRouteId(r.id);
+    setPlannedRoute({
+      name: r.name,
+      path: r.path,
+      distanceKm: r.distanceKm,
+      estimatedMinutes: r.estimatedMinutes,
+      newKm: 0,
+      repeatKm: 0,
+    });
+    setActiveLiveRoute({
+      name: r.name,
+      path: r.path,
+      distanceKm: r.distanceKm,
+      destination: r.path[r.path.length - 1] ?? null,
+      sport: r.sport,
+    });
+    setIsPreviewing(true);
+    setTimeout(() => {
+      mapRef.current?.fitBounds(r.path);
+    }, 120);
+  }, [pendingPreviewRoute, setPendingPreviewRoute, setActiveLiveRoute]);
 
   useEffect(() => {
     return subscribeDeviceHeading((deg) => {

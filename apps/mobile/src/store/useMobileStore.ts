@@ -36,6 +36,15 @@ export interface LiveTrackActive {
   shareUrl: string;
 }
 
+export interface PendingPreviewRoute {
+  id: string;
+  name: string;
+  sport: SportMode;
+  distanceKm: number;
+  estimatedMinutes: number;
+  path: { lat: number; lng: number }[];
+}
+
 export interface ToastMessage {
   id: number;
   message: string;
@@ -72,6 +81,7 @@ interface MobileStore {
   liveStartedAt: string | null;
   liveDistanceKm: number;
   activeLiveRoute: ActiveLiveRoute | null;
+  pendingPreviewRoute: PendingPreviewRoute | null;
   liveTrack: LiveTrackActive | null;
   homePlace: SavedPlace | null;
   recentSearches: SavedPlace[];
@@ -105,6 +115,7 @@ interface MobileStore {
   restoreLiveSession: (startedAt: string, points: LiveTrailPoint[]) => void;
   clearLiveSession: () => void;
   setActiveLiveRoute: (route: ActiveLiveRoute | null) => void;
+  setPendingPreviewRoute: (route: PendingPreviewRoute | null) => void;
   setLiveTrack: (track: LiveTrackActive | null) => void;
   setHomePlace: (place: SavedPlace | null) => void;
   addRecentSearch: (place: SavedPlace) => void;
@@ -148,6 +159,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
   liveStartedAt: null,
   liveDistanceKm: 0,
   activeLiveRoute: null,
+  pendingPreviewRoute: null,
   liveTrack: null,
   homePlace: null,
   recentSearches: [],
@@ -347,6 +359,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
       liveDistanceKm: 0,
     }),
   setActiveLiveRoute: (activeLiveRoute) => set({ activeLiveRoute }),
+  setPendingPreviewRoute: (pendingPreviewRoute) => set({ pendingPreviewRoute }),
   setLiveTrack: (liveTrack) => set({ liveTrack }),
   setHomePlace: (homePlace) => {
     set({ homePlace });
