@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 ### Changed
+- **Eliminate Worker CPU Timeouts on Multi-City Progress Recomputation (`worker/coverage.ts`, `worker/activities.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
+  - Removed heavy all-2,000-activity server-side PBF recomputation from `worker/coverage.ts` and `worker/activities.ts` (which exceeded Cloudflare Worker CPU limits), keeping the Worker strictly on 1 ms edge-cached `/api/neighborhoods` (`mode: 'cities'`) + `/api/roads` tiles and D1 persistence.
+  - Enabled `county` subtype in `analytics.tsx` (so Portuguese municipalities like Lisboa appear alongside Porto Alegre, Barcelona, and Vienna) and streamed each discovered city live into the UI, SQLite, and D1 cloud as it finishes.
 - **Grouped iOS Settings with Native Subpages (`apps/mobile/app/(tabs)/settings.tsx`)**:
   - Kept the Account & Cloud Sync card prominent at the top of Settings and organized `Route defaults`, `Map & navigation`, `My activities`, `Language`, and `About Rotas` into a clean iOS-style grouped list opening native `pageSheet` subpages.
 - **Large-City & Multi-Country Progress Discovery Fix (`worker/overture.ts`, `worker/coverage.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:

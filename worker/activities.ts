@@ -1,5 +1,4 @@
 import { getAuthenticatedUser } from './auth';
-import { recomputeUserCoverage } from './coverage';
 
 export interface StoredActivityPayload {
   id: string;
@@ -43,7 +42,7 @@ function parseActivityRows(
 export async function handleActivitiesRequest(
   request: Request,
   db: D1Database,
-  ctx?: ExecutionContext,
+  _ctx?: ExecutionContext,
   pathname = '/api/activities',
 ): Promise<Response> {
   const user = await getAuthenticatedUser(request, db);
@@ -199,15 +198,6 @@ export async function handleActivitiesRequest(
             JSON.stringify(a.coordinates),
           ),
         ),
-      );
-    }
-
-    if (valid.length > 0 && ctx) {
-      // Automatically recompute affected city coverage in the background after uploading new activities
-      ctx.waitUntil(
-        recomputeUserCoverage(db, user.id, valid).catch(() => {
-          // Non-fatal background recompute
-        }),
       );
     }
 

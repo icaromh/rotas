@@ -18,11 +18,7 @@ import {
   saveCachedCities,
   type CachedCityAnalyticsRow,
 } from '../../src/storage/db';
-import {
-  fetchCloudCoverage,
-  recomputeCloudCoverage,
-  saveCloudCoverage,
-} from '../../src/api/client';
+import { fetchCloudCoverage, saveCloudCoverage } from '../../src/api/client';
 import { API_BASE } from '../../src/api/config';
 import { useMobileStore } from '../../src/store/useMobileStore';
 import { computeProgressStats } from '../../src/utils/achievements';
@@ -145,7 +141,13 @@ async function fetchOvertureCityPolygons(
       const geom = feat?.geometry;
       if (!geom || (geom.type !== 'Polygon' && geom.type !== 'MultiPolygon')) continue;
       const subtype = feat.properties?.subtype;
-      if (subtype && subtype !== 'locality' && subtype !== 'localadmin' && subtype !== 'city') {
+      if (
+        subtype &&
+        subtype !== 'locality' &&
+        subtype !== 'localadmin' &&
+        subtype !== 'city' &&
+        subtype !== 'county'
+      ) {
         continue;
       }
       const name = feat.properties?.name;
@@ -160,6 +162,12 @@ async function fetchOvertureCityPolygons(
         bbox: [w, s, e, n],
       });
     }
+    // Sort larger municipalities first (e.g. Lisboa 85 km² before small 2 km² freguesias)
+    out.sort((a, b) => {
+      const areaA = (a.bbox[2] - a.bbox[0]) * (a.bbox[3] - a.bbox[1]);
+      const areaB = (b.bbox[2] - b.bbox[0]) * (b.bbox[3] - b.bbox[1]);
+      return areaB - areaA;
+    });
     return out;
   } catch {
     return [];
@@ -295,60 +303,77 @@ export default function AnalyticsScreen() {
 
     const discoveredByName = new Map<string, CachedCityAnalyticsRow>();
 
-    for (const cluster of clusters.slice(0, 12)) {
-      const features = await fetchOvertureCityPolygons(cluster.bbox);
-      if (features.length === 0) continue;
+    try {
+      for (const cluster of clusters.slice(0, 15)) {
+        if (!mountedRef.current) break;
+        const features = await fetchOvertureCityPolygons(cluster.bbox);
+        if (features.length === 0) continue;
 
-      const samplePts: [number, number][] = [];
-      for (const act of cluster.activities) {
-        const step = Math.max(1, Math.floor(act.coordinates.length / 25));
-        for (let i = 0; i < act.coordinates.length; i += step) {
-          samplePts.push(act.coordinates[i]);
+        const samplePts: [number, number][] = [];
+        for (const act of cluster.activities) {
+          const step = Math.max(1, Math.floor(act.coordinates.length / 25));
+          for (let i = 0; i < act.coordinates.length; i += step) {
+            samplePts.push(act.coordinates[i]);
+          }
+        }
+
+        // Only evaluate cities that actually contain at least one GPS sample point
+        const visitedFeatures = features.filter(
+          (feat) =>
+            !discoveredByName.has(normalizeName(feat.name)) &&
+            samplePts.some(([lng, lat]) => pointInGeometry(lat, lng, feat.geometry)),
+        );
+        if (visitedFeatures.length === 0) continue;
+
+        const grid = buildActivitySegmentGrid(cluster.activities.map((a) => a.coordinates));
+        for (const feat of visitedFeatures.slice(0, 6)) {
+          if (!mountedRef.current) break;
+          const normKey = normalizeName(feat.name);
+          if (discoveredByName.has(normKey)) continue;
+
+          setLoadingCityName(feat.name);
+          const result = await computeCityCoverageChunked(feat.geometry, feat.bbox, 'walk', grid);
+          if (result && result.totalMeters > 0 && result.coveredMeters > 50) {
+            const row: CachedCityAnalyticsRow = {
+              divisionId: feat.id,
+              divisionName: feat.name,
+              subtype: 'city',
+              sport: 'all',
+              totalMeters: result.totalMeters,
+              coveredMeters: result.coveredMeters,
+              geometry: feat.geometry,
+              bbox: feat.bbox,
+              coveredSegments: result.coveredSegments,
+              uncoveredSegments: result.uncoveredSegments,
+            };
+            discoveredByName.set(normKey, row);
+
+            // Stream each discovered city immediately into UI, SQLite, and D1 cloud
+            if (mountedRef.current) {
+              setCities((prev) => dedupeCities([row, ...prev]));
+            }
+            await saveCachedCities([row]).catch(() => {});
+            if (user) {
+              await saveCloudCoverage([
+                {
+                  divisionId: row.divisionId,
+                  divisionName: row.divisionName,
+                  subtype: row.subtype,
+                  sport: row.sport,
+                  totalMeters: row.totalMeters,
+                  coveredMeters: row.coveredMeters,
+                  bbox: row.bbox,
+                },
+              ]).catch(() => {});
+            }
+          }
         }
       }
-
-      const grid = buildActivitySegmentGrid(cluster.activities.map((a) => a.coordinates));
-      for (const feat of features) {
-        const normKey = normalizeName(feat.name);
-        if (discoveredByName.has(normKey)) continue;
-        const touched = samplePts.some(([lng, lat]) => pointInGeometry(lat, lng, feat.geometry));
-        if (!touched) continue;
-        const result = await computeCityCoverageChunked(feat.geometry, feat.bbox, 'walk', grid);
-        if (result && result.totalMeters > 0 && result.coveredMeters > 50) {
-          discoveredByName.set(normKey, {
-            divisionId: feat.id,
-            divisionName: feat.name,
-            subtype: 'city',
-            sport: 'all',
-            totalMeters: result.totalMeters,
-            coveredMeters: result.coveredMeters,
-            geometry: feat.geometry,
-            bbox: feat.bbox,
-            coveredSegments: result.coveredSegments,
-            uncoveredSegments: result.uncoveredSegments,
-          });
-        }
-      }
+    } finally {
+      if (mountedRef.current) setLoadingCityName(null);
     }
 
-    const discovered = Array.from(discoveredByName.values());
-    if (discovered.length > 0) {
-      await saveCachedCities(discovered).catch(() => {});
-      if (user) {
-        await saveCloudCoverage(
-          discovered.map((d) => ({
-            divisionId: d.divisionId,
-            divisionName: d.divisionName,
-            subtype: d.subtype,
-            sport: d.sport,
-            totalMeters: d.totalMeters,
-            coveredMeters: d.coveredMeters,
-            bbox: d.bbox,
-          })),
-        ).catch(() => {});
-      }
-    }
-    return discovered;
+    return Array.from(discoveredByName.values());
   }, [user]);
 
   const hydrate = useCallback(
@@ -363,10 +388,7 @@ export default function AnalyticsScreen() {
         }
 
         if (user) {
-          // On manual refresh, trigger server-side background recomputation across all activity clusters
-          const cloud = manual
-            ? await recomputeCloudCoverage().catch(() => fetchCloudCoverage().catch(() => []))
-            : await fetchCloudCoverage().catch(() => []);
+          const cloud = await fetchCloudCoverage().catch(() => []);
           if (!mountedRef.current) return;
           if (cloud.length > 0) {
             const byName = new Map(local.map((l) => [normalizeName(l.divisionName), l]));
