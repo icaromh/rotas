@@ -16,7 +16,7 @@ import { loadAllPrefs, loadLocalActivities, loadPendingActivities } from '../src
 import { getCurrentFix } from '../src/location/backgroundGps';
 import { useMobileStore } from '../src/store/useMobileStore';
 
-const SPLASH_CAT = require('../assets/mascot/map-thumbs-up.png');
+const SPLASH_CAT = require('../assets/mascot/splash-mascot.png');
 const MIN_SPLASH_MS = 1200;
 const GPS_TIMEOUT_MS = 2800;
 
@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   splashImage: {
-    width: 240,
-    height: 300,
+    width: 260,
+    height: 260,
   },
 });

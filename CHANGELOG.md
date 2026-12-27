@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Custom Hand-Drawn Mascot Splash Screen (`apps/mobile/assets/mascot/splash-mascot.png`, `apps/mobile/ios/Rotas/`, `apps/mobile/app/_layout.tsx`)**:
+  - Replaced the iOS LaunchScreen and React Native GPS-lock splash screen with the new custom hand-drawn Siamese cat mascot illustration (`260×260` pt centered on `#f4f1ea`).
 - **Live Off-Route Recalculation (`apps/mobile/app/(tabs)/live.tsx`, `apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:
   - Added one-tap `Recalculate` directly inside the live navigation banner (highlighted prominently when off-route) to re-plan from your current GPS position to the original final destination using the same routing preferences without interrupting recording.
 - **Recorded Activity History & Saved Planned Routes (`apps/mobile/src/storage/db.ts`, `apps/mobile/src/components/LibrarySheet.tsx`)**:
