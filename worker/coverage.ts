@@ -1,9 +1,11 @@
 import { getAuthenticatedUser } from './auth';
-import { fetchNeighborhoodsFromOverture, fetchRoadGraphFromOverture } from './overture';
+import { fetchCitiesFromOverture, fetchRoadGraphFromOverture } from './overture';
 import { buildActivitySegmentGrid } from '../packages/core/src/coverageMatcher';
 import {
-  computeDivisionCoverage,
   computeGeometryBbox,
+  createDivisionCoverageAccumulator,
+  pointInGeometry,
+  splitBboxIntoRoadChunks,
 } from '../packages/core/src/divisionCoverage';
 
 export interface DivisionProgressPayload {
@@ -140,46 +142,72 @@ export async function recomputeUserCoverage(
 
   const computedByCity = new Map<string, DivisionProgressPayload>();
 
-  for (const cluster of clustersToProcess.slice(0, 10)) {
-    let neighborhoods: { features: any[] };
+  for (const cluster of clustersToProcess.slice(0, 12)) {
+    let citiesRes: { features: any[] };
     try {
-      neighborhoods = await fetchNeighborhoodsFromOverture(cluster.bbox);
+      citiesRes = await fetchCitiesFromOverture(cluster.bbox);
     } catch {
       continue;
     }
 
-    const cityFeatures = (neighborhoods.features || []).filter((f: any) => {
+    const cityFeatures = (citiesRes.features || []).filter((f: any) => {
       const geom = f?.geometry;
-      if (!geom || (geom.type !== 'Polygon' && geom.type !== 'MultiPolygon')) return false;
-      const subtype = String(f.properties?.subtype || '');
-      if (subtype && subtype !== 'locality' && subtype !== 'localadmin' && subtype !== 'city') {
-        return false;
-      }
-      return Boolean(f.properties?.name);
+      return (
+        geom &&
+        (geom.type === 'Polygon' || geom.type === 'MultiPolygon') &&
+        Boolean(f.properties?.name)
+      );
     });
 
     if (cityFeatures.length === 0) continue;
 
+    // Sample points from this cluster's activities to cheaply verify which cities were actually visited
+    const samplePts: [number, number][] = [];
+    for (const act of cluster.activities) {
+      const step = Math.max(1, Math.floor(act.coordinates.length / 25));
+      for (let i = 0; i < act.coordinates.length; i += step) {
+        samplePts.push(act.coordinates[i]);
+      }
+    }
+
     // Build spatial segment grid once per cluster
     const grid = buildActivitySegmentGrid(cluster.activities.map((a) => a.coordinates));
 
-    for (const feat of cityFeatures.slice(0, 8)) {
+    for (const feat of cityFeatures) {
       const gb = computeGeometryBbox(feat.geometry);
       if (!gb) continue;
       if (!bboxesOverlap(gb, cluster.bbox)) continue;
+
+      // Skip neighboring municipalities that have zero GPS points inside their boundary
+      const touched = samplePts.some(([lng, lat]) => pointInGeometry(lat, lng, feat.geometry));
+      if (!touched) continue;
 
       const cityName = String(feat.properties.name);
       const cityId = String(feat.properties.id || cityName);
       if (computedByCity.has(cityId)) continue;
 
       try {
-        const roadsData = await fetchRoadGraphFromOverture({
-          bbox: gb,
-          mode: 'walk',
-          safety: 'any',
-        });
-        if (!roadsData.elements || roadsData.elements.length === 0) continue;
-        const cov = computeDivisionCoverage(feat.geometry, roadsData as any, grid);
+        // Split large cities (Lisboa, Porto Alegre, Vienna, Barcelona) into <=16-tile chunks
+        const chunks = splitBboxIntoRoadChunks(gb, feat.geometry, 4);
+        const acc = createDivisionCoverageAccumulator(feat.geometry, grid);
+        let loadedAny = false;
+        for (const chunkBbox of chunks.slice(0, 16)) {
+          try {
+            const roadsData = await fetchRoadGraphFromOverture({
+              bbox: chunkBbox,
+              mode: 'walk',
+              safety: 'any',
+            });
+            if (roadsData.elements && roadsData.elements.length > 0) {
+              acc.addRoadData(roadsData as any);
+              loadedAny = true;
+            }
+          } catch {
+            // Continue with remaining chunks if one chunk fails
+          }
+        }
+        if (!loadedAny) continue;
+        const cov = acc.getResult();
         if (cov.totalMeters > 0 && cov.coveredMeters > 50) {
           computedByCity.set(cityId, {
             divisionId: cityId.slice(0, 150),
@@ -191,7 +219,7 @@ export async function recomputeUserCoverage(
           });
         }
       } catch {
-        // Skip oversized city bbox or transient tile read failure
+        // Skip transient tile read failure
       }
     }
   }

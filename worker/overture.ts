@@ -4,16 +4,20 @@ import { PbfReader } from 'pbf';
 
 const STAC_CATALOG_URL = 'https://stac.overturemaps.org/catalog.json';
 const FALLBACK_RELEASE = '2026-11-18.0';
-const OVERTURE_TILES_BASE = 'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles';
+const OVERTURE_TILES_BASE =
+  'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles';
 
 const RELEASE_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const ROAD_GRAPH_CACHE_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 const NEIGHBORHOOD_CACHE_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
 const TARGET_ZOOM = 14;
 const DIVISIONS_ZOOM = 12;
+const CITY_DIVISIONS_ZOOM = 10;
 const MAX_TILES_PER_REQUEST = 36;
 const MIN_NEIGHBORHOOD_AREA_KM2 = 0.05;
 const MAX_NEIGHBORHOOD_AREA_KM2 = 25;
+const MIN_CITY_AREA_KM2 = 0.5;
+const MAX_CITY_AREA_KM2 = 2500;
 
 let cachedRelease: { version: string; expiresAt: number } | null = null;
 const pmtilesInstances = new Map<string, PMTiles>();
@@ -101,7 +105,7 @@ export function lonLatToTile(lon: number, lat: number, z: number): { x: number; 
  */
 export function bboxToTiles(
   bbox: [number, number, number, number],
-  z = TARGET_ZOOM
+  z = TARGET_ZOOM,
 ): { z: number; x: number; y: number }[] {
   const [minLat, minLng, maxLat, maxLng] = bbox;
   const nw = lonLatToTile(minLng, maxLat, z);
@@ -153,7 +157,7 @@ const WALK_CLASSES = new Set([
 export function matchesRoadFilter(
   properties: Record<string, unknown>,
   mode: 'bike' | 'walk',
-  safety: 'any' | 'safe' | 'strict'
+  safety: 'any' | 'safe' | 'strict',
 ): boolean {
   if (properties.subtype !== 'road') return false;
   const roadClass = String(properties.class || '');
@@ -180,7 +184,7 @@ export function matchesRoadFilter(
  */
 export function parseOnewayDirection(
   accessRestrictionsRaw: unknown,
-  mode: 'bike' | 'walk'
+  mode: 'bike' | 'walk',
 ): 'forward' | 'backward' | 'both' {
   if (mode === 'walk' || typeof accessRestrictionsRaw !== 'string') {
     return 'both';
@@ -205,11 +209,7 @@ export function parseOnewayDirection(
       const modes = rule.when?.mode;
       const appliesToBike = !modes || modes.length === 0 || modes.includes('bicycle');
 
-      if (
-        rule.access_type === 'allowed' &&
-        modes?.includes('bicycle') &&
-        !rule.when?.heading
-      ) {
+      if (rule.access_type === 'allowed' && modes?.includes('bicycle') && !rule.when?.heading) {
         bicycleExplicitlyAllowedBoth = true;
       }
 
@@ -229,7 +229,10 @@ export function parseOnewayDirection(
   return 'both';
 }
 
-function getPMTilesClient(release: string, theme: 'transportation' | 'divisions' = 'transportation'): PMTiles {
+function getPMTilesClient(
+  release: string,
+  theme: 'transportation' | 'divisions' = 'transportation',
+): PMTiles {
   const url = `${OVERTURE_TILES_BASE}/${release}/${theme}.pmtiles`;
   let client = pmtilesInstances.get(url);
   if (!client) {
@@ -248,7 +251,7 @@ export function buildOsmElementsFromTiles(
   decodedTiles: { z: number; x: number; y: number; data: ArrayBuffer }[],
   bbox: [number, number, number, number],
   mode: 'bike' | 'walk',
-  safety: 'any' | 'safe' | 'strict'
+  safety: 'any' | 'safe' | 'strict',
 ): (OsmNodeElement | OsmWayElement)[] {
   const [minLat, minLng, maxLat, maxLng] = bbox;
 
@@ -348,12 +351,12 @@ export function buildOsmElementsFromTiles(
 }
 
 export async function fetchRoadGraphFromOverture(
-  req: RoadQueryRequest
+  req: RoadQueryRequest,
 ): Promise<RoadGraphResponse> {
   const tiles = bboxToTiles(req.bbox, TARGET_ZOOM);
   if (tiles.length === 0 || tiles.length > MAX_TILES_PER_REQUEST) {
     throw new Error(
-      `Requested area spans ${tiles.length} tiles (limit: ${MAX_TILES_PER_REQUEST}).`
+      `Requested area spans ${tiles.length} tiles (limit: ${MAX_TILES_PER_REQUEST}).`,
     );
   }
 
@@ -364,11 +367,11 @@ export async function fetchRoadGraphFromOverture(
     tiles.map(async (t) => {
       const result = await pm.getZxy(t.z, t.x, t.y);
       return result?.data ? { ...t, data: result.data } : null;
-    })
+    }),
   );
 
   const validTiles = fetched.filter(
-    (t): t is { z: number; x: number; y: number; data: ArrayBuffer } => t !== null
+    (t): t is { z: number; x: number; y: number; data: ArrayBuffer } => t !== null,
   );
 
   const elements = buildOsmElementsFromTiles(validTiles, req.bbox, req.mode, req.safety);
@@ -385,7 +388,7 @@ export async function fetchRoadGraphFromOverture(
  */
 export async function handleRoadsRequest(
   request: Request,
-  ctx: ExecutionContext
+  ctx: ExecutionContext,
 ): Promise<Response> {
   if (request.method === 'OPTIONS') {
     return new Response(null, {
@@ -408,7 +411,10 @@ export async function handleRoadsRequest(
       body.bbox.length !== 4 ||
       body.bbox.some((v) => typeof v !== 'number' || !Number.isFinite(v))
     ) {
-      return Response.json({ error: 'Invalid bbox. Expected [minLat, minLng, maxLat, maxLng].' }, { status: 400 });
+      return Response.json(
+        { error: 'Invalid bbox. Expected [minLat, minLng, maxLat, maxLng].' },
+        { status: 400 },
+      );
     }
 
     const mode: 'bike' | 'walk' = body.mode === 'walk' ? 'walk' : 'bike';
@@ -425,7 +431,7 @@ export async function handleRoadsRequest(
 
     const cacheKey = new Request(
       `https://rotas-roads-cache.internal/v1/${mode}/${safety}/${quantizedBbox.join(',')}`,
-      { method: 'GET' }
+      { method: 'GET' },
     );
 
     const cache = typeof caches !== 'undefined' ? caches.default : undefined;
@@ -463,8 +469,8 @@ export async function handleRoadsRequest(
               'Cache-Control': `public, max-age=${ROAD_GRAPH_CACHE_TTL_SECONDS}`,
               'X-Rotas-Road-Source': `overture:${graph.release}`,
             },
-          })
-        )
+          }),
+        ),
       );
     }
 
@@ -476,12 +482,10 @@ export async function handleRoadsRequest(
   }
 }
 
-const NEIGHBORHOOD_SUBTYPES = new Set([
-  'neighborhood',
-  'microhood',
-  'macrohood',
-  'borough',
-]);
+const NEIGHBORHOOD_SUBTYPES = new Set(['neighborhood', 'microhood', 'macrohood', 'borough']);
+
+const CITY_SUBTYPES = new Set(['locality', 'localadmin', 'county']);
+const MAX_COUNTY_CITY_AREA_KM2 = 600;
 
 /**
  * Computes approximate area in km² of a GeoJSON coordinate ring using equirectangular projection.
@@ -522,7 +526,7 @@ export function polygonAreaKm2(geometry: { type: string; coordinates: any }): nu
 
 function geometryIntersectsBbox(
   geometry: { type: string; coordinates: any },
-  bbox: [number, number, number, number]
+  bbox: [number, number, number, number],
 ): boolean {
   const [minLat, minLng, maxLat, maxLng] = bbox;
   const rings: number[][][] =
@@ -534,7 +538,10 @@ function geometryIntersectsBbox(
 
   for (const ring of rings) {
     if (!Array.isArray(ring)) continue;
-    let gMinLat = 90, gMaxLat = -90, gMinLng = 180, gMaxLng = -180;
+    let gMinLat = 90,
+      gMaxLat = -90,
+      gMinLng = 180,
+      gMaxLng = -180;
     for (const [lng, lat] of ring) {
       if (lat < gMinLat) gMinLat = lat;
       if (lat > gMaxLat) gMaxLat = lat;
@@ -553,7 +560,7 @@ function geometryIntersectsBbox(
  * and returns a GeoJSON FeatureCollection filtered to walkable/rideable neighborhood sizes.
  */
 export async function fetchNeighborhoodsFromOverture(
-  bbox: [number, number, number, number]
+  bbox: [number, number, number, number],
 ): Promise<{
   type: 'FeatureCollection';
   features: any[];
@@ -563,7 +570,7 @@ export async function fetchNeighborhoodsFromOverture(
   const tiles = bboxToTiles(bbox, DIVISIONS_ZOOM);
   if (tiles.length === 0 || tiles.length > MAX_TILES_PER_REQUEST) {
     throw new Error(
-      `Requested viewport spans ${tiles.length} division tiles (limit: ${MAX_TILES_PER_REQUEST}). Please zoom in.`
+      `Requested viewport spans ${tiles.length} division tiles (limit: ${MAX_TILES_PER_REQUEST}). Please zoom in.`,
     );
   }
 
@@ -574,7 +581,7 @@ export async function fetchNeighborhoodsFromOverture(
     tiles.map(async (t) => {
       const result = await pm.getZxy(t.z, t.x, t.y);
       return result?.data ? { ...t, data: result.data } : null;
-    })
+    }),
   );
 
   const byId = new Map<string, { feature: any; areaKm2: number }>();
@@ -636,11 +643,98 @@ export async function fetchNeighborhoodsFromOverture(
 }
 
 /**
+ * Fetches city / municipality polygon boundaries (`locality` & `localadmin`, up to 2,500 km²)
+ * from Overture Maps `divisions.pmtiles` at zoom 10 so large cities (Lisboa, Porto Alegre,
+ * Vienna, Barcelona) are returned cleanly without clipping or neighborhood area caps.
+ */
+export async function fetchCitiesFromOverture(bbox: [number, number, number, number]): Promise<{
+  type: 'FeatureCollection';
+  features: any[];
+  source: 'overture';
+  release: string;
+}> {
+  const tiles = bboxToTiles(bbox, CITY_DIVISIONS_ZOOM);
+  if (tiles.length === 0 || tiles.length > MAX_TILES_PER_REQUEST) {
+    throw new Error(
+      `Requested area spans ${tiles.length} city division tiles (limit: ${MAX_TILES_PER_REQUEST}).`,
+    );
+  }
+
+  const release = await getLatestOvertureRelease();
+  const pm = getPMTilesClient(release, 'divisions');
+
+  const fetched = await Promise.all(
+    tiles.map(async (t) => {
+      const result = await pm.getZxy(t.z, t.x, t.y);
+      return result?.data ? { ...t, data: result.data } : null;
+    }),
+  );
+
+  const byId = new Map<string, { feature: any; areaKm2: number }>();
+
+  for (const tile of fetched) {
+    if (!tile) continue;
+    const vt = new VectorTile(new PbfReader(new Uint8Array(tile.data)));
+    const areaLayer = vt.layers.division_area;
+    if (!areaLayer) continue;
+
+    for (let i = 0; i < areaLayer.length; i++) {
+      const feature = areaLayer.feature(i);
+      const props = feature.properties as Record<string, unknown>;
+      const subtype = String(props.subtype || '');
+      if (!CITY_SUBTYPES.has(subtype)) continue;
+
+      const geojson = feature.toGeoJSON(tile.x, tile.y, tile.z);
+      if (geojson.geometry.type !== 'Polygon' && geojson.geometry.type !== 'MultiPolygon') {
+        continue;
+      }
+
+      if (!geometryIntersectsBbox(geojson.geometry, bbox)) continue;
+
+      const areaKm2 = polygonAreaKm2(geojson.geometry);
+      const maxAllowedArea = subtype === 'county' ? MAX_COUNTY_CITY_AREA_KM2 : MAX_CITY_AREA_KM2;
+      if (areaKm2 < MIN_CITY_AREA_KM2 || areaKm2 > maxAllowedArea) {
+        continue;
+      }
+
+      const id = String(props.division_id || props.id || `${subtype}-${i}`);
+      const name = String(props['@name'] || props.name || '').trim();
+      if (!name) continue;
+
+      const existing = byId.get(id);
+      if (!existing || areaKm2 > existing.areaKm2) {
+        byId.set(id, {
+          areaKm2,
+          feature: {
+            type: 'Feature',
+            id,
+            geometry: geojson.geometry,
+            properties: {
+              id,
+              name,
+              subtype,
+              areaKm2: Math.round(areaKm2 * 100) / 100,
+            },
+          },
+        });
+      }
+    }
+  }
+
+  return {
+    type: 'FeatureCollection',
+    features: Array.from(byId.values()).map((entry) => entry.feature),
+    source: 'overture',
+    release,
+  };
+}
+
+/**
  * HTTP handler for POST /api/neighborhoods with 30-day Cloudflare Cache API caching.
  */
 export async function handleNeighborhoodsRequest(
   request: Request,
-  ctx: ExecutionContext
+  ctx: ExecutionContext,
 ): Promise<Response> {
   if (request.method === 'OPTIONS') {
     return new Response(null, {
@@ -657,7 +751,7 @@ export async function handleNeighborhoodsRequest(
   }
 
   try {
-    const body = (await request.json()) as { bbox?: unknown };
+    const body = (await request.json()) as { bbox?: unknown; mode?: unknown };
     if (
       !Array.isArray(body.bbox) ||
       body.bbox.length !== 4 ||
@@ -665,10 +759,11 @@ export async function handleNeighborhoodsRequest(
     ) {
       return Response.json(
         { error: 'Invalid bbox. Expected [minLat, minLng, maxLat, maxLng].' },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
+    const mode = body.mode === 'cities' ? 'cities' : 'neighborhoods';
     const quantizedBbox = (body.bbox as number[]).map((v) => Math.round(v * 1e3) / 1e3) as [
       number,
       number,
@@ -677,8 +772,8 @@ export async function handleNeighborhoodsRequest(
     ];
 
     const cacheKey = new Request(
-      `https://rotas-neighborhoods-cache.internal/v1/${quantizedBbox.join(',')}`,
-      { method: 'GET' }
+      `https://rotas-neighborhoods-cache.internal/v2/${mode}/${quantizedBbox.join(',')}`,
+      { method: 'GET' },
     );
 
     const cache = typeof caches !== 'undefined' ? caches.default : undefined;
@@ -691,7 +786,10 @@ export async function handleNeighborhoodsRequest(
       }
     }
 
-    const collection = await fetchNeighborhoodsFromOverture(quantizedBbox);
+    const collection =
+      mode === 'cities'
+        ? await fetchCitiesFromOverture(quantizedBbox)
+        : await fetchNeighborhoodsFromOverture(quantizedBbox);
     const payload = JSON.stringify(collection);
     const headers = {
       'Content-Type': 'application/json',
@@ -711,8 +809,8 @@ export async function handleNeighborhoodsRequest(
               'Cache-Control': `public, max-age=${NEIGHBORHOOD_CACHE_TTL_SECONDS}`,
               'X-Rotas-Neighborhood-Source': `overture:${collection.release}`,
             },
-          })
-        )
+          }),
+        ),
       );
     }
 

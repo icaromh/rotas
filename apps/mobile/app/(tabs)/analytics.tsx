@@ -6,8 +6,10 @@ import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import {
   buildActivitySegmentGrid,
-  computeDivisionCoverage,
   computeGeometryBbox,
+  createDivisionCoverageAccumulator,
+  pointInGeometry,
+  splitBboxIntoRoadChunks,
   type LocalActivity,
 } from '@rotas/core';
 import { RotasMap, type CityBadgeMarker, type FocusTarget } from '../../src/map/RotasMap';
@@ -129,7 +131,7 @@ async function fetchOvertureCityPolygons(
     const res = await fetch(`${API_BASE}/api/neighborhoods`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bbox }),
+      body: JSON.stringify({ bbox, mode: 'cities' }),
     });
     if (!res.ok) return [];
     const data = (await res.json()) as { features?: any[] };
@@ -191,25 +193,37 @@ async function fetchCityBoundaryFallback(
 }
 
 /**
- * Fetches the street network for a [w, s, e, n] bbox from our Overture Maps PMTiles Worker endpoint.
+ * Fetches the street network for a [w, s, e, n] city bbox from our Overture Maps PMTiles Worker,
+ * automatically splitting large cities (Lisboa, Porto Alegre, Vienna, Barcelona) into <=16-tile chunks.
  */
-async function fetchCityRoadsOverture(
+async function computeCityCoverageChunked(
+  geometry: any,
   bbox: [number, number, number, number],
   sport: string,
-): Promise<{ elements: any[] }> {
+  grid: ReturnType<typeof buildActivitySegmentGrid>,
+) {
   const [w, s, e, n] = bbox;
-  const res = await fetch(`${API_BASE}/api/roads`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      bbox: [s, w, n, e],
-      mode: sport === 'bike' ? 'bike' : 'walk',
-      safety: 'any',
-    }),
-  });
-  if (!res.ok) return { elements: [] };
-  const json = (await res.json()) as { elements?: any[] };
-  return { elements: json.elements || [] };
+  const chunks = splitBboxIntoRoadChunks([s, w, n, e], geometry, 4);
+  const acc = createDivisionCoverageAccumulator(geometry, grid);
+  let loadedAny = false;
+  for (const chunk of chunks.slice(0, 16)) {
+    const res = await fetch(`${API_BASE}/api/roads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        bbox: chunk,
+        mode: sport === 'bike' ? 'bike' : 'walk',
+        safety: 'any',
+      }),
+    }).catch(() => null);
+    if (!res || !res.ok) continue;
+    const json = (await res.json()) as { elements?: any[] };
+    if (json.elements && json.elements.length > 0) {
+      acc.addRoadData(json);
+      loadedAny = true;
+    }
+  }
+  return loadedAny ? acc.getResult() : null;
 }
 
 function dedupeCities(rows: CachedCityAnalyticsRow[]): CachedCityAnalyticsRow[] {
@@ -281,20 +295,26 @@ export default function AnalyticsScreen() {
 
     const discoveredByName = new Map<string, CachedCityAnalyticsRow>();
 
-    for (const cluster of clusters.slice(0, 10)) {
+    for (const cluster of clusters.slice(0, 12)) {
       const features = await fetchOvertureCityPolygons(cluster.bbox);
       if (features.length === 0) continue;
 
+      const samplePts: [number, number][] = [];
+      for (const act of cluster.activities) {
+        const step = Math.max(1, Math.floor(act.coordinates.length / 25));
+        for (let i = 0; i < act.coordinates.length; i += step) {
+          samplePts.push(act.coordinates[i]);
+        }
+      }
+
       const grid = buildActivitySegmentGrid(cluster.activities.map((a) => a.coordinates));
-      for (const feat of features.slice(0, 8)) {
+      for (const feat of features) {
         const normKey = normalizeName(feat.name);
         if (discoveredByName.has(normKey)) continue;
-        const roadsData = await fetchCityRoadsOverture(feat.bbox, 'walk').catch(() => ({
-          elements: [],
-        }));
-        if (roadsData.elements.length === 0) continue;
-        const result = computeDivisionCoverage(feat.geometry, roadsData, grid);
-        if (result.totalMeters > 0 && result.coveredMeters > 50) {
+        const touched = samplePts.some(([lng, lat]) => pointInGeometry(lat, lng, feat.geometry));
+        if (!touched) continue;
+        const result = await computeCityCoverageChunked(feat.geometry, feat.bbox, 'walk', grid);
+        if (result && result.totalMeters > 0 && result.coveredMeters > 50) {
           discoveredByName.set(normKey, {
             divisionId: feat.id,
             divisionName: feat.name,
@@ -519,16 +539,12 @@ export default function AnalyticsScreen() {
         nonce: Date.now(),
       });
 
-      const roadsData = await fetchCityRoadsOverture(bbox, city.sport);
-      let coveredSegments: [[number, number], [number, number]][] = city.coveredSegments || [];
-      let uncoveredSegments: [[number, number], [number, number]][] = city.uncoveredSegments || [];
-
-      if (roadsData.elements.length > 0) {
-        const grid = buildActivitySegmentGrid(activitiesRef.current.map((a) => a.coordinates));
-        const cov = computeDivisionCoverage(geometry, roadsData, grid);
-        coveredSegments = cov.coveredSegments;
-        uncoveredSegments = cov.uncoveredSegments;
-      }
+      const grid = buildActivitySegmentGrid(activitiesRef.current.map((a) => a.coordinates));
+      const cov = await computeCityCoverageChunked(geometry, bbox, city.sport, grid);
+      const coveredSegments: [[number, number], [number, number]][] =
+        cov?.coveredSegments || city.coveredSegments || [];
+      const uncoveredSegments: [[number, number], [number, number]][] =
+        cov?.uncoveredSegments || city.uncoveredSegments || [];
 
       const updatedRow: CachedCityAnalyticsRow = {
         ...city,

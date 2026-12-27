@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+### Changed
+- **Large-City & Multi-Country Progress Discovery Fix (`worker/overture.ts`, `worker/coverage.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
+  - Added `fetchCitiesFromOverture(bbox)` (`locality` & `localadmin` at zoom 10 up to `2,500 km²`, exposed via `POST /api/neighborhoods` with `mode: 'cities'`) — previously `/api/neighborhoods` only returned sub-city neighborhoods up to `25 km²`, causing Lisboa, Porto Alegre, Vienna, and other full cities to return empty.
+  - Wired `splitBboxIntoRoadChunks` + `createDivisionCoverageAccumulator` + `pointInGeometry` filtering into both `worker/coverage.ts` and `analytics.tsx` so large municipalities (400–500+ km²) compute cleanly without hitting the 36-tile `/api/roads` limit.
 
 ## [2.31.0] - 2026-12-27
 ### Changed
