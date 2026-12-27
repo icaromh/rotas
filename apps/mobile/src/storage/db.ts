@@ -22,6 +22,16 @@ export interface CachedCityAnalyticsRow {
   uncoveredSegments?: [[number, number], [number, number]][];
 }
 
+export interface SavedPlannedRouteRow {
+  id: string;
+  name: string;
+  sport: 'walk' | 'run' | 'bike';
+  distanceKm: number;
+  estimatedMinutes: number;
+  path: { lat: number; lng: number }[];
+  createdAt: string;
+}
+
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
 async function getDb(): Promise<SQLite.SQLiteDatabase> {
@@ -60,6 +70,15 @@ async function getDb(): Promise<SQLite.SQLiteDatabase> {
         CREATE TABLE IF NOT EXISTS kv_prefs (
           key TEXT PRIMARY KEY NOT NULL,
           value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS saved_routes (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          sport TEXT NOT NULL DEFAULT 'walk',
+          distance_km REAL NOT NULL DEFAULT 0,
+          estimated_min INTEGER NOT NULL DEFAULT 0,
+          path_json TEXT NOT NULL,
+          created_at TEXT NOT NULL
         );
       `);
       return db;
@@ -277,4 +296,50 @@ export async function savePref(key: string, value: string): Promise<void> {
     key,
     value,
   );
+}
+
+export async function savePlannedRoute(route: SavedPlannedRouteRow): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    `INSERT OR REPLACE INTO saved_routes
+      (id, name, sport, distance_km, estimated_min, path_json, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    route.id,
+    route.name,
+    route.sport,
+    route.distanceKm,
+    route.estimatedMinutes,
+    JSON.stringify(route.path),
+    route.createdAt,
+  );
+}
+
+export async function loadSavedPlannedRoutes(): Promise<SavedPlannedRouteRow[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{
+    id: string;
+    name: string;
+    sport: string;
+    distance_km: number;
+    estimated_min: number;
+    path_json: string;
+    created_at: string;
+  }>(
+    `SELECT id, name, sport, distance_km, estimated_min, path_json, created_at
+     FROM saved_routes ORDER BY created_at DESC`,
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    sport: r.sport === 'bike' ? 'bike' : r.sport === 'run' ? 'run' : 'walk',
+    distanceKm: r.distance_km,
+    estimatedMinutes: r.estimated_min,
+    path: JSON.parse(r.path_json),
+    createdAt: r.created_at,
+  }));
+}
+
+export async function deleteSavedPlannedRoute(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(`DELETE FROM saved_routes WHERE id = ?`, id);
 }

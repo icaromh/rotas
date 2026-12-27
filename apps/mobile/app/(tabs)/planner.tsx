@@ -31,7 +31,9 @@ import { AsyncButton } from '../../src/components/AsyncButton';
 import { PlanningOverlay } from '../../src/components/PlanningOverlay';
 import { RoutePreviewPlayer } from '../../src/components/RoutePreviewPlayer';
 import { LayersSheet } from '../../src/components/LayersSheet';
+import { LibrarySheet } from '../../src/components/LibrarySheet';
 import { GlassStack, GlassSurface } from '../../src/components/GlassSurface';
+import { savePlannedRoute } from '../../src/storage/db';
 import { CompassButton } from '../../src/components/CompassButton';
 import { PlaceSearchModal } from '../../src/components/PlaceSearchModal';
 import {
@@ -92,6 +94,8 @@ export default function PlannerScreen() {
   const [plannedRoute, setPlannedRoute] = useState<PlannedRouteResult | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [isLayersOpen, setIsLayersOpen] = useState(false);
+  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
+  const [isSavingRoute, setIsSavingRoute] = useState(false);
   const [isTuneOpen, setIsTuneOpen] = useState(false);
   const [isPlanning, setIsPlanning] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
@@ -322,6 +326,26 @@ export default function PlannerScreen() {
     setTappedWaypoint(null);
   };
 
+  const handleSavePlannedRoute = async () => {
+    if (!plannedRoute || plannedRoute.path.length < 2 || isSavingRoute) return;
+    setIsSavingRoute(true);
+    try {
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await savePlannedRoute({
+        id: `plan-${Date.now()}`,
+        name: plannedRoute.name,
+        sport: sportMode,
+        distanceKm: plannedRoute.distanceKm,
+        estimatedMinutes: plannedRoute.estimatedMinutes,
+        path: plannedRoute.path,
+        createdAt: new Date().toISOString(),
+      });
+      showToast(t('library.routeSaved'), 'success');
+    } finally {
+      setIsSavingRoute(false);
+    }
+  };
+
   const handleShareRoute = async () => {
     if (!plannedRoute || plannedRoute.path.length < 2 || isSharing) return;
     setIsSharing(true);
@@ -396,6 +420,22 @@ export default function PlannerScreen() {
               style={styles.glassCircleBtn}
             >
               <Ionicons name="search" size={20} color="#1c1917" />
+            </GlassSurface>
+          </Pressable>
+
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setIsLibraryOpen(true);
+            }}
+            accessibilityLabel={t('library.title')}
+          >
+            <GlassSurface
+              isInteractive
+              fallbackColor="rgba(255,255,255,0.94)"
+              style={styles.glassCircleBtn}
+            >
+              <Ionicons name="bookmark-outline" size={20} color="#1c1917" />
             </GlassSurface>
           </Pressable>
 
@@ -543,6 +583,15 @@ export default function PlannerScreen() {
                 {t('mobile.preview')}
               </Text>
             </Pressable>
+            <AsyncButton
+              label={t('library.save')}
+              loading={isSavingRoute}
+              onPress={handleSavePlannedRoute}
+              style={[styles.secondaryPill, { backgroundColor: '#eae6dc' }]}
+              textStyle={[styles.secondaryPillLabel, { color: '#1c1917' }]}
+              spinnerColor="#1c1917"
+              icon={<Ionicons name="bookmark-outline" size={15} color="#1c1917" />}
+            />
             <AsyncButton
               label="GPX"
               loading={isExporting}
@@ -863,6 +912,12 @@ export default function PlannerScreen() {
         onRetry={() => {
           void handlePlanRoute();
         }}
+      />
+
+      <LibrarySheet
+        visible={isLibraryOpen}
+        initialTab="saved"
+        onClose={() => setIsLibraryOpen(false)}
       />
 
       <LayersSheet visible={isLayersOpen} onClose={() => setIsLayersOpen(false)} />

@@ -27,6 +27,7 @@ import { AsyncButton } from '../../src/components/AsyncButton';
 import { LayersSheet } from '../../src/components/LayersSheet';
 import { GlassStack, GlassSurface } from '../../src/components/GlassSurface';
 import { LiveTrackingModal } from '../../src/components/LiveTrackingModal';
+import { LibrarySheet } from '../../src/components/LibrarySheet';
 import { CompassButton } from '../../src/components/CompassButton';
 import {
   getCurrentFix,
@@ -105,6 +106,7 @@ export default function LiveScreen() {
   const [isExporting, setIsExporting] = useState(false);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [isLayersOpen, setIsLayersOpen] = useState(false);
+  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [compassMode, setCompassMode] = useState<'north' | 'heading'>('north');
   const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
@@ -535,6 +537,24 @@ export default function LiveScreen() {
         pointerEvents="box-none"
       >
         <GlassStack spacing={10} style={styles.rightControlsInner}>
+          {!liveExplore && (
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setIsLibraryOpen(true);
+              }}
+              accessibilityLabel={t('library.title')}
+            >
+              <GlassSurface
+                isInteractive
+                fallbackColor="rgba(255,255,255,0.94)"
+                style={styles.glassCircleBtn}
+              >
+                <Ionicons name="time-outline" size={21} color="#1c1917" />
+              </GlassSurface>
+            </Pressable>
+          )}
+
           {liveExplore && (
             <Pressable
               onPress={() => {
@@ -803,6 +823,11 @@ export default function LiveScreen() {
       </Modal>
 
       <LiveTrackingModal visible={isLiveTrackOpen} onClose={() => setIsLiveTrackOpen(false)} />
+      <LibrarySheet
+        visible={isLibraryOpen}
+        initialTab="recorded"
+        onClose={() => setIsLibraryOpen(false)}
+      />
       <LayersSheet visible={isLayersOpen} onClose={() => setIsLayersOpen(false)} />
     </View>
   );

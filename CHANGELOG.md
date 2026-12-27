@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Recorded Activity History & Saved Planned Routes (`apps/mobile/src/storage/db.ts`, `apps/mobile/src/components/LibrarySheet.tsx`)**:
+  - Added a local `saved_routes` SQLite table, a `Save` button on planned routes, and a native `LibrarySheet` (`My routes`) accessible from both Record and Planner so users can browse in-app recordings (distinct from imported activities), re-export GPX to Strava anytime, or reload & navigate saved planned routes.
 - **Native Apple MapKit Address Search (`apps/mobile/modules/rotas-fog-tiles/`, `apps/mobile/src/components/PlaceSearchModal.tsx`)**:
   - Replaced public OSM Nominatim address search with native iOS `MKLocalSearch` (Apple Maps residential & street-number geocoder, zero API keys, biased to your current region) with Komoot Photon as fallback.
 - **Map Themes Overhaul & Fantasy Theme (`apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/src/components/LayersSheet.tsx`)**:

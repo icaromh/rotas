@@ -426,5 +426,15 @@
     "distanceAway": "{{km}} km away from you",
     "startHere": "Start here",
     "routeToHere": "Route to here"
+  },
+  "library": {
+    "title": "My routes",
+    "recorded": "Recorded",
+    "savedPlans": "Saved plans",
+    "noRecorded": "Activities you record in Rotas will appear here so you can export them anytime.",
+    "noSavedPlans": "Tap Save on any planned route to keep it here for later.",
+    "save": "Save",
+    "routeSaved": "Route saved locally.",
+    "deleteTitle": "Delete saved route?"
   }
 }

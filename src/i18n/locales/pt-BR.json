@@ -426,5 +426,15 @@
     "distanceAway": "A {{km}} km de você",
     "startHere": "Começar aqui",
     "routeToHere": "Ir até aqui"
+  },
+  "library": {
+    "title": "Minhas rotas",
+    "recorded": "Gravadas",
+    "savedPlans": "Salvas",
+    "noRecorded": "As atividades gravadas no Rotas aparecerão aqui para exportar quando quiser.",
+    "noSavedPlans": "Toque em Salvar em qualquer rota planejada para guardar para depois.",
+    "save": "Salvar",
+    "routeSaved": "Rota salva localmente.",
+    "deleteTitle": "Excluir rota salva?"
   }
 }
