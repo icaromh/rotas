@@ -55,7 +55,7 @@ interface MobileStore {
   closeLoop: boolean;
   stravaColor: string;
   stravaOpacity: number;
-  mapTheme: 'classic' | 'minimal' | 'dark';
+  mapTheme: 'classic' | 'minimal' | 'dark' | 'fantasy';
   showActivityTracks: boolean;
   clearCompletedBlocks: boolean;
   noveltyPenalty: 2 | 5 | 10;
@@ -87,7 +87,7 @@ interface MobileStore {
   setCloseLoop: (loop: boolean) => void;
   setStravaColor: (color: string) => void;
   setStravaOpacity: (opacity: number) => void;
-  setMapTheme: (theme: 'classic' | 'minimal' | 'dark') => void;
+  setMapTheme: (theme: 'classic' | 'minimal' | 'dark' | 'fantasy') => void;
   setShowActivityTracks: (show: boolean) => void;
   setClearCompletedBlocks: (clear: boolean) => void;
   setNoveltyPenalty: (penalty: 2 | 5 | 10) => void;
@@ -245,7 +245,10 @@ export const useMobileStore = create<MobileStore>((set) => ({
           ? Number(prefs.stravaOpacity)
           : s.stravaOpacity,
       mapTheme:
-        prefs.mapTheme === 'classic' || prefs.mapTheme === 'minimal' || prefs.mapTheme === 'dark'
+        prefs.mapTheme === 'classic' ||
+        prefs.mapTheme === 'minimal' ||
+        prefs.mapTheme === 'dark' ||
+        prefs.mapTheme === 'fantasy'
           ? prefs.mapTheme
           : s.mapTheme,
       lastKnownCenter:

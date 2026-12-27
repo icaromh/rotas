@@ -566,10 +566,10 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
         .catch(() => {});
     }, [focusTarget]);
 
-    // Apply mapTheme (Classic / Minimal / Dark) & filter noisy layers when Fog or Analytics is active
+    // Apply mapTheme (Classic / Minimal / Dark / Fantasy) & filter noisy layers when Fog or Analytics is active
     const mapStyleObject = useMemo(() => {
       const hiddenIds = new Set<string>();
-      if (fogEnabled || mapTheme === 'minimal') {
+      if (mapTheme === 'minimal' || (fogEnabled && mapTheme !== 'fantasy')) {
         ['landuse', 'park-lowzoom', 'landcover', 'building-flat'].forEach((id) =>
           hiddenIds.add(id),
         );
@@ -578,27 +578,68 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
         hiddenIds.add('place-name');
       }
 
-      const isDark = mapTheme === 'dark';
-
       return {
         ...CLASSIC_VECTOR_STYLE,
         layers: CLASSIC_VECTOR_STYLE.layers.map((layer) => {
           if (hiddenIds.has(layer.id)) {
             return { ...layer, layout: { ...(layer as any).layout, visibility: 'none' } };
           }
-          if (!isDark) return layer;
+          if (mapTheme === 'classic') return layer;
 
           const paint = { ...(layer as any).paint };
-          if (layer.id === 'background') {
-            paint['background-color'] = '#0f172a';
-          } else if (layer.id === 'water') {
-            paint['fill-color'] = '#0c1b2e';
-          } else if (layer.type === 'line') {
-            paint['line-color'] =
-              layer.id.includes('motorway') || layer.id.includes('primary') ? '#334155' : '#1e293b';
-          } else if (layer.type === 'symbol') {
-            paint['text-color'] = '#cbd5e1';
-            paint['text-halo-color'] = '#0f172a';
+          if (mapTheme === 'minimal') {
+            if (layer.id === 'background') {
+              paint['background-color'] = '#f8fafc';
+            } else if (layer.id === 'water') {
+              paint['fill-color'] = '#bae6fd';
+            } else if (layer.type === 'line') {
+              paint['line-color'] = layer.id.includes('casing')
+                ? '#cbd5e1'
+                : layer.id.includes('motorway') || layer.id.includes('primary')
+                  ? '#e2e8f0'
+                  : '#ffffff';
+            } else if (layer.type === 'symbol') {
+              paint['text-color'] = '#334155';
+              paint['text-halo-color'] = '#ffffff';
+            }
+          } else if (mapTheme === 'dark') {
+            if (layer.id === 'background') {
+              paint['background-color'] = '#0f172a';
+            } else if (layer.id === 'water') {
+              paint['fill-color'] = '#082f49';
+            } else if (layer.type === 'line') {
+              paint['line-color'] = layer.id.includes('casing')
+                ? '#1e293b'
+                : layer.id.includes('motorway') || layer.id.includes('primary')
+                  ? '#64748b'
+                  : '#334155';
+            } else if (layer.type === 'symbol') {
+              paint['text-color'] = '#f1f5f9';
+              paint['text-halo-color'] = '#0f172a';
+            }
+          } else if (mapTheme === 'fantasy') {
+            if (layer.id === 'background') {
+              paint['background-color'] = '#86efac';
+            } else if (
+              layer.id === 'landuse' ||
+              layer.id === 'park-lowzoom' ||
+              layer.id === 'landcover'
+            ) {
+              paint['fill-color'] = '#4ade80';
+            } else if (layer.id === 'building-flat') {
+              paint['fill-color'] = '#bbf7d0';
+            } else if (layer.id === 'water') {
+              paint['fill-color'] = '#38bdf8';
+            } else if (layer.type === 'line') {
+              paint['line-color'] = layer.id.includes('casing')
+                ? '#15803d'
+                : layer.id.includes('motorway') || layer.id.includes('primary')
+                  ? '#fbbf24'
+                  : '#fef08a';
+            } else if (layer.type === 'symbol') {
+              paint['text-color'] = '#14532d';
+              paint['text-halo-color'] = '#fefce8';
+            }
           }
           return { ...layer, paint };
         }),

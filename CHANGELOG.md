@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Map Themes Overhaul & Fantasy Theme (`apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/src/components/LayersSheet.tsx`)**:
+  - Improved road, water, and label contrast for `Minimal` and `Dark` themes so they remain crisp under Fog of War, and added a vibrant new `Fantasy` (emerald meadow + golden paths + turquoise water) map theme in a 2×2 picker.
 - **Completed-Block Fog of War Clearing (`apps/mobile/modules/rotas-fog-tiles/`, `apps/mobile/src/map/RotasMap.tsx`)**:
   - Wired the `Clear completed blocks` toggle into the native Swift 120 Hz `RotasFogTiles` engine using a fast 4px-downsampled padded flood-fill that automatically clears enclosed urban blocks (such as completed Eixample courtyards up to ~28,000 m²) while keeping open unexplored areas fogged.
 - **Three-Sport Support (`Walk` / `Run` / `Ride`) & Strava Export App-Name Toggle (`packages/core/`, `apps/mobile/`, `worker/liveTrack.ts`)**:

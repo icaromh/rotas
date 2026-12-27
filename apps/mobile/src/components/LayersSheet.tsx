@@ -10,12 +10,17 @@ interface Props {
   onClose: () => void;
 }
 
-const THEMES: { id: 'classic' | 'minimal' | 'dark'; labelKey: string; bg: string; road: string }[] =
-  [
-    { id: 'classic', labelKey: 'mobile.themeClassic', bg: '#f4f3ef', road: '#fde68a' },
-    { id: 'minimal', labelKey: 'mobile.themeMinimal', bg: '#f8fafc', road: '#cbd5e1' },
-    { id: 'dark', labelKey: 'mobile.themeDark', bg: '#0f172a', road: '#334155' },
-  ];
+const THEMES: {
+  id: 'classic' | 'minimal' | 'dark' | 'fantasy';
+  labelKey: string;
+  bg: string;
+  road: string;
+}[] = [
+  { id: 'classic', labelKey: 'mobile.themeClassic', bg: '#f4f3ef', road: '#fde68a' },
+  { id: 'minimal', labelKey: 'mobile.themeMinimal', bg: '#f8fafc', road: '#cbd5e1' },
+  { id: 'dark', labelKey: 'mobile.themeDark', bg: '#0f172a', road: '#64748b' },
+  { id: 'fantasy', labelKey: 'mobile.themeFantasy', bg: '#86efac', road: '#fde047' },
+];
 
 export const LayersSheet: React.FC<Props> = ({ visible, onClose }) => {
   const { t } = useTranslation();
@@ -131,9 +136,9 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   section: { fontSize: 11, fontWeight: '800', color: '#78716c', textTransform: 'uppercase' },
-  themeRow: { flexDirection: 'row', gap: 10 },
+  themeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   themeCard: {
-    flex: 1,
+    width: '47%',
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: '#eae6dc',
