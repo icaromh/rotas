@@ -19,11 +19,9 @@ import {
 } from '@maplibre/maplibre-react-native';
 import { CLASSIC_VECTOR_STYLE, type LocalActivity } from '@rotas/core';
 import {
-  getFogDebugStats,
   isNativeFogTilesAvailable,
   setFogActivities,
   setFogLiveState,
-  type FogDebugStats,
 } from '../../modules/rotas-fog-tiles';
 import { useMobileStore } from '../store/useMobileStore';
 import {
@@ -146,20 +144,15 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       height: 0,
     });
     const [fogTileUrl, setFogTileUrl] = useState<string | null>(null);
-    const [fogBridgeMs, setFogBridgeMs] = useState<number>(0);
-    const [fogStats, setFogStats] = useState<FogDebugStats | null>(null);
-    const [showPerfHud, setShowPerfHud] = useState<boolean>(true);
     const useSkiaFog = fogEnabled && !isNativeFogTilesAvailable;
 
     // Sync historical activities to native iOS Swift Fog Tile engine (120fps MapLibre RasterSource)
     useEffect(() => {
       if (!isNativeFogTilesAvailable) return;
       let cancelled = false;
-      const t0 = Date.now();
       const tracks = activities.map((a) => a.coordinates);
       void setFogActivities(tracks).then((url) => {
         if (!cancelled && url) {
-          setFogBridgeMs(Date.now() - t0);
           setFogTileUrl(url);
         }
       });
@@ -167,23 +160,6 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
         cancelled = true;
       };
     }, [activities]);
-
-    // Poll native fog tile timing diagnostics for live profiling on device
-    useEffect(() => {
-      if (!fogEnabled || !isNativeFogTilesAvailable) return;
-      let cancelled = false;
-      const poll = () => {
-        void getFogDebugStats().then((st) => {
-          if (!cancelled && st) setFogStats(st);
-        });
-      };
-      poll();
-      const id = setInterval(poll, 1500);
-      return () => {
-        cancelled = true;
-        clearInterval(id);
-      };
-    }, [fogEnabled]);
 
     // Sync live recording trail & initial GPS fix to native Fog Tile engine
     const liveTrailLen = liveTrail.length;
@@ -939,20 +915,6 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
           initialViewState={initialViewState}
           padding={activePadding}
         />
-
-        {fogEnabled && isNativeFogTilesAvailable && fogStats && showPerfHud && (
-          <Pressable onPress={() => setShowPerfHud(false)} style={styles.perfHud}>
-            <Text style={styles.perfText}>
-              {`Fog ${fogStats.tracks}t/${fogStats.points}p · js ${fogBridgeMs}ms / sw ${fogStats.setActMs}ms`}
-            </Text>
-            <Text style={styles.perfText}>
-              {`req:${fogStats.req} ram:${fogStats.ram} dsk:${fogStats.disk} emp:${fogStats.empty} ren:${fogStats.ren} err:${fogStats.err}`}
-            </Text>
-            <Text style={styles.perfText}>
-              {`avg:${fogStats.avgMs}ms (c:${fogStats.clipMs} d:${fogStats.drawMs} e:${fogStats.encMs}) max:${fogStats.maxMs}ms`}
-            </Text>
-          </Pressable>
-        )}
       </View>
     );
   },
@@ -976,21 +938,5 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 11,
     fontWeight: '800',
-  },
-  perfHud: {
-    position: 'absolute',
-    top: 58,
-    left: 10,
-    backgroundColor: 'rgba(15, 23, 42, 0.84)',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 10,
-    gap: 1,
-  },
-  perfText: {
-    color: '#e2e8f0',
-    fontSize: 10,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
   },
 });

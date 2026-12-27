@@ -37,32 +37,25 @@ Xcode's `Bundle React Native code and images` and `EXConstants` script phases ru
 
 ---
 
-## 3. MapLibre + Skia Fog of War Performance Rules
+## 3. Native 120 Hz Fog of War Tile Engine (`RotasFogTiles`) & MapLibre Rules
 
-Files: `apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/src/map/SkiaFogOverlay.tsx`, `apps/mobile/src/map/SkiaPreviewDot.tsx`, `apps/mobile/src/components/RoutePreviewPlayer.tsx`.
+Files: `apps/mobile/modules/rotas-fog-tiles/ios/RotasFogTilesModule.swift`, `apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/src/map/SkiaPreviewDot.tsx`, `apps/mobile/src/components/RoutePreviewPlayer.tsx`.
 
-1. **iOS Metal Offscreen Textures MUST Call `makeNonTextureImage()`:**
-   - `Skia.Surface.MakeOffscreen(w, h).makeImageSnapshot()` returns a GPU texture bound to the offscreen context. Drawing it inside `<Canvas>` via `<SkiaImage>` renders **completely transparent** on iOS Metal unless converted:
-     ```ts
-     surface.flush();
-     const snapshot = surface.makeImageSnapshot();
-     const portable = snapshot.makeNonTextureImage();
-     if (portable && portable !== snapshot) snapshot.dispose();
-     surface.dispose();
-     return portable ?? snapshot;
-     ```
-2. **Never Run Procedural Shaders on Every Pan/Zoom Frame:**
-   - Bake static `FractalNoise` + `ColorMatrix` cloud textures **once** per `(width, height)` at `0.5×` resolution into a cached `SkImage` (4× less VRAM, 4× faster bake, visually identical for low-frequency clouds). Dispose the previous `SkImage` in `useEffect` cleanup.
-3. **Never Double-Render Layers in Both MapLibre and Skia:**
-   - When `fogEnabled === true`, `SkiaFogOverlay` draws all interactive overlays **above** the clouds (`gapFill`, `drawnPolygon`, `completedRoute`, `activeRoute`, directional arrowheads, A/B pins, destination pin, and the rotated blue navigation chevron).
-   - Gate all matching MapLibre `<GeoJSONSource>` layers on `!fogEnabled` so only one renderer draws them.
-4. **Pre-Project Coordinates & Avoid Per-Frame Trig:**
-   - Pre-project `activities`, `activeRoute`, `completedRoute`, `drawnPolygon`, and `completedBlocks` into normalized Mercator `Float64Array`s when their props change.
-   - Build `activeRoutePath` and directional `arrowHeadPath` in a single pass.
-5. **Isolate 60 fps Animations from Map & Fog:**
-   - Never store 60 fps preview coordinates in `RotasMap` React state (causes full map + fog re-renders and ghost trails).
+1. **Native Local Tile Server (`RotasFogTiles`) > Separate Skia Overlay:**
+   - On iOS, Fog of War renders **inside MapLibre's own 120 Hz Metal render pass** via `<RasterSource id="fog-tiles" maxzoom={16}>` + `<Layer id="fog-tiles-layer" type="raster" beforeId="water-name" />`, served from a local Swift `NWListener` on `127.0.0.1`. `SkiaFogOverlay` is kept only as a non-iOS fallback.
+   - **NEVER use `CGContext.strokePath()` on combined overlapping tracks:** CoreGraphics computes $O(N^2)$ analytical self-intersections (took 8,442 ms on a single Barcelona tile). Instead, deduplicate segments into 2 px bins and use the pure-Swift $O(\text{pixels})$ soft-feathered capsule rasterizer into a `256×256` mask + stored-block PNG encoder (~2.4 ms avg, 5.5 ms max!).
+   - **NEVER call `connection.cancel()` after `NWConnection.send()`:** That sends a TCP RST before `NSURLSession` drains the loopback buffer and drops tiles (causing blank squares). Always send with `contentContext: .finalMessage, isComplete: true` for a graceful TCP FIN.
+   - **Persistent on-disk tile cache:** Tiles are cached in `Caches/rotas-fog-tiles-v3/<fingerprint>/` keyed by an FNV-1a fingerprint of activities; identical reloads return the same URL template with zero flash.
+2. **Deterministic MapLibre Layer Z-Order:**
+   - Place both `activity-tracks-line` and `fog-tiles-layer` with `beforeId="water-name"`.
+   - Keep all interactive `<GeoJSONSource>` layers (`gapfill-rings`, `drawn-area`, `completed-route`, `active-route*`, `nav-dest`, `user-pos`) permanently mounted (using empty FeatureCollections when idle) in fixed bottom-to-top order with `user-pos` strictly last, so async data loads never push the user dot underneath activity tracks or fog.
+3. **Skia Metal Offscreen Textures (if using Skia fallback):**
+   - `Skia.Surface.MakeOffscreen(w, h).makeImageSnapshot()` returns a GPU texture bound to the offscreen context; always call `snapshot.makeNonTextureImage()` before disposing the surface or `<SkiaImage>` renders transparent on iOS Metal.
+4. **Isolate 60 fps Preview Animations:**
    - Drive `SkiaPreviewDot` imperatively via ref (`Animated.Value` `translateX`/`translateY` on a lightweight `24×24` `Animated.View` — no second full-screen Metal `<Canvas>`, zero React re-renders).
-   - In `RoutePreviewPlayer`, use zero-allocation `interpolatePositionAtDistance` from `@rotas/core` inside `requestAnimationFrame` (not `slicePathAtDistance`, which clones two arrays every frame), and throttle React text/scrubber `setState` to ~15 fps (`66ms`).
+   - In `RoutePreviewPlayer`, use zero-allocation `interpolatePositionAtDistance` from `@rotas/core` inside `requestAnimationFrame` and throttle React text/scrubber `setState` to ~15 fps (`66ms`).
+5. **Persist Last GPS Center:**
+   - Persist `lastLat`/`lastLng` in SQLite `kv_prefs` (`useMobileStore.lastKnownCenter`) and initialize `RotasMap` directly there so the map doesn't jump and double-fetch tiles on startup.
 
 ---
 
