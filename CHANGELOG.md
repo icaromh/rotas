@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Grouped iOS Settings with Native Subpages (`apps/mobile/app/(tabs)/settings.tsx`)**:
+  - Kept the Account & Cloud Sync card prominent at the top of Settings and organized `Route defaults`, `Map & navigation`, `My activities`, `Language`, and `About Rotas` into a clean iOS-style grouped list opening native `pageSheet` subpages.
 - **Large-City & Multi-Country Progress Discovery Fix (`worker/overture.ts`, `worker/coverage.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
   - Added `fetchCitiesFromOverture(bbox)` (`locality` & `localadmin` at zoom 10 up to `2,500 km²`, exposed via `POST /api/neighborhoods` with `mode: 'cities'`) — previously `/api/neighborhoods` only returned sub-city neighborhoods up to `25 km²`, causing Lisboa, Porto Alegre, Vienna, and other full cities to return empty.
   - Wired `splitBboxIntoRoadChunks` + `createDivisionCoverageAccumulator` + `pointInGeometry` filtering into both `worker/coverage.ts` and `analytics.tsx` so large municipalities (400–500+ km²) compute cleanly without hitting the 36-tile `/api/roads` limit.

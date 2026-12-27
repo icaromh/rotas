@@ -4,6 +4,7 @@ import {
   Alert,
   Keyboard,
   Linking,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -38,6 +39,8 @@ const LANGUAGES = [
 ];
 
 const TRACK_COLORS = ['#f97316', '#ef4444', '#2563eb', '#16a34a', '#8b5cf6'];
+
+type SettingsSubpage = 'routing' | 'map' | 'activities' | 'language' | 'about';
 
 export default function SettingsScreen() {
   const { t, i18n } = useTranslation();
@@ -77,6 +80,7 @@ export default function SettingsScreen() {
   const [syncBusy, setSyncBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [clearBusy, setClearBusy] = useState(false);
+  const [activeSubpage, setActiveSubpage] = useState<SettingsSubpage | null>(null);
 
   const passwordRef = useRef<any>(null);
 
@@ -321,218 +325,335 @@ export default function SettingsScreen() {
           )}
         </View>
 
-        {/* 2. Routing Defaults (Full Parity with Web) */}
-        <View style={styles.card}>
-          <Text style={styles.section}>{t('settings.routingSection')}</Text>
-
-          <Text style={styles.fieldLabel}>{t('preferences.sport.title')}</Text>
-          <View style={styles.row}>
-            <Pressable
-              onPress={() => setSportMode('walk')}
-              style={[styles.choiceBtn, sportMode === 'walk' && styles.choiceActive]}
-            >
-              <Text style={styles.choiceText}>{t('preferences.sport.walking')}</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setSportMode('run')}
-              style={[styles.choiceBtn, sportMode === 'run' && styles.choiceActive]}
-            >
-              <Text style={styles.choiceText}>{t('preferences.sport.running')}</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setSportMode('bike')}
-              style={[styles.choiceBtn, sportMode === 'bike' && styles.choiceActive]}
-            >
-              <Text style={styles.choiceText}>{t('preferences.sport.cycling')}</Text>
-            </Pressable>
-          </View>
-
-          {/* Route Buffer Stepper */}
-          <View style={styles.divider} />
-          <View style={styles.switchRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>{t('preferences.routeBuffer')}</Text>
-              <Text style={styles.helpText}>{t('preferences.bufferHelp')}</Text>
-            </View>
-            <View style={styles.stepper}>
+        {/* 2. Clean iOS-style Grouped Settings Navigation */}
+        <View style={styles.menuCard}>
+          {(
+            [
+              {
+                id: 'routing' as const,
+                icon: 'trail-sign-outline' as const,
+                iconBg: '#e5efe4',
+                iconColor: '#2f4c2c',
+                title: t('settings.routingSection'),
+                value: `${
+                  sportMode === 'bike'
+                    ? t('sidebar.sport.bike')
+                    : sportMode === 'run'
+                      ? t('sidebar.sport.run')
+                      : t('sidebar.sport.walk')
+                } · ${bufferMeters} m`,
+              },
+              {
+                id: 'map' as const,
+                icon: 'map-outline' as const,
+                iconBg: '#e0f2fe',
+                iconColor: '#0369a1',
+                title: t('mobile.mapAndNav'),
+                value: '',
+              },
+              {
+                id: 'activities' as const,
+                icon: 'layers-outline' as const,
+                iconBg: '#ffedd5',
+                iconColor: '#c2410c',
+                title: t('activities.title'),
+                value: String(activities.length),
+              },
+              {
+                id: 'language' as const,
+                icon: 'globe-outline' as const,
+                iconBg: '#ede9fe',
+                iconColor: '#6d28d9',
+                title: t('settings.language'),
+                value: LANGUAGES.find((l) => l.code === i18n.language)?.label || 'English',
+              },
+              {
+                id: 'about' as const,
+                icon: 'information-circle-outline' as const,
+                iconBg: '#f3f4f6',
+                iconColor: '#4b5563',
+                title: t('mobile.aboutTitle'),
+                value: `v${pkg.version || '2.31.0'}`,
+              },
+            ] as const
+          ).map((item, idx) => (
+            <React.Fragment key={item.id}>
+              {idx > 0 && <View style={styles.menuDivider} />}
               <Pressable
-                onPress={() => setBufferMeters(Math.max(0, bufferMeters - 5))}
-                style={styles.stepBtn}
-              >
-                <Ionicons name="remove" size={16} color="#111827" />
-              </Pressable>
-              <Text style={styles.stepVal}>{bufferMeters} m</Text>
-              <Pressable
-                onPress={() => setBufferMeters(Math.min(100, bufferMeters + 5))}
-                style={styles.stepBtn}
-              >
-                <Ionicons name="add" size={16} color="#111827" />
-              </Pressable>
-            </View>
-          </View>
-
-          {/* Cycling Safety Preference */}
-          {sportMode === 'bike' && (
-            <>
-              <View style={styles.divider} />
-              <Text style={styles.fieldLabel}>{t('preferences.safety.title')}</Text>
-              <View style={styles.row}>
-                {(['any', 'safe', 'strict'] as const).map((pref) => (
-                  <Pressable
-                    key={pref}
-                    onPress={() => setSafetyPreference(pref)}
-                    style={[styles.choiceBtn, safetyPreference === pref && styles.choiceActive]}
-                  >
-                    <Text style={styles.choiceText} numberOfLines={1}>
-                      {pref === 'any'
-                        ? t('mobile.safetyAny')
-                        : pref === 'safe'
-                          ? t('mobile.safetyBalanced')
-                          : t('mobile.safetyStrict')}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </>
-          )}
-
-          {/* Avoid Completed Streets */}
-          <View style={styles.divider} />
-          <View style={styles.switchRow}>
-            <Text style={[styles.fieldLabel, { flex: 1 }]}>{t('preferences.avoidCompleted')}</Text>
-            <Switch
-              value={avoidCompleted}
-              onValueChange={setAvoidCompleted}
-              trackColor={{ true: '#4a6b46' }}
-            />
-          </View>
-
-          {/* Return to Start (Loop) */}
-          <View style={styles.divider} />
-          <View style={styles.switchRow}>
-            <Text style={[styles.fieldLabel, { flex: 1 }]}>{t('preferences.closeLoop')}</Text>
-            <Switch
-              value={closeLoop}
-              onValueChange={setCloseLoop}
-              trackColor={{ true: '#4a6b46' }}
-            />
-          </View>
-        </View>
-
-        {/* 3. Map, Fog of War & Voice */}
-        <View style={styles.card}>
-          <Text style={styles.section}>{t('mobile.mapAndNav')}</Text>
-
-          <View style={styles.switchRow}>
-            <Text style={[styles.fieldLabel, { flex: 1 }]}>{t('activities.fogOfWar')}</Text>
-            <Switch value={fogMode} onValueChange={setFogMode} trackColor={{ true: '#4a6b46' }} />
-          </View>
-
-          <View style={styles.divider} />
-          <View style={styles.switchRow}>
-            <Text style={[styles.fieldLabel, { flex: 1 }]}>{t('mobile.voiceCues')}</Text>
-            <Switch
-              value={voiceGuidance}
-              onValueChange={setVoiceGuidance}
-              trackColor={{ true: '#4a6b46' }}
-            />
-          </View>
-
-          <View style={styles.divider} />
-          <View style={styles.switchRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.fieldLabel}>{t('settings.stravaAppName')}</Text>
-              <Text style={styles.helpText}>{t('settings.stravaAppNameHelp')}</Text>
-            </View>
-            <Switch
-              value={appendAppNameToStrava}
-              onValueChange={setAppendAppNameToStrava}
-              trackColor={{ true: '#4a6b46' }}
-            />
-          </View>
-
-          <View style={styles.divider} />
-          <Text style={styles.fieldLabel}>{t('mobile.trackColor')}</Text>
-          <View style={styles.swatchRow}>
-            {TRACK_COLORS.map((hex) => (
-              <Pressable
-                key={hex}
-                onPress={() => setStravaColor(hex)}
-                style={[
-                  styles.swatch,
-                  { backgroundColor: hex },
-                  stravaColor === hex && styles.swatchActive,
-                ]}
-              />
-            ))}
-          </View>
-        </View>
-
-        {/* 4. Activities Import & Storage */}
-        <View style={styles.card}>
-          <Text style={styles.section}>
-            {t('activities.title')} ({activities.length})
-          </Text>
-          <Pressable
-            onPress={() => void handleImport()}
-            disabled={importBusy}
-            style={[styles.primaryBtn, importBusy && { opacity: 0.7 }]}
-          >
-            {importBusy ? (
-              <ActivityIndicator size="small" color="#ffffff" />
-            ) : (
-              <Text style={styles.primaryText}>{t('activities.importButton')}</Text>
-            )}
-          </Pressable>
-          <Pressable
-            onPress={handleConfirmClear}
-            disabled={clearBusy}
-            style={[styles.dangerBtn, clearBusy && { opacity: 0.7 }]}
-          >
-            {clearBusy ? (
-              <ActivityIndicator size="small" color="#b91c1c" />
-            ) : (
-              <Text style={styles.dangerText}>{t('activities.clearAll')}</Text>
-            )}
-          </Pressable>
-        </View>
-
-        {/* 5. Language */}
-        <View style={styles.card}>
-          <Text style={styles.section}>{t('settings.language')}</Text>
-          <View style={styles.row}>
-            {LANGUAGES.map((l) => (
-              <Pressable
-                key={l.code}
                 onPress={() => {
-                  setLanguage(l.code);
-                  void i18n.changeLanguage(l.code);
+                  void Haptics.selectionAsync();
+                  setActiveSubpage(item.id);
                 }}
-                style={[styles.choiceBtn, i18n.language === l.code && styles.choiceActive]}
+                style={styles.menuRow}
               >
-                <Text style={styles.choiceText}>{l.label}</Text>
+                <View style={[styles.menuIconWrap, { backgroundColor: item.iconBg }]}>
+                  <Ionicons name={item.icon} size={18} color={item.iconColor} />
+                </View>
+                <Text style={styles.menuTitle} numberOfLines={1}>
+                  {item.title}
+                </Text>
+                {item.value ? (
+                  <Text style={styles.menuValue} numberOfLines={1}>
+                    {item.value}
+                  </Text>
+                ) : null}
+                <Ionicons name="chevron-forward" size={16} color="#9ca3af" />
               </Pressable>
-            ))}
-          </View>
-        </View>
-
-        {/* 6. About */}
-        <View style={styles.card}>
-          <Text style={styles.section}>{t('mobile.aboutTitle')}</Text>
-          <Text style={styles.bold}>
-            {t('mobile.aboutVersion', {
-              version: pkg.version || '2.29.0',
-            })}
-          </Text>
-          <Text style={styles.muted}>{t('mobile.aboutAttribution')}</Text>
-          <Pressable
-            onPress={() => void Linking.openURL('https://www.rotas.cc')}
-            style={[styles.choiceBtn, { flex: 0 }]}
-          >
-            <Text style={styles.choiceText}>{t('mobile.openWebsite')}</Text>
-          </Pressable>
+            </React.Fragment>
+          ))}
         </View>
       </ScrollView>
+
+      {/* Native iOS pageSheet Subpage Modal */}
+      <Modal
+        visible={activeSubpage !== null}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setActiveSubpage(null)}
+      >
+        <SafeAreaView style={styles.sheetRoot} edges={['top', 'bottom']}>
+          <View style={styles.sheetHeader}>
+            <Text style={styles.sheetTitle}>
+              {activeSubpage === 'routing'
+                ? t('settings.routingSection')
+                : activeSubpage === 'map'
+                  ? t('mobile.mapAndNav')
+                  : activeSubpage === 'activities'
+                    ? `${t('activities.title')} (${activities.length})`
+                    : activeSubpage === 'language'
+                      ? t('settings.language')
+                      : t('mobile.aboutTitle')}
+            </Text>
+            <Pressable
+              onPress={() => setActiveSubpage(null)}
+              style={styles.sheetCloseBtn}
+              hitSlop={8}
+            >
+              <Ionicons name="close" size={18} color="#111827" />
+            </Pressable>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.sheetContent}>
+            {activeSubpage === 'routing' && (
+              <View style={styles.card}>
+                <Text style={styles.fieldLabel}>{t('preferences.sport.title')}</Text>
+                <View style={styles.row}>
+                  <Pressable
+                    onPress={() => setSportMode('walk')}
+                    style={[styles.choiceBtn, sportMode === 'walk' && styles.choiceActive]}
+                  >
+                    <Text style={styles.choiceText}>{t('preferences.sport.walking')}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setSportMode('run')}
+                    style={[styles.choiceBtn, sportMode === 'run' && styles.choiceActive]}
+                  >
+                    <Text style={styles.choiceText}>{t('preferences.sport.running')}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setSportMode('bike')}
+                    style={[styles.choiceBtn, sportMode === 'bike' && styles.choiceActive]}
+                  >
+                    <Text style={styles.choiceText}>{t('preferences.sport.cycling')}</Text>
+                  </Pressable>
+                </View>
+
+                <View style={styles.divider} />
+                <View style={styles.switchRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>{t('preferences.routeBuffer')}</Text>
+                    <Text style={styles.helpText}>{t('preferences.bufferHelp')}</Text>
+                  </View>
+                  <View style={styles.stepper}>
+                    <Pressable
+                      onPress={() => setBufferMeters(Math.max(0, bufferMeters - 5))}
+                      style={styles.stepBtn}
+                    >
+                      <Ionicons name="remove" size={16} color="#111827" />
+                    </Pressable>
+                    <Text style={styles.stepVal}>{bufferMeters} m</Text>
+                    <Pressable
+                      onPress={() => setBufferMeters(Math.min(100, bufferMeters + 5))}
+                      style={styles.stepBtn}
+                    >
+                      <Ionicons name="add" size={16} color="#111827" />
+                    </Pressable>
+                  </View>
+                </View>
+
+                {sportMode === 'bike' && (
+                  <>
+                    <View style={styles.divider} />
+                    <Text style={styles.fieldLabel}>{t('preferences.safety.title')}</Text>
+                    <View style={styles.row}>
+                      {(['any', 'safe', 'strict'] as const).map((pref) => (
+                        <Pressable
+                          key={pref}
+                          onPress={() => setSafetyPreference(pref)}
+                          style={[
+                            styles.choiceBtn,
+                            safetyPreference === pref && styles.choiceActive,
+                          ]}
+                        >
+                          <Text style={styles.choiceText} numberOfLines={1}>
+                            {pref === 'any'
+                              ? t('mobile.safetyAny')
+                              : pref === 'safe'
+                                ? t('mobile.safetyBalanced')
+                                : t('mobile.safetyStrict')}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </>
+                )}
+
+                <View style={styles.divider} />
+                <View style={styles.switchRow}>
+                  <Text style={[styles.fieldLabel, { flex: 1 }]}>
+                    {t('preferences.avoidCompleted')}
+                  </Text>
+                  <Switch
+                    value={avoidCompleted}
+                    onValueChange={setAvoidCompleted}
+                    trackColor={{ true: '#4a6b46' }}
+                  />
+                </View>
+
+                <View style={styles.divider} />
+                <View style={styles.switchRow}>
+                  <Text style={[styles.fieldLabel, { flex: 1 }]}>{t('preferences.closeLoop')}</Text>
+                  <Switch
+                    value={closeLoop}
+                    onValueChange={setCloseLoop}
+                    trackColor={{ true: '#4a6b46' }}
+                  />
+                </View>
+              </View>
+            )}
+
+            {activeSubpage === 'map' && (
+              <View style={styles.card}>
+                <View style={styles.switchRow}>
+                  <Text style={[styles.fieldLabel, { flex: 1 }]}>{t('activities.fogOfWar')}</Text>
+                  <Switch
+                    value={fogMode}
+                    onValueChange={setFogMode}
+                    trackColor={{ true: '#4a6b46' }}
+                  />
+                </View>
+
+                <View style={styles.divider} />
+                <View style={styles.switchRow}>
+                  <Text style={[styles.fieldLabel, { flex: 1 }]}>{t('mobile.voiceCues')}</Text>
+                  <Switch
+                    value={voiceGuidance}
+                    onValueChange={setVoiceGuidance}
+                    trackColor={{ true: '#4a6b46' }}
+                  />
+                </View>
+
+                <View style={styles.divider} />
+                <View style={styles.switchRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>{t('settings.stravaAppName')}</Text>
+                    <Text style={styles.helpText}>{t('settings.stravaAppNameHelp')}</Text>
+                  </View>
+                  <Switch
+                    value={appendAppNameToStrava}
+                    onValueChange={setAppendAppNameToStrava}
+                    trackColor={{ true: '#4a6b46' }}
+                  />
+                </View>
+
+                <View style={styles.divider} />
+                <Text style={styles.fieldLabel}>{t('mobile.trackColor')}</Text>
+                <View style={styles.swatchRow}>
+                  {TRACK_COLORS.map((hex) => (
+                    <Pressable
+                      key={hex}
+                      onPress={() => setStravaColor(hex)}
+                      style={[
+                        styles.swatch,
+                        { backgroundColor: hex },
+                        stravaColor === hex && styles.swatchActive,
+                      ]}
+                    />
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {activeSubpage === 'activities' && (
+              <View style={styles.card}>
+                <Pressable
+                  onPress={() => void handleImport()}
+                  disabled={importBusy}
+                  style={[styles.primaryBtn, importBusy && { opacity: 0.7 }]}
+                >
+                  {importBusy ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <Text style={styles.primaryText}>{t('activities.importButton')}</Text>
+                  )}
+                </Pressable>
+                <Pressable
+                  onPress={handleConfirmClear}
+                  disabled={clearBusy}
+                  style={[styles.dangerBtn, clearBusy && { opacity: 0.7 }]}
+                >
+                  {clearBusy ? (
+                    <ActivityIndicator size="small" color="#b91c1c" />
+                  ) : (
+                    <Text style={styles.dangerText}>{t('activities.clearAll')}</Text>
+                  )}
+                </Pressable>
+              </View>
+            )}
+
+            {activeSubpage === 'language' && (
+              <View style={styles.menuCard}>
+                {LANGUAGES.map((l, idx) => {
+                  const selected = i18n.language === l.code;
+                  return (
+                    <React.Fragment key={l.code}>
+                      {idx > 0 && <View style={styles.menuDivider} />}
+                      <Pressable
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          setLanguage(l.code);
+                          void i18n.changeLanguage(l.code);
+                        }}
+                        style={styles.menuRow}
+                      >
+                        <Text style={styles.menuTitle}>{l.label}</Text>
+                        {selected && <Ionicons name="checkmark" size={18} color="#4a6b46" />}
+                      </Pressable>
+                    </React.Fragment>
+                  );
+                })}
+              </View>
+            )}
+
+            {activeSubpage === 'about' && (
+              <View style={styles.card}>
+                <Text style={styles.bold}>
+                  {t('mobile.aboutVersion', {
+                    version: pkg.version || '2.31.0',
+                  })}
+                </Text>
+                <Text style={styles.muted}>{t('mobile.aboutAttribution')}</Text>
+                <Pressable
+                  onPress={() => void Linking.openURL('https://www.rotas.cc')}
+                  style={[styles.choiceBtn, { flex: 0 }]}
+                >
+                  <Text style={styles.choiceText}>{t('mobile.openWebsite')}</Text>
+                </Pressable>
+              </View>
+            )}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -623,4 +744,59 @@ const styles = StyleSheet.create({
   },
   choiceActive: { backgroundColor: '#e5efe4', borderWidth: 1, borderColor: '#4a6b46' },
   choiceText: { fontSize: 13, fontWeight: '700', color: '#111827' },
+  menuCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  menuIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuTitle: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  menuValue: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#6b7280',
+    maxWidth: 120,
+  },
+  menuDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: '#e5e7eb',
+    marginLeft: 62,
+  },
+  sheetRoot: { flex: 1, backgroundColor: '#f8f7f5' },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 12,
+  },
+  sheetTitle: { fontSize: 19, fontWeight: '800', color: '#111827' },
+  sheetCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#eae6dc',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetContent: { padding: 16, gap: 14, paddingBottom: 40 },
 });
