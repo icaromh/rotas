@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Live Off-Route Recalculation (`apps/mobile/app/(tabs)/live.tsx`, `apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:
+  - Added one-tap `Recalculate` directly inside the live navigation banner (highlighted prominently when off-route) to re-plan from your current GPS position to the original final destination using the same routing preferences without interrupting recording.
 - **Recorded Activity History & Saved Planned Routes (`apps/mobile/src/storage/db.ts`, `apps/mobile/src/components/LibrarySheet.tsx`)**:
   - Added a local `saved_routes` SQLite table, a `Save` button on planned routes, and a native `LibrarySheet` (`My routes`) accessible from both Record and Planner so users can browse in-app recordings (distinct from imported activities), re-export GPX to Strava anytime, or reload & navigate saved planned routes.
 - **Native Apple MapKit Address Search (`apps/mobile/modules/rotas-fog-tiles/`, `apps/mobile/src/components/PlaceSearchModal.tsx`)**:

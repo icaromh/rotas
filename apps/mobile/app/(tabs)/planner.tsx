@@ -231,7 +231,13 @@ export default function PlannerScreen() {
 
       setTappedWaypoint(null);
       setPlannedRoute(result);
-      setActiveLiveRoute({ name: result.name, path: result.path, distanceKm: result.distanceKm });
+      setActiveLiveRoute({
+        name: result.name,
+        path: result.path,
+        distanceKm: result.distanceKm,
+        destination: result.path[result.path.length - 1] ?? null,
+        sport: sportMode,
+      });
       mapRef.current?.fitBounds(result.path);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
@@ -288,6 +294,8 @@ export default function PlannerScreen() {
         name: plannedRoute.name,
         path: plannedRoute.path,
         distanceKm: plannedRoute.distanceKm,
+        destination: plannedRoute.path[plannedRoute.path.length - 1] ?? null,
+        sport: sportMode,
       });
     }
     router.push('/(tabs)/live');

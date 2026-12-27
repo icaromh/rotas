@@ -48,6 +48,7 @@ import {
   updateLiveTrackSession,
 } from '../../src/api/client';
 import { shareRecordedGpx } from '../../src/utils/stravaGpx';
+import { generateNavigationRoute } from '../../src/routing/mobilePlanner';
 import {
   endLiveActivity,
   startLiveActivity,
@@ -105,6 +106,7 @@ export default function LiveScreen() {
   const [isLocating, setIsLocating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isDiscarding, setIsDiscarding] = useState(false);
+  const [isRecalculating, setIsRecalculating] = useState(false);
   const [isLayersOpen, setIsLayersOpen] = useState(false);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
@@ -407,6 +409,35 @@ export default function LiveScreen() {
     }
   };
 
+  const handleRecalculateRoute = async () => {
+    if (!activeLiveRoute || !livePosition || isRecalculating) return;
+    const dest =
+      activeLiveRoute.destination ?? activeLiveRoute.path[activeLiveRoute.path.length - 1];
+    if (!dest) return;
+    setIsRecalculating(true);
+    try {
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      const next = await generateNavigationRoute({
+        start: { lat: livePosition.lat, lng: livePosition.lng },
+        destination: dest,
+        sport: activeLiveRoute.sport ?? sportMode,
+      });
+      setActiveLiveRoute({
+        name: activeLiveRoute.name || next.name,
+        path: next.path,
+        distanceKm: next.distanceKm,
+        destination: dest,
+        sport: activeLiveRoute.sport ?? sportMode,
+      });
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showToast(t('live.recalculated'), 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('live.recalculateError'), 'error');
+    } finally {
+      setIsRecalculating(false);
+    }
+  };
+
   const handleExportGpx = async () => {
     if (liveTrail.length < 2 || isExporting) return;
     setIsExporting(true);
@@ -501,6 +532,23 @@ export default function LiveScreen() {
                   : t('live.waitingGps')}
               </Text>
             </View>
+            <Pressable
+              onPress={() => void handleRecalculateRoute()}
+              disabled={isRecalculating || !livePosition}
+              style={[styles.recalcBtn, navStatus?.isOffRoute && styles.recalcBtnProminent]}
+              hitSlop={6}
+            >
+              {isRecalculating ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <>
+                  <Ionicons name="refresh" size={15} color="#ffffff" />
+                  {navStatus?.isOffRoute && (
+                    <Text style={styles.recalcBtnText}>{t('live.recalculate')}</Text>
+                  )}
+                </>
+              )}
+            </Pressable>
             <Pressable
               onPress={() => setVoiceGuidance(!voiceGuidance)}
               style={styles.closeRouteBtn}
@@ -886,6 +934,26 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.14)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  recalcBtn: {
+    minWidth: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+  },
+  recalcBtnProminent: {
+    backgroundColor: '#1c1917',
+    paddingHorizontal: 12,
+  },
+  recalcBtnText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
   },
   topRight: {
     position: 'absolute',

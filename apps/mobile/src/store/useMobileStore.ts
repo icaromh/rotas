@@ -7,6 +7,8 @@ export interface ActiveLiveRoute {
   path: { lat: number; lng: number }[];
   name: string | null;
   distanceKm: number;
+  destination?: { lat: number; lng: number } | null;
+  sport?: SportMode;
 }
 
 export interface LivePosition {
