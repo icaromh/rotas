@@ -92,6 +92,27 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
     }
   };
 
+  const handlePreviewActivity = (act: LocalActivity) => {
+    if (act.coordinates.length < 2) return;
+    void Haptics.selectionAsync();
+    const sport: 'walk' | 'run' | 'bike' =
+      act.sport === 'bike' ? 'bike' : act.sport === 'run' ? 'run' : 'walk';
+    const distanceKm = computeActivityKm(act.coordinates);
+    const speedKmh = sport === 'bike' ? 16 : sport === 'run' ? 10 : 5;
+    const estimatedMinutes = Math.max(1, Math.round((distanceKm / speedKmh) * 60));
+    setPendingPreviewRoute({
+      id: act.id,
+      name: act.name,
+      sport,
+      distanceKm,
+      estimatedMinutes,
+      path: act.coordinates.map(([lng, lat]) => ({ lat, lng })),
+      isSavedPlan: false,
+    });
+    onClose();
+    router.push('/(tabs)/planner' as Href);
+  };
+
   const handleNavigateSaved = (route: SavedPlannedRouteRow) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setActiveLiveRoute({
@@ -201,7 +222,11 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
               recordedActivities.map((act) => {
                 const km = computeActivityKm(act.coordinates);
                 return (
-                  <View key={act.id} style={styles.card}>
+                  <Pressable
+                    key={act.id}
+                    onPress={() => handlePreviewActivity(act)}
+                    style={styles.card}
+                  >
                     <View style={styles.cardTop}>
                       <View style={styles.iconBadge}>
                         <Ionicons name={sportIcon(act.sport)} size={18} color="#4a6b46" />
@@ -214,6 +239,15 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
                           {km.toFixed(2)} km · {act.importedAt.slice(0, 10)}
                         </Text>
                       </View>
+                    </View>
+                    <View style={styles.cardActions}>
+                      <Pressable
+                        onPress={() => handlePreviewActivity(act)}
+                        style={styles.previewPill}
+                      >
+                        <Ionicons name="play-circle-outline" size={15} color="#2f4c2c" />
+                        <Text style={styles.previewPillLabel}>{t('mobile.preview')}</Text>
+                      </Pressable>
                       <Pressable
                         onPress={() => void handleExportActivity(act)}
                         disabled={exportingId === act.id}
@@ -223,7 +257,7 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
                         <Text style={styles.gpxLabel}>GPX</Text>
                       </Pressable>
                     </View>
-                  </View>
+                  </Pressable>
                 );
               })
             )

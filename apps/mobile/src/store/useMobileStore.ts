@@ -43,6 +43,7 @@ export interface PendingPreviewRoute {
   distanceKm: number;
   estimatedMinutes: number;
   path: { lat: number; lng: number }[];
+  isSavedPlan?: boolean;
 }
 
 export interface ToastMessage {

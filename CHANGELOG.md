@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Replay Recorded Routes (`apps/mobile/src/components/LibrarySheet.tsx`, `apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:
+  - Made every recorded activity card in `My routes` tappable (plus an explicit `Preview` button alongside `GPX`) to replay the recorded route on the map with the animated `RoutePreviewPlayer`.
 - **Route Preview Restart & Scrub Fix (`apps/mobile/src/components/RoutePreviewPlayer.tsx`)**:
   - Fixed pressing `Play` after a route preview finishes not restarting playback (synced `distanceRef.current = 0` and immediately moved the preview marker back to the start; also synced `distanceRef.current` when scrubbing mid-playback).
 - **Seamless & Accurate Completed-Block Fog Clearing (`apps/mobile/modules/rotas-fog-tiles/ios/RotasFogTilesModule.swift`)**:

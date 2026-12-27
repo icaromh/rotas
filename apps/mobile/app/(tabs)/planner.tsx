@@ -116,7 +116,7 @@ export default function PlannerScreen() {
     const r = pendingPreviewRoute;
     setPendingPreviewRoute(null);
     setTappedWaypoint(null);
-    setSavedRouteId(r.id);
+    setSavedRouteId(r.isSavedPlan === false ? null : r.id);
     setPlannedRoute({
       name: r.name,
       path: r.path,
