@@ -279,7 +279,9 @@ async function computeCityCoverageChunked(
   const chunks = splitBboxIntoRoadChunks([s, w, n, e], geometry, 4);
   const acc = createDivisionCoverageAccumulator(geometry, grid, 24, collectSegments);
   let loadedAny = false;
-  for (const chunk of chunks.slice(0, 16)) {
+  const slicedChunks = chunks.slice(0, 16);
+  for (let i = 0; i < slicedChunks.length; i++) {
+    const chunk = slicedChunks[i];
     const res = await fetch(`${API_BASE}/api/roads`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -292,7 +294,7 @@ async function computeCityCoverageChunked(
     if (!res || !res.ok) continue;
     const json = (await res.json()) as { elements?: any[] };
     if (json.elements && json.elements.length > 0) {
-      acc.addRoadData(json);
+      acc.addRoadData(json, slicedChunks.length - i);
       loadedAny = true;
     }
   }

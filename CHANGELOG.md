@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Even Unvisited-Street Coverage Across All City Districts (`packages/core/src/divisionCoverage.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
+  - Distributed the uncovered-segment visual cap (`24,000` segments) fairly across remaining city road chunks (`addRoadData(json, remainingChunks)`) so northern districts like Horta in Barcelona render gray unvisited streets instead of being starved by southern chunks.
 - **Exclude Regional Comarcas from City Progress (`worker/overture.ts`)**:
   - Filtered out super-municipal administrative regions (such as Catalonia's *comarcas* `Barcelonès`, `Vallès Occidental`, `Baix Llobregat`) that Overture tags as `locality` by dropping any polygon that geometrically contains `>= 2` smaller municipalities, and bumped the Worker edge cache key to `/v4/`.
 

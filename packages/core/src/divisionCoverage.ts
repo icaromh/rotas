@@ -304,7 +304,7 @@ export function extractActivityPolylines(
 }
 
 export interface DivisionCoverageAccumulator {
-  addRoadData: (roadData: { elements?: any[] }) => void;
+  addRoadData: (roadData: { elements?: any[] }, remainingChunks?: number) => void;
   getResult: () => DivisionCoverageResult;
 }
 
@@ -318,7 +318,7 @@ export function createDivisionCoverageAccumulator(
   activityGrid: ActivitySegmentGrid,
   toleranceMeters = 24,
   collectSegments = true,
-  maxUncoveredSegments = 12_000,
+  maxUncoveredSegments = 24_000,
 ): DivisionCoverageAccumulator {
   const seenUndirected = new Set<string>();
   let totalMeters = 0;
@@ -335,9 +335,15 @@ export function createDivisionCoverageAccumulator(
     return pointInGeometry(lat, lng, target);
   };
 
-  const addRoadData = (roadData: { elements?: any[] }) => {
+  const addRoadData = (roadData: { elements?: any[] }, remainingChunks = 1) => {
     const elements = roadData?.elements || [];
     const nodes = new Map<number, { lat: number; lon: number }>();
+    // Distribute the uncovered-segment budget fairly across remaining chunks so northern
+    // districts (e.g. Horta in Barcelona) are never starved by earlier southern chunks.
+    const remainingBudget = Math.max(0, maxUncoveredSegments - uncoveredSegments.length);
+    const chunkUncoveredCap =
+      remainingChunks > 1 ? Math.ceil(remainingBudget / remainingChunks) : remainingBudget;
+    let chunkUncoveredAdded = 0;
 
     for (const el of elements) {
       if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
@@ -387,11 +393,16 @@ export function createDivisionCoverageAccumulator(
               [posV.lat, posV.lon],
             ]);
           }
-        } else if (collectSegments && uncoveredSegments.length < maxUncoveredSegments) {
+        } else if (
+          collectSegments &&
+          chunkUncoveredAdded < chunkUncoveredCap &&
+          uncoveredSegments.length < maxUncoveredSegments
+        ) {
           uncoveredSegments.push([
             [posU.lat, posU.lon],
             [posV.lat, posV.lon],
           ]);
+          chunkUncoveredAdded++;
         }
       }
     }
