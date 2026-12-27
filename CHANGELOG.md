@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.33.0] - 2026-12-27
 ### Changed
 - **City-Only Progress Filtering & Country Grouping (`worker/overture.ts`, `apps/mobile/src/storage/db.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
   - Updated `fetchCitiesFromOverture` to return `country` ISO-2 codes and exclude Portuguese sub-city *freguesias* (`Benfica`, `Alvalade`, `Avenidas Novas`, `Campolide`, etc.) so only true cities/municipalities (`Lisboa`, `Porto`, `Barcelona`, `Porto Alegre`, `Vienna`, etc.) appear.
