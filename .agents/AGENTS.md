@@ -15,12 +15,17 @@
 ## Engineering Guides & Critical Guardrails
 
 Before working on mobile iOS, maps/Skia, React hooks, mascot assets, or UI copy, read the detailed guides:
-- `docs/AGENT_GUIDE_MOBILE_IOS.md` — Expo SDK 58 / iOS Release builds under pnpm, native 120 Hz Fog of War tiles (`RotasFogTiles`), MapLibre layering, auth persistence, and deploying to `IcoPhone`.
+- `docs/AGENT_GUIDE_MOBILE_IOS.md` — Expo SDK 58 / iOS Release builds under pnpm, native 120 Hz Fog of War tiles (`RotasFogTiles`), MapLibre Fabric layering, Overture Maps + contract tests, auth persistence, and deploying to `IcoPhone`.
+- `docs/AGENT_GUIDE_NATIVE_UI_AND_STYLE.md` — Native-first iOS UI rules (no fake drag handles/JS mimics), Liquid Glass `NativeTabs` & `GlassSurface` safe insets, contrast over Fog of War, and brand design tokens.
 - `docs/AGENT_GUIDE_CODE_QUALITY_AND_UX.md` — `oxlint`/`oxfmt` pre-commit checks, `useEffect` safety rules, Sentence Case copy, async button feedback, Fog of War hierarchy, Live/Record, and Analytics standards.
 - `docs/AGENT_GUIDE_MASCOT.md` — Visual Bible, prompt templates, React Native/Expo animation specs, and QA checklist for the official rotas.cc Siamese cat mascot.
 
 Top non-negotiable gotchas:
+- **Native-first UI (no fake affordances):** Always prefer real native iOS components (`NativeTabs`, `GlassView`, native `Modal` sheets with `KeyboardAvoidingView`, `Share`, `Alert`, `Haptics`) over custom JS mimics — never render a non-draggable grabber handle on a fixed bottom container.
+- **Liquid Glass tab bar & keyboard insets:** Set `paddingBottom: 120` on scrollable tab screens (`Settings`, `Analytics`) so content clears the floating `NativeTabs` bar, position map docks at `bottom: 98`, and wrap every modal with a `TextInput` in `KeyboardAvoidingView` + `ScrollView`.
+- **Singleton `RotasFogTiles` guard:** Never call `setFogActivities` / `setFogLiveState` from a `<RotasMap>` where `!fogEnabled || isAnalyticsMode` (or Analytics's `activities=[]` wipes historical fog during Live recording), and use a unique `fogGen` source/layer ID on `RasterSource` updates.
+- **MapLibre Fabric layer safety:** Never dynamically unmount/remount `<Layer>` children inside an existing `<GeoJSONSource>` (toggle `layout.visibility` instead), and always use symmetric `fitBounds` padding so preview dots stay aligned.
 - **Canonical API URL:** Always use `https://www.rotas.cc` (never `https://rotas.cc`, whose 308 redirect causes iOS to strip `Authorization` headers).
 - **Skia Metal offscreen images:** Always call `snapshot.makeNonTextureImage()` after `Skia.Surface.MakeOffscreen().makeImageSnapshot()` or `<SkiaImage>` renders transparent on iOS.
-- **No duplicate MapLibre + Skia overlays:** When `fogEnabled` is `true`, render routes/markers/chevron only in `SkiaFogOverlay` and gate matching MapLibre `GeoJSONSource`s on `!fogEnabled`.
-- **Sentence case & async feedback:** Use sentence case for all UI text (no Title Case) and show immediate loading/disabled states on all async buttons.
+- **Sentence case, i18n & async feedback:** Use sentence case for all UI text (no Title Case), add keys to all 3 locales (`en-US`, `pt-BR`, `es-ES`) in both `src/i18n/locales/` and `packages/core/src/locales/`, and show immediate loading/disabled states on all async buttons.
+- **Unguessable share links & contract tests:** Public capability links (e.g., Live Tracking) must use 256-bit CSPRNG tokens hashed with SHA-256 at rest + `no-store`/`no-referrer`/`noindex` headers; run `pnpm run test:contract` after Worker deploys.

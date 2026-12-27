@@ -9,7 +9,7 @@ Practical engineering guide distilled from building, debugging, and optimizing t
 - **Monorepo:** `pnpm` workspace (`@rotas/core` shared by Web PWA and `@rotas/mobile`).
 - **Framework:** Expo SDK 58 (`expo@~58.1.5`), React Native `0.88.2`, React `19.3.0`.
 - **Map & Graphics:** `@maplibre/maplibre-react-native@11.5.2`, `@shopify/react-native-skia@2.14.0`, `react-native-reanimated@~4.7.1`.
-- **iOS Native Features:** `expo-widgets@~58.0.35` + `@expo/ui` (Live Activities / Dynamic Island), `expo-location`, `expo-task-manager`, `expo-sqlite`, `expo-secure-store`, `expo-audio`, `expo-speech`.
+- **iOS Native Features:** `expo-widgets@~58.0.35` + `@expo/ui` (Live Activities / Dynamic Island), `expo-glass-effect` (`GlassView` / `GlassContainer`), `expo-router/native-tabs` (`NativeTabs`), `expo-location`, `expo-task-manager`, `expo-sqlite`, `expo-secure-store`, `expo-audio`, `expo-speech`.
 - **Xcode:** Xcode 27.1+ (iOS 27 SDK). **Do not downgrade** to Expo SDK 53 on Xcode 27+ — older React Native / `fmt` headers break under C++20 `consteval` without manual Pod patches.
 
 ---
@@ -46,9 +46,13 @@ Files: `apps/mobile/modules/rotas-fog-tiles/ios/RotasFogTilesModule.swift`, `app
    - **NEVER use `CGContext.strokePath()` on combined overlapping tracks:** CoreGraphics computes $O(N^2)$ analytical self-intersections (took 8,442 ms on a single Barcelona tile). Instead, deduplicate segments into 2 px bins and use the pure-Swift $O(\text{pixels})$ soft-feathered capsule rasterizer into a `256×256` mask + stored-block PNG encoder (~2.4 ms avg, 5.5 ms max!).
    - **NEVER call `connection.cancel()` after `NWConnection.send()`:** That sends a TCP RST before `NSURLSession` drains the loopback buffer and drops tiles (causing blank squares). Always send with `contentContext: .finalMessage, isComplete: true` for a graceful TCP FIN.
    - **Persistent on-disk tile cache:** Tiles are cached in `Caches/rotas-fog-tiles-v3/<fingerprint>/` keyed by an FNV-1a fingerprint of activities; identical reloads return the same URL template with zero flash.
-2. **Deterministic MapLibre Layer Z-Order:**
+   - **Singleton engine guard (CRITICAL):** `RotasFogTilesModule` is a single shared native engine across all tabs. **Never** call `setFogActivities` or `setFogLiveState` from a `<RotasMap>` instance where `!fogEnabled || isAnalyticsMode` — otherwise mounting the Analytics tab (which passes `activities = []`) wipes all historical activities from the native engine and makes Live recording replace instead of merge cleared fog!
+   - **Unique Fabric `RasterSource` IDs:** When `fogTileUrl` updates (e.g., during live recording), increment a monotonic `fogGen` counter and use `key={\`fog-tiles-${fogGen}\`} id={\`fog-tiles-${fogGen}\`}` and `Layer id={\`fog-tiles-layer-${fogGen}\`}` so MapLibre Fabric never collides on reusing the same source ID during unmount/remount.
+2. **Deterministic MapLibre Layer Z-Order & Fabric Safety:**
    - Place both `activity-tracks-line` and `fog-tiles-layer` with `beforeId="water-name"`.
    - Keep all interactive `<GeoJSONSource>` layers (`gapfill-rings`, `drawn-area`, `completed-route`, `active-route*`, `nav-dest`, `user-pos`) permanently mounted (using empty FeatureCollections when idle) in fixed bottom-to-top order with `user-pos` strictly last, so async data loads never push the user dot underneath activity tracks or fog.
+   - **Never dynamically unmount/remount `<Layer>` children** inside an existing `<GeoJSONSource>` on Fabric (e.g., swapping circle vs. heading arrow when starting Live navigation causes MapLibre to freeze). Keep both layers mounted and toggle `layout={{ visibility: ... }}` instead.
+   - **Symmetric `fitBounds` padding:** Always pass symmetric camera padding (`{ top: 44, right: 44, bottom: 44, left: 44 }`) and extend the southern latitude bound to leave room for the bottom dock — asymmetric camera padding shifts MapLibre's reported center away from screen center and misaligns `SkiaPreviewDot`.
 3. **Skia Metal Offscreen Textures (if using Skia fallback):**
    - `Skia.Surface.MakeOffscreen(w, h).makeImageSnapshot()` returns a GPU texture bound to the offscreen context; always call `snapshot.makeNonTextureImage()` before disposing the surface or `<SkiaImage>` renders transparent on iOS Metal.
 4. **Isolate 60 fps Preview Animations:**
@@ -65,8 +69,11 @@ Files: `apps/mobile/modules/rotas-fog-tiles/ios/RotasFogTilesModule.swift`, `app
 - **Offline Persistence:**
   - Cache the authenticated `AuthUser` in `SecureStore` for instant startup without blocking on network.
   - Persist user preferences (default sport `walk`/`bike`, map/fog toggles) in SQLite `kv_prefs`.
-- **Route Planning (`POST /api/plan`):**
-  - Route planning runs server-side on the Cloudflare Worker (`https://www.rotas.cc/api/plan`) with a **20 km max path guard** to prevent Worker timeouts and avoid heavy on-device graph computation.
+- **Route Planning (`POST /api/plan`) & Overture Maps:**
+  - Route planning runs server-side on the Cloudflare Worker (`https://www.rotas.cc/api/plan`) with a **20 km max path guard**, using **Overture Maps PMTiles** (`worker/overture.ts`) as the primary street-graph provider (~200 ms, clean street centerlines without sidewalk duplication) and Overpass as fallback only.
+  - After deploying Worker changes, always run `pnpm run test:contract` (`tests/backend.contract.test.ts`) to verify live `/api/health`, `/api/roads`, `/api/neighborhoods`, `/api/plan`, and `/api/live-track` contracts.
+- **Public Shareable Links Security (`worker/liveTrack.ts`):**
+  - Live tracking links must use **256-bit CSPRNG capability tokens** (`crypto.getRandomValues(new Uint8Array(32))` → 43-char base64url), store only `SHA-256(token)` at rest in D1, enforce a hard TTL (12 hours), wipe coordinates immediately on Stop/Discard, and return `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, and `X-Robots-Tag: noindex, nofollow, noarchive`.
 
 ---
 
