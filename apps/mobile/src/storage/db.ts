@@ -14,6 +14,7 @@ export interface CachedCityAnalyticsRow {
   divisionName: string;
   subtype: string;
   sport: string;
+  country?: string;
   totalMeters: number;
   coveredMeters: number;
   geometry?: any;
@@ -228,10 +229,11 @@ export async function saveCachedCities(cities: CachedCityAnalyticsRow[]): Promis
         c.sport,
         c.totalMeters,
         c.coveredMeters,
-        // Only persist lightweight geometry & bbox (~5 KB/city); never persist tens of thousands of street segments (prevents iOS OOM)
+        // Only persist lightweight geometry, bbox & country (~5 KB/city); never persist tens of thousands of street segments (prevents iOS OOM)
         JSON.stringify({
           geometry: c.geometry,
           bbox: c.bbox,
+          country: c.country,
         }),
         new Date().toISOString(),
       );
@@ -264,6 +266,7 @@ export async function loadCachedCities(): Promise<CachedCityAnalyticsRow[]> {
       coveredMeters: r.covered_meters,
       geometry: extra.geometry,
       bbox: extra.bbox,
+      country: typeof extra.country === 'string' ? extra.country : undefined,
       coveredSegments: extra.coveredSegments,
       uncoveredSegments: extra.uncoveredSegments,
     };

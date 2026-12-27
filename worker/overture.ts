@@ -484,7 +484,6 @@ export async function handleRoadsRequest(
 
 const NEIGHBORHOOD_SUBTYPES = new Set(['neighborhood', 'microhood', 'macrohood', 'borough']);
 
-const CITY_SUBTYPES = new Set(['locality', 'localadmin', 'county']);
 const MAX_COUNTY_CITY_AREA_KM2 = 600;
 
 /**
@@ -682,7 +681,16 @@ export async function fetchCitiesFromOverture(bbox: [number, number, number, num
       const feature = areaLayer.feature(i);
       const props = feature.properties as Record<string, unknown>;
       const subtype = String(props.subtype || '');
-      if (!CITY_SUBTYPES.has(subtype)) continue;
+      const country = String(props.country || '').toUpperCase();
+
+      // In Portugal, actual cities/municipalities (concelhos like Lisboa, Porto, Cascais) are
+      // `county`, whereas `locality` is sub-city parishes (freguesias like Benfica, Alvalade).
+      // In other countries (Spain, Brazil, Austria, Croatia...), `locality`/`localadmin` are cities.
+      if (country === 'PT') {
+        if (subtype !== 'county') continue;
+      } else {
+        if (subtype !== 'locality' && subtype !== 'localadmin') continue;
+      }
 
       const geojson = feature.toGeoJSON(tile.x, tile.y, tile.z);
       if (geojson.geometry.type !== 'Polygon' && geojson.geometry.type !== 'MultiPolygon') {
@@ -713,6 +721,7 @@ export async function fetchCitiesFromOverture(bbox: [number, number, number, num
               id,
               name,
               subtype,
+              country: country || undefined,
               areaKm2: Math.round(areaKm2 * 100) / 100,
             },
           },
@@ -772,7 +781,7 @@ export async function handleNeighborhoodsRequest(
     ];
 
     const cacheKey = new Request(
-      `https://rotas-neighborhoods-cache.internal/v2/${mode}/${quantizedBbox.join(',')}`,
+      `https://rotas-neighborhoods-cache.internal/v3/${mode}/${quantizedBbox.join(',')}`,
       { method: 'GET' },
     );
 

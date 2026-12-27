@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 ### Changed
+- **City-Only Progress Filtering & Country Grouping (`worker/overture.ts`, `apps/mobile/src/storage/db.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
+  - Updated `fetchCitiesFromOverture` to return `country` ISO-2 codes and exclude Portuguese sub-city *freguesias* (`Benfica`, `Alvalade`, `Avenidas Novas`, `Campolide`, etc.) so only true cities/municipalities (`Lisboa`, `Porto`, `Barcelona`, `Porto Alegre`, `Vienna`, etc.) appear.
+  - Added a Country filter chip bar (`All`, `🇪🇸 Spain`, `🇵🇹 Portugal`, `🇧🇷 Brazil`, `🇭🇷 Croatia`, etc.) and Country section headers in the **Progress** tab, purging stale sub-city rows on manual Refresh.
 - **Automated OOM & Scale Guardrail Tests + Agent Rules (`tests/oomGuardrails.test.ts`, `.agents/AGENTS.md`)**:
   - Added automated pre-commit regression tests verifying `createDivisionCoverageAccumulator` zero-segment discovery mode (`collectSegments = false`), `maxUncoveredSegments` capping with exact `totalMeters`, no SQLite persistence of raw street segments in `saveCachedCities`, and `isNativeFogTilesAvailable` guarding on `activityTracksGeoJson`.
   - Documented the 2,000-route / large-city OOM and Worker CPU guardrails in `.agents/AGENTS.md`.

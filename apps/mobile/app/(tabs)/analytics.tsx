@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
@@ -14,6 +22,7 @@ import {
 } from '@rotas/core';
 import { RotasMap, type CityBadgeMarker, type FocusTarget } from '../../src/map/RotasMap';
 import {
+  clearCachedCities,
   loadCachedCities,
   saveCachedCities,
   type CachedCityAnalyticsRow,
@@ -43,6 +52,40 @@ function normalizeName(name: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
+}
+
+function countryFlag(code?: string): string {
+  if (!code || code.length !== 2) return '🌍';
+  const upper = code.toUpperCase();
+  const a = upper.charCodeAt(0) - 65 + 0x1f1e6;
+  const b = upper.charCodeAt(1) - 65 + 0x1f1e6;
+  return String.fromCodePoint(a, b);
+}
+
+const COUNTRY_FALLBACK: Record<string, string> = {
+  ES: 'Spain',
+  PT: 'Portugal',
+  BR: 'Brazil',
+  AT: 'Austria',
+  HR: 'Croatia',
+  FR: 'France',
+  IT: 'Italy',
+  DE: 'Germany',
+  GB: 'United Kingdom',
+  US: 'United States',
+  NL: 'Netherlands',
+  CH: 'Switzerland',
+};
+
+function countryLabel(code: string | undefined, locale: string): string {
+  if (!code || code.length !== 2) return 'Other';
+  const upper = code.toUpperCase();
+  try {
+    const dn = new Intl.DisplayNames([locale || 'en-US'], { type: 'region' });
+    return dn.of(upper) || COUNTRY_FALLBACK[upper] || upper;
+  } catch {
+    return COUNTRY_FALLBACK[upper] || upper;
+  }
 }
 
 interface ActivityRegionCluster {
@@ -118,10 +161,14 @@ function clusterActivityRegions(activities: LocalActivity[]): ActivityRegionClus
 /**
  * Fetches Overture city polygons inside a [minLat, minLng, maxLat, maxLng] bbox in a single fast call.
  */
-async function fetchOvertureCityPolygons(
-  bbox: [number, number, number, number],
-): Promise<
-  Array<{ id: string; name: string; geometry: any; bbox: [number, number, number, number] }>
+async function fetchOvertureCityPolygons(bbox: [number, number, number, number]): Promise<
+  Array<{
+    id: string;
+    name: string;
+    country?: string;
+    geometry: any;
+    bbox: [number, number, number, number];
+  }>
 > {
   try {
     const res = await fetch(`${API_BASE}/api/neighborhoods`, {
@@ -134,6 +181,7 @@ async function fetchOvertureCityPolygons(
     const out: Array<{
       id: string;
       name: string;
+      country?: string;
       geometry: any;
       bbox: [number, number, number, number];
     }> = [];
@@ -141,12 +189,17 @@ async function fetchOvertureCityPolygons(
       const geom = feat?.geometry;
       if (!geom || (geom.type !== 'Polygon' && geom.type !== 'MultiPolygon')) continue;
       const subtype = feat.properties?.subtype;
-      if (
+      const country =
+        typeof feat.properties?.country === 'string'
+          ? feat.properties.country.toUpperCase()
+          : undefined;
+      if (country === 'PT') {
+        if (subtype !== 'county') continue;
+      } else if (
         subtype &&
         subtype !== 'locality' &&
         subtype !== 'localadmin' &&
-        subtype !== 'city' &&
-        subtype !== 'county'
+        subtype !== 'city'
       ) {
         continue;
       }
@@ -158,6 +211,7 @@ async function fetchOvertureCityPolygons(
       out.push({
         id: String(feat.properties?.id || name),
         name,
+        country,
         geometry: geom,
         bbox: [w, s, e, n],
       });
@@ -281,13 +335,14 @@ function dedupeCities(rows: CachedCityAnalyticsRow[]): CachedCityAnalyticsRow[] 
 }
 
 export default function AnalyticsScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useMobileStore((s) => s.user);
   const activities = useMobileStore((s) => s.activities);
   const showToast = useMobileStore((s) => s.showToast);
 
   const [cities, setCities] = useState<CachedCityAnalyticsRow[]>([]);
   const [activeTab, setActiveTab] = useState<'cities' | 'badges'>('cities');
+  const [selectedCountry, setSelectedCountry] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedStreets, setSelectedStreets] = useState<{
     cityKey: string;
@@ -361,6 +416,7 @@ export default function AnalyticsScreen() {
               divisionName: feat.name,
               subtype: 'city',
               sport: 'all',
+              country: feat.country,
               totalMeters: result.totalMeters,
               coveredMeters: result.coveredMeters,
               geometry: feat.geometry,
@@ -400,14 +456,20 @@ export default function AnalyticsScreen() {
     async (manual = false) => {
       setIsRefreshing(true);
       try {
-        const local = await loadCachedCities().catch(() => []);
+        // On manual refresh, purge stale local cache rows (e.g. old sub-city parishes) so only true cities remain
+        if (manual) {
+          await clearCachedCities().catch(() => {});
+          if (mountedRef.current) setCities([]);
+        }
+
+        const local = manual ? [] : await loadCachedCities().catch(() => []);
         if (!mountedRef.current) return;
         let latestRows = dedupeCities(local);
         if (latestRows.length > 0) {
           setCities(latestRows);
         }
 
-        if (user) {
+        if (user && !manual) {
           const cloud = await fetchCloudCoverage().catch(() => []);
           if (!mountedRef.current) return;
           if (cloud.length > 0) {
@@ -418,10 +480,9 @@ export default function AnalyticsScreen() {
                 const cached = byName.get(normalizeName(r.divisionName));
                 return {
                   ...r,
+                  country: cached?.country ?? r.country,
                   geometry: cached?.geometry ?? r.geometry,
                   bbox: cached?.bbox ?? r.bbox,
-                  coveredSegments: cached?.coveredSegments ?? r.coveredSegments,
-                  uncoveredSegments: cached?.uncoveredSegments ?? r.uncoveredSegments,
                 };
               });
             latestRows = dedupeCities(merged);
@@ -433,19 +494,25 @@ export default function AnalyticsScreen() {
           const discovered = await discoverCitiesFromActivities();
           if (!mountedRef.current) return;
           if (discovered.length > 0) {
-            latestRows = dedupeCities([...discovered, ...latestRows]);
+            latestRows = dedupeCities(manual ? discovered : [...discovered, ...latestRows]);
             setCities(latestRows);
           }
         }
 
-        // Hydrate missing city polygons & bboxes across all regional activity clusters
-        const missingGeom = latestRows.filter((r) => !r.geometry || !r.bbox);
+        // Hydrate missing city polygons, bboxes & country codes across all regional activity clusters
+        const missingGeom = latestRows.filter((r) => !r.geometry || !r.bbox || !r.country);
         if (missingGeom.length > 0) {
           void (async () => {
             const clusters = clusterActivityRegions(activitiesRef.current);
             const byNormName = new Map<
               string,
-              { id: string; name: string; geometry: any; bbox: [number, number, number, number] }
+              {
+                id: string;
+                name: string;
+                country?: string;
+                geometry: any;
+                bbox: [number, number, number, number];
+              }
             >();
             for (const cluster of clusters.slice(0, 10)) {
               const polys = await fetchOvertureCityPolygons(cluster.bbox);
@@ -461,6 +528,7 @@ export default function AnalyticsScreen() {
               const match = byNormName.get(normalizeName(row.divisionName));
               let geometry = row.geometry ?? match?.geometry ?? null;
               let bbox = row.bbox ?? match?.bbox ?? undefined;
+              const country = row.country ?? match?.country;
               if (!geometry || !bbox) {
                 const fb = await fetchCityBoundaryFallback(row.divisionName);
                 if (fb) {
@@ -469,13 +537,13 @@ export default function AnalyticsScreen() {
                 }
               }
               if (geometry && bbox) {
-                const updated: CachedCityAnalyticsRow = { ...row, geometry, bbox };
+                const updated: CachedCityAnalyticsRow = { ...row, geometry, bbox, country };
                 hydrated.push(updated);
                 if (mountedRef.current) {
                   setCities((prev) =>
                     prev.map((c) =>
                       normalizeName(c.divisionName) === normalizeName(row.divisionName)
-                        ? { ...c, geometry, bbox }
+                        ? { ...c, geometry, bbox, country }
                         : c,
                     ),
                   );
@@ -699,6 +767,33 @@ export default function AnalyticsScreen() {
     };
   }, [selectedStreets, selectedId]);
 
+  const countryGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      { code: string; label: string; flag: string; cities: CachedCityAnalyticsRow[] }
+    >();
+    for (const c of sortedCities) {
+      const code = (c.country || 'OTHER').toUpperCase();
+      const existing = groups.get(code);
+      if (existing) {
+        existing.cities.push(c);
+      } else {
+        groups.set(code, {
+          code,
+          label: code === 'OTHER' ? 'Other' : countryLabel(code, i18n.language),
+          flag: code === 'OTHER' ? '🌍' : countryFlag(code),
+          cities: [c],
+        });
+      }
+    }
+    return Array.from(groups.values()).sort((a, b) => b.cities.length - a.cities.length);
+  }, [sortedCities, i18n.language]);
+
+  const visibleCountryGroups = useMemo(() => {
+    if (!selectedCountry) return countryGroups;
+    return countryGroups.filter((g) => g.code === selectedCountry);
+  }, [countryGroups, selectedCountry]);
+
   const progressStats = useMemo(
     () => computeProgressStats(activities, cities),
     [activities, cities],
@@ -830,28 +925,97 @@ export default function AnalyticsScreen() {
           showsVerticalScrollIndicator={false}
         >
           {activeTab === 'cities' ? (
-            sortedCities.map((c) => {
-              const key = normalizeName(c.divisionName || c.divisionId);
-              const pct = getPct(c);
-              const active = key === selectedId;
-              return (
-                <Pressable
-                  key={key}
-                  onPress={() => void handleSelectCity(c)}
-                  style={[styles.card, active && styles.cardActive]}
+            <>
+              {countryGroups.length > 1 && (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.countryChipRow}
                 >
-                  <View style={styles.cardTop}>
-                    <Text style={styles.cityName}>{c.divisionName}</Text>
-                    <Text style={[styles.pctPill, { backgroundColor: colorForPct(pct) }]}>
-                      {pct.toFixed(1)}%
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setSelectedCountry(null);
+                    }}
+                    style={[
+                      styles.countryChip,
+                      selectedCountry === null && styles.countryChipActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.countryChipText,
+                        selectedCountry === null && styles.countryChipTextActive,
+                      ]}
+                    >
+                      {t('activities.all')} ({sortedCities.length})
                     </Text>
-                  </View>
-                  <Text style={styles.cardSub}>
-                    {(c.coveredMeters / 1000).toFixed(1)} / {(c.totalMeters / 1000).toFixed(1)} km
-                  </Text>
-                </Pressable>
-              );
-            })
+                  </Pressable>
+                  {countryGroups.map((g) => {
+                    const active = selectedCountry === g.code;
+                    return (
+                      <Pressable
+                        key={g.code}
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          setSelectedCountry(active ? null : g.code);
+                          const firstBbox = g.cities.find((c) => c.bbox)?.bbox;
+                          if (!active && firstBbox) {
+                            const [w, s, e, n] = firstBbox;
+                            setFocusTarget({
+                              lat: (s + n) / 2,
+                              lng: (w + e) / 2,
+                              zoom: 11.4,
+                              nonce: Date.now(),
+                            });
+                          }
+                        }}
+                        style={[styles.countryChip, active && styles.countryChipActive]}
+                      >
+                        <Text
+                          style={[styles.countryChipText, active && styles.countryChipTextActive]}
+                        >
+                          {g.flag} {g.label} ({g.cities.length})
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
+
+              {visibleCountryGroups.map((group) => (
+                <View key={group.code} style={{ gap: 8 }}>
+                  {countryGroups.length > 1 && !selectedCountry && (
+                    <Text style={styles.countrySectionHeader}>
+                      {group.flag} {group.label} · {group.cities.length}
+                    </Text>
+                  )}
+                  {group.cities.map((c) => {
+                    const key = normalizeName(c.divisionName || c.divisionId);
+                    const pct = getPct(c);
+                    const active = key === selectedId;
+                    return (
+                      <Pressable
+                        key={key}
+                        onPress={() => void handleSelectCity(c)}
+                        style={[styles.card, active && styles.cardActive]}
+                      >
+                        <View style={styles.cardTop}>
+                          <Text style={styles.cityName}>{c.divisionName}</Text>
+                          <Text style={[styles.pctPill, { backgroundColor: colorForPct(pct) }]}>
+                            {pct.toFixed(1)}%
+                          </Text>
+                        </View>
+                        <Text style={styles.cardSub}>
+                          {(c.coveredMeters / 1000).toFixed(1)} /{' '}
+                          {(c.totalMeters / 1000).toFixed(1)} km
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ))}
+            </>
           ) : (
             <View style={styles.badgeGrid}>
               {progressStats.badges.map((b) => (
@@ -1046,6 +1210,35 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 20,
     gap: 8,
+  },
+  countryChipRow: {
+    flexDirection: 'row',
+    gap: 6,
+    paddingBottom: 4,
+  },
+  countryChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#eae6dc',
+  },
+  countryChipActive: {
+    backgroundColor: '#4a6b46',
+  },
+  countryChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#44403c',
+  },
+  countryChipTextActive: {
+    color: '#ffffff',
+  },
+  countrySectionHeader: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#57534e',
+    marginTop: 6,
+    marginLeft: 2,
   },
   kpiRow: {
     flexDirection: 'row',
