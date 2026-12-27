@@ -19,6 +19,13 @@ export interface FogDebugStats {
   fp: string;
 }
 
+export interface NativePlaceResult {
+  label: string;
+  subtitle: string;
+  lat: number;
+  lng: number;
+}
+
 interface RotasFogTilesNativeModule {
   getTileUrlTemplate(): Promise<string>;
   setActivities(tracks: number[][][]): Promise<string>;
@@ -29,6 +36,7 @@ interface RotasFogTilesNativeModule {
   ): Promise<string>;
   setClearCompletedBlocks(enabled: boolean): Promise<string>;
   getDebugStats(): Promise<FogDebugStats>;
+  searchPlaces?(query: string, biasLat: number, biasLng: number): Promise<NativePlaceResult[]>;
 }
 
 const nativeModule = requireOptionalNativeModule<RotasFogTilesNativeModule>('RotasFogTiles');
@@ -62,4 +70,18 @@ export async function setFogClearCompletedBlocks(enabled: boolean): Promise<stri
 export async function getFogDebugStats(): Promise<FogDebugStats | null> {
   if (!nativeModule) return null;
   return nativeModule.getDebugStats();
+}
+
+export async function searchPlacesNative(
+  query: string,
+  biasLat: number,
+  biasLng: number,
+): Promise<NativePlaceResult[]> {
+  if (!nativeModule?.searchPlaces) return [];
+  try {
+    const rows = await nativeModule.searchPlaces(query, biasLat, biasLng);
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
 }

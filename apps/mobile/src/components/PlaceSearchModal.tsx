@@ -16,13 +16,47 @@ import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import { useMobileStore, type SavedPlace } from '../store/useMobileStore';
 import { getCurrentFix } from '../location/backgroundGps';
+import { searchPlacesNative } from '../../modules/rotas-fog-tiles';
 
-interface GeocoderRow {
-  place_id: string | number;
-  display_name: string;
-  lat: string;
-  lon: string;
-  type?: string;
+interface PlaceSearchRow {
+  id: string;
+  label: string;
+  subtitle: string;
+  lat: number;
+  lng: number;
+}
+
+async function searchPlacesPhoton(
+  query: string,
+  lat: number,
+  lng: number,
+): Promise<PlaceSearchRow[]> {
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&lat=${lat.toFixed(4)}&lon=${lng.toFixed(4)}&limit=8`;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'RotasMobile/2.29 (https://www.rotas.cc)' },
+  });
+  if (!res.ok) return [];
+  const data = (await res.json()) as { features?: any[] };
+  const out: PlaceSearchRow[] = [];
+  for (let i = 0; i < (data.features || []).length; i++) {
+    const f = data.features![i];
+    const coords = f?.geometry?.coordinates;
+    const p = f?.properties || {};
+    if (!Array.isArray(coords) || coords.length < 2) continue;
+    const street = [p.street, p.housenumber].filter(Boolean).join(', ');
+    const label = street || p.name || p.city || query;
+    const subtitle = [p.postcode, p.city || p.locality, p.state, p.country]
+      .filter((v) => v && v !== label)
+      .join(', ');
+    out.push({
+      id: `photon-${i}-${coords[0]}-${coords[1]}`,
+      label,
+      subtitle,
+      lat: Number(coords[1]),
+      lng: Number(coords[0]),
+    });
+  }
+  return out;
 }
 
 interface PlaceSearchModalProps {
@@ -31,18 +65,6 @@ interface PlaceSearchModalProps {
   biasCenter: { lat: number; lng: number };
   onClose: () => void;
   onSelectPlace: (place: SavedPlace | 'current_location') => void;
-}
-
-function splitDisplayName(raw: string): { label: string; subtitle: string } {
-  const parts = raw
-    .split(',')
-    .map((p) => p.trim())
-    .filter(Boolean);
-  if (parts.length <= 1) return { label: raw.trim(), subtitle: '' };
-  return {
-    label: parts.slice(0, 2).join(', '),
-    subtitle: parts.slice(2, 5).join(', '),
-  };
 }
 
 export function PlaceSearchModal({
@@ -63,7 +85,7 @@ export function PlaceSearchModal({
   const showToast = useMobileStore((s) => s.showToast);
 
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<GeocoderRow[]>([]);
+  const [results, setResults] = useState<PlaceSearchRow[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [editingHome, setEditingHome] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -96,23 +118,33 @@ export function PlaceSearchModal({
     setIsSearching(true);
     const timer = setTimeout(() => {
       const c = biasRef.current;
-      const d = 0.15;
-      const viewbox = `${(c.lng - d).toFixed(4)},${(c.lat + d).toFixed(4)},${(c.lng + d).toFixed(4)},${(c.lat - d).toFixed(4)}`;
-      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=8&addressdetails=0&viewbox=${viewbox}&q=${encodeURIComponent(q)}`;
-      void fetch(url, {
-        headers: { 'User-Agent': 'RotasMobile/2.29 (https://www.rotas.cc)' },
-      })
-        .then((res) => (res.ok ? res.json() : []))
-        .then((rows: GeocoderRow[]) => {
-          if (!cancelled && Array.isArray(rows)) setResults(rows);
-        })
-        .catch(() => {
+      void (async () => {
+        try {
+          // 1. Primary: Native iOS Apple MapKit MKLocalSearch (fast, free, accurate residential addresses)
+          const nativeRows = await searchPlacesNative(q, c.lat, c.lng);
+          if (cancelled) return;
+          if (nativeRows.length > 0) {
+            setResults(
+              nativeRows.map((r, idx) => ({
+                id: `mk-${idx}-${r.lat}-${r.lng}`,
+                label: r.label,
+                subtitle: r.subtitle,
+                lat: r.lat,
+                lng: r.lng,
+              })),
+            );
+            return;
+          }
+          // 2. Fallback: Komoot Photon geocoder
+          const photonRows = await searchPlacesPhoton(q, c.lat, c.lng);
+          if (!cancelled) setResults(photonRows);
+        } catch {
           if (!cancelled) setResults([]);
-        })
-        .finally(() => {
+        } finally {
           if (!cancelled) setIsSearching(false);
-        });
-    }, 300);
+        }
+      })();
+    }, 260);
 
     return () => {
       cancelled = true;
@@ -314,7 +346,7 @@ export function PlaceSearchModal({
         ) : (
           <FlatList
             data={results}
-            keyExtractor={(item) => String(item.place_id)}
+            keyExtractor={(item) => item.id}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.resultsList}
             ListEmptyComponent={
@@ -322,35 +354,35 @@ export function PlaceSearchModal({
                 <Text style={styles.emptyText}>{t('plannerUi.noPlacesFound')}</Text>
               ) : undefined
             }
-            renderItem={({ item }) => {
-              const { label, subtitle } = splitDisplayName(item.display_name);
-              return (
-                <Pressable
-                  onPress={() => {
-                    const lat = Number(item.lat);
-                    const lng = Number(item.lon);
-                    if (Number.isFinite(lat) && Number.isFinite(lng)) {
-                      handlePickPlace({ label, subtitle, lat, lng });
-                    }
-                  }}
-                  style={styles.row}
-                >
-                  <View style={[styles.iconTile, { backgroundColor: '#e7e2d7' }]}>
-                    <Ionicons name="location" size={19} color="#4a6b46" />
-                  </View>
-                  <View style={styles.rowTextWrap}>
-                    <Text style={styles.rowTitle} numberOfLines={1}>
-                      {label}
+            renderItem={({ item }) => (
+              <Pressable
+                onPress={() => {
+                  if (Number.isFinite(item.lat) && Number.isFinite(item.lng)) {
+                    handlePickPlace({
+                      label: item.label,
+                      subtitle: item.subtitle,
+                      lat: item.lat,
+                      lng: item.lng,
+                    });
+                  }
+                }}
+                style={styles.row}
+              >
+                <View style={[styles.iconTile, { backgroundColor: '#e7e2d7' }]}>
+                  <Ionicons name="location" size={19} color="#4a6b46" />
+                </View>
+                <View style={styles.rowTextWrap}>
+                  <Text style={styles.rowTitle} numberOfLines={1}>
+                    {item.label}
+                  </Text>
+                  {item.subtitle ? (
+                    <Text style={styles.rowSub} numberOfLines={2}>
+                      {item.subtitle}
                     </Text>
-                    {subtitle ? (
-                      <Text style={styles.rowSub} numberOfLines={2}>
-                        {subtitle}
-                      </Text>
-                    ) : null}
-                  </View>
-                </Pressable>
-              );
-            }}
+                  ) : null}
+                </View>
+              </Pressable>
+            )}
           />
         )}
       </SafeAreaView>

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Changed
+- **Native Apple MapKit Address Search (`apps/mobile/modules/rotas-fog-tiles/`, `apps/mobile/src/components/PlaceSearchModal.tsx`)**:
+  - Replaced public OSM Nominatim address search with native iOS `MKLocalSearch` (Apple Maps residential & street-number geocoder, zero API keys, biased to your current region) with Komoot Photon as fallback.
 - **Map Themes Overhaul & Fantasy Theme (`apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/src/components/LayersSheet.tsx`)**:
   - Improved road, water, and label contrast for `Minimal` and `Dark` themes so they remain crisp under Fog of War, and added a vibrant new `Fantasy` (emerald meadow + golden paths + turquoise water) map theme in a 2×2 picker.
 - **Completed-Block Fog of War Clearing (`apps/mobile/modules/rotas-fog-tiles/`, `apps/mobile/src/map/RotasMap.tsx`)**:

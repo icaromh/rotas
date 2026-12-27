@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import Foundation
+import MapKit
 import Network
 import CoreGraphics
 import UIKit
@@ -961,6 +962,49 @@ public class RotasFogTilesModule: Module {
 
     AsyncFunction("getDebugStats") { () -> [String: Any] in
       return self.engine.getDebugStats()
+    }
+
+    AsyncFunction("searchPlaces") { (query: String, biasLat: Double, biasLng: Double, promise: Promise) in
+      let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard trimmed.count >= 2 else {
+        promise.resolve([[String: Any]]())
+        return
+      }
+      let request = MKLocalSearch.Request()
+      request.naturalLanguageQuery = trimmed
+      let center = CLLocationCoordinate2D(latitude: biasLat, longitude: biasLng)
+      request.region = MKCoordinateRegion(
+        center: center,
+        latitudinalMeters: 35_000,
+        longitudinalMeters: 35_000
+      )
+      let search = MKLocalSearch(request: request)
+      search.start { response, error in
+        if error != nil {
+          promise.resolve([[String: Any]]())
+          return
+        }
+        let items = response?.mapItems ?? []
+        var results = [[String: Any]]()
+        results.reserveCapacity(min(items.count, 8))
+        for item in items.prefix(8) {
+          let pm = item.placemark
+          let coord = pm.coordinate
+          let streetParts = [pm.thoroughfare, pm.subThoroughfare].compactMap { $0 }.filter { !$0.isEmpty }
+          let streetLabel = streetParts.joined(separator: ", ")
+          let title = !streetLabel.isEmpty ? streetLabel : (item.name ?? pm.name ?? trimmed)
+          let subParts = [pm.postalCode, pm.locality, pm.administrativeArea, pm.country]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty && $0 != title }
+          results.append([
+            "label": title,
+            "subtitle": subParts.joined(separator: ", "),
+            "lat": coord.latitude,
+            "lng": coord.longitude,
+          ])
+        }
+        promise.resolve(results)
+      }
     }
   }
 }
