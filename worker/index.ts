@@ -52,8 +52,8 @@ export default {
       return withCors(await handleAuthRequest(request, env.DB, url.pathname), request);
     }
 
-    if (url.pathname === '/api/activities') {
-      return withCors(await handleActivitiesRequest(request, env.DB, ctx), request);
+    if (url.pathname === '/api/activities' || url.pathname === '/api/activities/batch') {
+      return withCors(await handleActivitiesRequest(request, env.DB, ctx, url.pathname), request);
     }
 
     if (url.pathname === '/api/coverage' || url.pathname === '/api/coverage/recompute') {

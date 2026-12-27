@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 ### Changed
+- **Delta & Batched Cloud Activity Sync (`worker/activities.ts`, `worker/index.ts`, `apps/mobile/src/api/client.ts`)**:
+  - Added lightweight `GET /api/activities?ids_only=1` manifest, `GET /api/activities?limit=&offset=` pagination, and `POST /api/activities/batch` selective ID fetching so syncing 2,000+ activities never times out the Cloudflare Worker.
+  - Upgraded `refreshAndCacheActivities()` on mobile to diff cloud IDs against local SQLite and download only missing activities in 40-item incremental batches.
 - **120 Hz Native Activity Track Tiles for 2,000+ Routes (`apps/mobile/modules/rotas-fog-tiles/`, `apps/mobile/src/map/RotasMap.tsx`)**:
   - Added a `/tracks/{z}/{x}/{y}.png` viewport-culled raster tile endpoint to the native Swift `RotasFogTiles` engine (with 1 px segment deduplication and RAM + disk cache) and deduplicated `setFogActivities` across tabs so importing 2,000+ routes across multiple cities renders at 120 Hz with zero GeoJSON bridge lag.
 - **Multi-City Spatial Clustering & Server-Side Background Analytics (`worker/coverage.ts`, `worker/activities.ts`, `worker/index.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:

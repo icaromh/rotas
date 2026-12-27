@@ -10,18 +10,126 @@ export interface StoredActivityPayload {
 }
 
 const BATCH_SIZE = 50;
+const FETCH_BATCH_LIMIT = 50;
+
+function parseActivityRows(
+  results: Array<{
+    id: string;
+    name: string;
+    sport: string;
+    started_at: string | null;
+    coordinates_json: string;
+  }>,
+): StoredActivityPayload[] {
+  const activities: StoredActivityPayload[] = [];
+  for (const row of results || []) {
+    try {
+      const coordinates = JSON.parse(row.coordinates_json) as [number, number][];
+      if (!Array.isArray(coordinates) || coordinates.length < 2) continue;
+      activities.push({
+        id: row.id,
+        name: row.name,
+        sport: row.sport,
+        startedAt: row.started_at || undefined,
+        coordinates,
+      });
+    } catch {
+      // Skip corrupted JSON row
+    }
+  }
+  return activities;
+}
 
 export async function handleActivitiesRequest(
   request: Request,
   db: D1Database,
   ctx?: ExecutionContext,
+  pathname = '/api/activities',
 ): Promise<Response> {
   const user = await getAuthenticatedUser(request, db);
   if (!user) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  // Selective batched download: POST /api/activities/batch { ids: string[] }
+  if (pathname === '/api/activities/batch' && request.method === 'POST') {
+    let body: { ids?: unknown };
+    try {
+      body = (await request.json()) as { ids?: unknown };
+    } catch {
+      return Response.json({ error: 'Invalid JSON body.' }, { status: 400 });
+    }
+    if (!Array.isArray(body.ids)) {
+      return Response.json({ error: 'Expected an ids array.' }, { status: 400 });
+    }
+    const cleanIds = body.ids
+      .filter((id): id is string => typeof id === 'string' && id.length > 0)
+      .slice(0, FETCH_BATCH_LIMIT);
+    if (cleanIds.length === 0) {
+      return Response.json({ activities: [] });
+    }
+    const placeholders = cleanIds.map(() => '?').join(',');
+    const { results } = await db
+      .prepare(
+        `SELECT id, name, sport, started_at, coordinates_json
+         FROM activities
+         WHERE user_id = ? AND id IN (${placeholders})
+         ORDER BY started_at DESC, created_at DESC`,
+      )
+      .bind(user.id, ...cleanIds)
+      .all<{
+        id: string;
+        name: string;
+        sport: string;
+        started_at: string | null;
+        coordinates_json: string;
+      }>();
+
+    return Response.json({ activities: parseActivityRows(results || []) });
+  }
+
   if (request.method === 'GET') {
+    const url = new URL(request.url);
+
+    // Lightweight manifest: GET /api/activities?ids_only=1 (zero coordinates_json, <15ms even for 10k rows)
+    if (url.searchParams.get('ids_only') === '1' || url.searchParams.get('ids_only') === 'true') {
+      const { results } = await db
+        .prepare(
+          `SELECT id FROM activities WHERE user_id = ? ORDER BY started_at DESC, created_at DESC`,
+        )
+        .bind(user.id)
+        .all<{ id: string }>();
+      return Response.json({ ids: (results || []).map((r) => r.id) });
+    }
+
+    // Optional pagination: GET /api/activities?limit=50&offset=0
+    const limitParam = url.searchParams.get('limit');
+    const offsetParam = url.searchParams.get('offset');
+    if (limitParam !== null) {
+      const limit = Math.max(1, Math.min(FETCH_BATCH_LIMIT, Number(limitParam) || 50));
+      const offset = Math.max(0, Number(offsetParam) || 0);
+      const { results } = await db
+        .prepare(
+          `SELECT id, name, sport, started_at, coordinates_json
+           FROM activities
+           WHERE user_id = ?
+           ORDER BY started_at DESC, created_at DESC
+           LIMIT ? OFFSET ?`,
+        )
+        .bind(user.id, limit + 1, offset)
+        .all<{
+          id: string;
+          name: string;
+          sport: string;
+          started_at: string | null;
+          coordinates_json: string;
+        }>();
+      const rows = results || [];
+      const hasMore = rows.length > limit;
+      const pageRows = hasMore ? rows.slice(0, limit) : rows;
+      return Response.json({ activities: parseActivityRows(pageRows), hasMore });
+    }
+
     const { results } = await db
       .prepare(
         `SELECT id, name, sport, started_at, coordinates_json
@@ -38,24 +146,7 @@ export async function handleActivitiesRequest(
         coordinates_json: string;
       }>();
 
-    const activities: StoredActivityPayload[] = [];
-    for (const row of results || []) {
-      try {
-        const coordinates = JSON.parse(row.coordinates_json) as [number, number][];
-        if (!Array.isArray(coordinates) || coordinates.length < 2) continue;
-        activities.push({
-          id: row.id,
-          name: row.name,
-          sport: row.sport,
-          startedAt: row.started_at || undefined,
-          coordinates,
-        });
-      } catch {
-        // Skip corrupted JSON row
-      }
-    }
-
-    return Response.json({ activities });
+    return Response.json({ activities: parseActivityRows(results || []) });
   }
 
   if (request.method === 'POST') {

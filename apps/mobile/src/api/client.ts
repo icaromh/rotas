@@ -1,7 +1,12 @@
 import * as SecureStore from 'expo-secure-store';
 import type { BboxTuple, LocalActivity } from '@rotas/core';
 import { API_BASE } from './config';
-import { loadPendingActivities, markActivitiesSynced, saveLocalActivities } from '../storage/db';
+import {
+  loadLocalActivities,
+  loadPendingActivities,
+  markActivitiesSynced,
+  saveLocalActivities,
+} from '../storage/db';
 
 const TOKEN_KEY = 'rotas_bearer_token';
 const USER_KEY = 'rotas_cached_user';
@@ -129,9 +134,23 @@ export async function logoutMobile(): Promise<void> {
   await setCachedUser(null);
 }
 
-export async function fetchCloudActivities(): Promise<LocalActivity[]> {
-  const res = await apiFetch('/api/activities');
-  if (!res.ok) throw new Error('Failed to load cloud activities.');
+const DOWNLOAD_BATCH_SIZE = 40;
+
+export async function fetchCloudActivityIds(): Promise<string[]> {
+  const res = await apiFetch('/api/activities?ids_only=1');
+  if (!res.ok) throw new Error('Failed to load cloud activity manifest.');
+  const data = (await res.json()) as { ids?: string[] };
+  return Array.isArray(data.ids) ? data.ids : [];
+}
+
+export async function fetchCloudActivitiesBatch(ids: string[]): Promise<LocalActivity[]> {
+  if (ids.length === 0) return [];
+  const res = await apiFetch('/api/activities/batch', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
+  if (!res.ok) throw new Error('Failed to load cloud activities batch.');
   const data = (await res.json()) as { activities?: any[] };
   return (data.activities || []).map((a) => ({
     id: a.id,
@@ -141,6 +160,16 @@ export async function fetchCloudActivities(): Promise<LocalActivity[]> {
     coordinates: a.coordinates,
     syncStatus: 'synced' as const,
   }));
+}
+
+export async function fetchCloudActivities(): Promise<LocalActivity[]> {
+  const ids = await fetchCloudActivityIds();
+  const out: LocalActivity[] = [];
+  for (let i = 0; i < ids.length; i += DOWNLOAD_BATCH_SIZE) {
+    const chunk = await fetchCloudActivitiesBatch(ids.slice(i, i + DOWNLOAD_BATCH_SIZE));
+    out.push(...chunk);
+  }
+  return out;
 }
 
 export async function uploadActivities(activities: LocalActivity[]): Promise<number> {
@@ -186,9 +215,26 @@ export async function syncPendingActivitiesToCloud(): Promise<{
 
 export async function refreshAndCacheActivities(): Promise<LocalActivity[]> {
   await syncPendingActivitiesToCloud();
-  const cloud = await fetchCloudActivities();
-  await saveLocalActivities(cloud, 'synced');
-  return cloud;
+  const local = await loadLocalActivities();
+  const localIds = new Set(local.map((a) => a.id));
+
+  // Lightweight delta check: only download activities missing from local SQLite, in safe 40-item batches
+  const cloudIds = await fetchCloudActivityIds();
+  const missingIds = cloudIds.filter((id) => !localIds.has(id));
+
+  if (missingIds.length === 0) {
+    return local;
+  }
+
+  for (let i = 0; i < missingIds.length; i += DOWNLOAD_BATCH_SIZE) {
+    const batchIds = missingIds.slice(i, i + DOWNLOAD_BATCH_SIZE);
+    const batch = await fetchCloudActivitiesBatch(batchIds);
+    if (batch.length > 0) {
+      await saveLocalActivities(batch, 'synced');
+    }
+  }
+
+  return loadLocalActivities();
 }
 
 export async function fetchRoadNetworkBbox(
