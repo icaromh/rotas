@@ -80,6 +80,7 @@ export default function LiveScreen() {
   const livePaused = useMobileStore((s) => s.livePaused);
   const setLivePaused = useMobileStore((s) => s.setLivePaused);
   const livePosition = useMobileStore((s) => s.livePosition);
+  const lastKnownCenter = useMobileStore((s) => s.lastKnownCenter);
   const setLivePosition = useMobileStore((s) => s.setLivePosition);
   const liveTrail = useMobileStore((s) => s.liveTrail);
   const liveStartedAt = useMobileStore((s) => s.liveStartedAt);
@@ -105,13 +106,15 @@ export default function LiveScreen() {
   const [isLayersOpen, setIsLayersOpen] = useState(false);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
 
-  // Immediately center map on GPS when entering the Live tab
+  // If GPS wasn't already locked during the splash screen, fetch it quietly now
+  const hadInitialFixRef = useRef(livePosition !== null);
   useEffect(() => {
+    if (hadInitialFixRef.current) return;
     let cancelled = false;
     void getCurrentFix().then((fix) => {
       if (cancelled || !fix) return;
       setLivePosition(fix);
-      setFocusTarget({ lat: fix.lat, lng: fix.lng, zoom: 16.5, nonce: Date.now() });
+      setFocusTarget({ lat: fix.lat, lng: fix.lng, zoom: 14.5, nonce: Date.now() });
     });
     return () => {
       cancelled = true;
@@ -132,7 +135,7 @@ export default function LiveScreen() {
       setFocusTarget({
         lat: fix.lat,
         lng: fix.lng,
-        zoom: liveExplore ? 17 : 16.5,
+        zoom: liveExplore ? 16 : 14.8,
         nonce: Date.now(),
       });
     } finally {
@@ -414,6 +417,12 @@ export default function LiveScreen() {
         activities={activities}
         liveTrail={liveTrail}
         livePosition={livePosition}
+        centerCoord={
+          livePosition
+            ? [livePosition.lng, livePosition.lat]
+            : (lastKnownCenter ?? [2.1686, 41.3874])
+        }
+        initialZoom={14.5}
         completedRoute={
           liveExplore && activeLiveRoute && navStatus
             ? activeLiveRoute.path.slice(0, navStatus.snappedIdx + 1)

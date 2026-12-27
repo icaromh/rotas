@@ -129,7 +129,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       onMapPress,
       onCenterChange,
       centerCoord = [2.1686, 41.3874],
-      initialZoom = 15.5,
+      initialZoom = 14.5,
     },
     ref,
   ) => {
@@ -213,7 +213,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
     const initialViewState = useMemo<MapViewState>(
       () => ({
         center: centerCoord,
-        zoom: 15.5,
+        zoom: initialZoom,
         bearing: 0,
         pitch: 0,
       }),
@@ -581,7 +581,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             center={
               isLiveRecording && livePosition ? [livePosition.lng, livePosition.lat] : undefined
             }
-            zoom={isLiveRecording ? 17 : undefined}
+            zoom={isLiveRecording ? 16 : undefined}
             pitch={isLiveRecording ? 45 : 0}
             bearing={
               isLiveRecording && typeof livePosition?.heading === 'number'
