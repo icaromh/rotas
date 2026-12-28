@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.38.0] - 2026-12-28
+### Changed
+- **Hide City Labels Under Fog of War & Dashed Current-City Boundary (`apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:
+  - Hid `place-name` city/neighborhood map labels whenever Fog of War is active so the fog veil stays clean.
+  - Rendered the boundary of the city containing your GPS pin as a crisp dashed outline on top of the Fog of War (resolved offline from cached cities first, with edge-cached Overture fallback) so you can see your city limits and explored progress through the fog.
+
 ## [2.37.0] - 2026-12-28
 ### Changed
 - **Shared Map Camera Across All Tabs & Isolated Progress Layers (`apps/mobile/src/store/useMobileStore.ts`, `apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/app/(tabs)/analytics.tsx`)**:

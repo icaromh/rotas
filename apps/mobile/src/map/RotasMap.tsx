@@ -25,7 +25,9 @@ const MAP_SPRITE_IMAGES = {
   'user-beam': require('../../assets/map/user-beam.png'),
   'nav-arrow': require('../../assets/map/nav-arrow.png'),
 };
-import { CLASSIC_VECTOR_STYLE, type LocalActivity } from '@rotas/core';
+import { CLASSIC_VECTOR_STYLE, pointInGeometry, type LocalActivity } from '@rotas/core';
+import { API_BASE } from '../api/config';
+import { loadCachedCities } from '../storage/db';
 import {
   getTrackTileUrlTemplate,
   isNativeFogTilesAvailable,
@@ -290,6 +292,8 @@ const LiveUserLayer = React.memo(function LiveUserLayer({
 });
 
 let nextMapInstanceId = 0;
+let lastCityBoundaryLookupKey = '';
+let cityBoundaryLookupInFlight = false;
 
 export const RotasMap = forwardRef<RotasMapRef, Props>(
   (
@@ -347,6 +351,9 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
     const stravaOpacity = useMobileStore((s) => s.stravaOpacity);
     const sharedMapCamera = useMobileStore((s) => s.sharedMapCamera);
     const setSharedMapCamera = useMobileStore((s) => s.setSharedMapCamera);
+    const lastKnownCenter = useMobileStore((s) => s.lastKnownCenter);
+    const currentCityBoundary = useMobileStore((s) => s.currentCityBoundary);
+    const setCurrentCityBoundary = useMobileStore((s) => s.setCurrentCityBoundary);
     const lastAppliedCamSeqRef = useRef<number>(sharedMapCamera?.seq ?? 0);
     const lastPublishedCamRef = useRef<{
       lng: number;
@@ -628,6 +635,88 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
         .catch(() => {});
     }, [compassMode, deviceHeading, isLiveRecording]);
 
+    // Resolve the city boundary containing the user's GPS pin so it renders as a dashed outline over Fog of War
+    const gpsLat = livePosition?.lat ?? (lastKnownCenter ? lastKnownCenter[1] : null);
+    const gpsLng = livePosition?.lng ?? (lastKnownCenter ? lastKnownCenter[0] : null);
+    useEffect(() => {
+      if (!fogEnabled || isAnalyticsMode || gpsLat === null || gpsLng === null) return;
+      if (
+        currentCityBoundary?.geometry &&
+        pointInGeometry(gpsLat, gpsLng, currentCityBoundary.geometry)
+      ) {
+        return;
+      }
+      const lookupKey = `${gpsLat.toFixed(3)},${gpsLng.toFixed(3)}`;
+      if (cityBoundaryLookupInFlight || lookupKey === lastCityBoundaryLookupKey) return;
+      cityBoundaryLookupInFlight = true;
+      lastCityBoundaryLookupKey = lookupKey;
+
+      let cancelled = false;
+      void (async () => {
+        try {
+          // 1. Fast offline lookup from locally cached city boundaries
+          const cached = await loadCachedCities().catch(() => []);
+          for (const row of cached) {
+            if (row.geometry && pointInGeometry(gpsLat, gpsLng, row.geometry)) {
+              if (!cancelled) {
+                setCurrentCityBoundary({ name: row.divisionName, geometry: row.geometry });
+              }
+              return;
+            }
+          }
+
+          // 2. Fallback to edge-cached Overture city polygons (~120ms)
+          const pad = 0.02;
+          const res = await fetch(`${API_BASE}/api/neighborhoods`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              bbox: [gpsLat - pad, gpsLng - pad, gpsLat + pad, gpsLng + pad],
+              mode: 'cities',
+            }),
+          }).catch(() => null);
+          if (!res || !res.ok || cancelled) return;
+          const json = (await res.json()) as { features?: any[] };
+          for (const feat of json.features || []) {
+            const geom = feat?.geometry;
+            if (
+              geom &&
+              (geom.type === 'Polygon' || geom.type === 'MultiPolygon') &&
+              pointInGeometry(gpsLat, gpsLng, geom)
+            ) {
+              const name = String(feat.properties?.name || '').trim();
+              if (!cancelled) {
+                setCurrentCityBoundary({ name, geometry: geom });
+              }
+              return;
+            }
+          }
+        } finally {
+          cityBoundaryLookupInFlight = false;
+        }
+      })();
+
+      return () => {
+        cancelled = true;
+      };
+    }, [fogEnabled, isAnalyticsMode, gpsLat, gpsLng, currentCityBoundary, setCurrentCityBoundary]);
+
+    const currentCityBoundaryGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+      if (!fogEnabled || isAnalyticsMode || !currentCityBoundary?.geometry) {
+        return { type: 'FeatureCollection', features: [] };
+      }
+      return {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: { name: currentCityBoundary.name },
+            geometry: currentCityBoundary.geometry,
+          },
+        ],
+      };
+    }, [fogEnabled, isAnalyticsMode, currentCityBoundary]);
+
     // Sync camera to the shared map location whenever this tab gains focus (Record <-> Planner <-> Progress)
     useEffect(() => {
       if (!isFocused || isLiveRecording || !sharedMapCamera || !cameraRef.current) return;
@@ -676,7 +765,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
           hiddenIds.add(id),
         );
       }
-      if (isAnalyticsMode) {
+      if (isAnalyticsMode || fogEnabled) {
         hiddenIds.add('place-name');
       }
 
@@ -1165,6 +1254,28 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
               />
             </RasterSource>
           )}
+
+          <GeoJSONSource id="fog-current-city" data={currentCityBoundaryGeoJson}>
+            <Layer
+              id="fog-current-city-halo"
+              type="line"
+              paint={{
+                'line-color': '#0f172a',
+                'line-width': 4.2,
+                'line-opacity': 0.45,
+              }}
+            />
+            <Layer
+              id="fog-current-city-dash"
+              type="line"
+              paint={{
+                'line-color': '#f8fafc',
+                'line-width': 2.2,
+                'line-opacity': 0.92,
+                'line-dasharray': [4, 3],
+              }}
+            />
+          </GeoJSONSource>
 
           {!useSkiaFog && (
             <GeoJSONSource id="gapfill-rings" data={gapFillGeoJson}>

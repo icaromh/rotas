@@ -60,6 +60,11 @@ export interface SharedMapCamera {
   seq: number;
 }
 
+export interface CurrentCityBoundary {
+  name: string;
+  geometry: { type: 'Polygon' | 'MultiPolygon'; coordinates: any };
+}
+
 export type SportMode = 'walk' | 'run' | 'bike';
 
 interface MobileStore {
@@ -89,6 +94,7 @@ interface MobileStore {
   livePosition: LivePosition | null;
   lastKnownCenter: [number, number] | null; // [lng, lat] persisted across launches
   sharedMapCamera: SharedMapCamera | null;
+  currentCityBoundary: CurrentCityBoundary | null;
   liveTrail: LiveTrailPoint[];
   liveStartedAt: string | null;
   liveDistanceKm: number;
@@ -126,6 +132,7 @@ interface MobileStore {
   setLivePaused: (paused: boolean) => void;
   setLivePosition: (pos: LivePosition | null) => void;
   setSharedMapCamera: (cam: Omit<SharedMapCamera, 'seq'>) => void;
+  setCurrentCityBoundary: (boundary: CurrentCityBoundary | null) => void;
   appendLivePoint: (pt: LiveTrailPoint) => void;
   restoreLiveSession: (startedAt: string, points: LiveTrailPoint[]) => void;
   clearLiveSession: () => void;
@@ -173,6 +180,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
   livePosition: null,
   lastKnownCenter: null,
   sharedMapCamera: null,
+  currentCityBoundary: null,
   liveTrail: [],
   liveStartedAt: null,
   liveDistanceKm: 0,
@@ -359,6 +367,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
         seq: (state.sharedMapCamera?.seq ?? 0) + 1,
       },
     })),
+  setCurrentCityBoundary: (currentCityBoundary) => set({ currentCityBoundary }),
   setLivePosition: (livePosition) => {
     if (livePosition) {
       set({ livePosition, lastKnownCenter: [livePosition.lng, livePosition.lat] });
