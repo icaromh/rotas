@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [2.36.0] - 2026-12-28
+### Added
+- **Interactive Multi-Waypoint Route Builder (`apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/src/routing/mobilePlanner.ts`, `apps/mobile/src/map/RotasMap.tsx`, `worker/planner.ts`)**:
+  - Upgraded **Navigate** mode to support chaining up to 10 waypoints (`A → B → C → ...`) via map taps or search, routing each new leg live on the map with lettered pins, **Undo**, **Loop**, and **Clear** controls, plus multi-leg `waypoints[]` support on `/api/plan`.
+- **Configurable Footpath & Sidewalk Routing + Automatic Fallback (`worker/overture.ts`, `worker/planner.ts`, `apps/mobile/src/store/useMobileStore.ts`, `apps/mobile/app/(tabs)/settings.tsx`, locales)**:
+  - Walking mode now automatically includes true pedestrian alleys and plazas (`footway`/`path` where `subclass` is not `sidewalk` or `crosswalk`) so old-town areas like Barri Gòtic route cleanly without duplicating avenue sidewalks.
+  - Added an **"Include footpaths & sidewalks"** (`includeFootways`) toggle in Planner preferences and Settings, plus automatic walk-mode footpath fallback (`usedFootwayFallback`) when a pedestrian-only area has no regular streets.
+- **Future Ideas Roadmap (`docs/ROADMAP_FUTURE_IDEAS.md`)**:
+  - Documented planned future initiatives: Friends & QR/card invite sharing, secret Fog-gated map treasures, Strava-style weekly streaks, Apple Developer / TestFlight beta, Android feasibility & Kotlin tile-server porting, and Web PWA feature parity.
+### Changed
+- **Sidewalk-to-Street Completion Credit (`packages/core/src/divisionCoverage.ts`, `src/utils/divisionCoverage.ts`)**:
+  - Raised default street-matching tolerance from `24 m` to `28 m` so walking on the sidewalk of wide avenues (e.g., Gran Via, Diagonal) reliably credits the street.
+- **Regression Tests (`tests/overture.test.ts`, `tests/planner.test.ts`, `tests/divisionCoverage.test.ts`)**:
+  - Added automated regression tests covering pedestrian vs. sidewalk filtering, `includeFootways`, automatic footpath fallback, multi-waypoint `A → B → C` stitching, and wide-avenue sidewalk completion credit.
+
 ## [2.35.1] - 2026-12-27
 ### Changed
 - **Fix HTTP 503 CPU/RAM Crashes on Route Planning (`migrations/0004_activities_bbox.sql`, `worker/planner.ts`, `worker/activities.ts`, `apps/mobile/src/routing/mobilePlanner.ts`, `tests/oomGuardrails.test.ts`)**:

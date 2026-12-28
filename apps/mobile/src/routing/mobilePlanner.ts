@@ -15,6 +15,7 @@ export interface PlannedRouteResult {
   estimatedMinutes: number;
   newKm: number;
   repeatKm: number;
+  usedFootwayFallback?: boolean;
 }
 
 export const MAX_PLAN_DISTANCE_KM = 20;
@@ -128,6 +129,7 @@ async function requestBackendPlan(
     estimatedMinutes: data.estimatedMinutes ?? 1,
     newKm: data.newKm ?? 0,
     repeatKm: data.repeatKm ?? 0,
+    usedFootwayFallback: Boolean(data.usedFootwayFallback),
   };
 }
 
@@ -163,6 +165,7 @@ export async function generateGapFillRoute(options: {
       safety: prefs.safetyPreference,
       avoidCompleted: prefs.avoidCompleted,
       closeLoop: prefs.closeLoop,
+      includeFootways: prefs.includeFootways,
       activityPaths: prefs.avoidCompleted ? clipActivitiesForBbox(activities, bbox) : [],
     },
     signal,
@@ -204,6 +207,7 @@ export async function generateAreaRoute(options: {
       safety: prefs.safetyPreference,
       avoidCompleted: prefs.avoidCompleted,
       closeLoop: prefs.closeLoop,
+      includeFootways: prefs.includeFootways,
       activityPaths: prefs.avoidCompleted
         ? clipActivitiesForBbox(activities, [minLat, minLng, maxLat, maxLng])
         : [],
@@ -239,6 +243,58 @@ export async function generateNavigationRoute(options: {
       startPoint: start,
       endPoint: destination,
       penaltyMultiplier: prefs.noveltyPenalty,
+      includeFootways: prefs.includeFootways,
+      activityPaths: clipActivitiesForBbox(prefs.activities, bbox),
+    },
+    signal,
+  );
+  if (sport === 'run' && res.distanceKm > 0) {
+    return { ...res, estimatedMinutes: Math.max(1, Math.round((res.distanceKm / 10) * 60)) };
+  }
+  return res;
+}
+
+export async function generateMultiWaypointRoute(options: {
+  waypoints: LatLngPoint[];
+  sport: 'walk' | 'run' | 'bike';
+  closeLoop?: boolean;
+  signal?: AbortSignal;
+}): Promise<PlannedRouteResult> {
+  const { waypoints, sport, closeLoop = false, signal } = options;
+  if (waypoints.length < 2) {
+    throw new Error('Add at least 2 waypoints to build a route.');
+  }
+  const prefs = useMobileStore.getState();
+  const effectiveWaypoints =
+    closeLoop && waypoints.length >= 2 ? [...waypoints, waypoints[0]] : waypoints;
+
+  let minLat = 90;
+  let maxLat = -90;
+  let minLng = 180;
+  let maxLng = -180;
+  for (const p of effectiveWaypoints) {
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lng < minLng) minLng = p.lng;
+    if (p.lng > maxLng) maxLng = p.lng;
+  }
+  const pad = 0.008;
+  const bbox: [number, number, number, number] = [
+    minLat - pad,
+    minLng - pad,
+    maxLat + pad,
+    maxLng + pad,
+  ];
+
+  const res = await requestBackendPlan(
+    {
+      requestType: 'navigate_ab',
+      mode: sport === 'run' ? 'walk' : sport,
+      startPoint: effectiveWaypoints[0],
+      endPoint: effectiveWaypoints[effectiveWaypoints.length - 1],
+      waypoints: effectiveWaypoints,
+      penaltyMultiplier: prefs.noveltyPenalty,
+      includeFootways: prefs.includeFootways,
       activityPaths: clipActivitiesForBbox(prefs.activities, bbox),
     },
     signal,

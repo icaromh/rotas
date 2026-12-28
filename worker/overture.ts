@@ -69,6 +69,7 @@ export interface RoadQueryRequest {
   bbox: [number, number, number, number];
   mode: 'bike' | 'walk';
   safety: 'any' | 'safe' | 'strict';
+  includeFootways?: boolean;
 }
 
 export interface OsmNodeElement {
@@ -193,6 +194,9 @@ const WALK_CLASSES = new Set([
   'pedestrian',
 ]);
 
+const WALK_FOOTWAY_CLASSES = new Set(['footway', 'path']);
+const WALK_EXCLUDED_SUBCLASSES = new Set(['sidewalk', 'crosswalk']);
+
 /**
  * Returns true if an Overture transportation segment matches the requested mode & safety filter.
  */
@@ -200,6 +204,7 @@ export function matchesRoadFilter(
   properties: Record<string, unknown>,
   mode: 'bike' | 'walk',
   safety: 'any' | 'safe' | 'strict',
+  includeFootways = false,
 ): boolean {
   if (properties.subtype !== 'road') return false;
   const roadClass = String(properties.class || '');
@@ -214,7 +219,18 @@ export function matchesRoadFilter(
     return BIKE_ANY_CLASSES.has(roadClass);
   }
 
-  return WALK_CLASSES.has(roadClass);
+  if (WALK_CLASSES.has(roadClass)) return true;
+
+  if (includeFootways) {
+    return roadClass === 'footway' || roadClass === 'path' || roadClass === 'steps';
+  }
+
+  if (WALK_FOOTWAY_CLASSES.has(roadClass)) {
+    const subclass = String(properties.subclass || '').toLowerCase();
+    return !WALK_EXCLUDED_SUBCLASSES.has(subclass);
+  }
+
+  return false;
 }
 
 /**
@@ -294,6 +310,7 @@ export function buildOsmElementsFromTiles(
   bbox: [number, number, number, number],
   mode: 'bike' | 'walk',
   safety: 'any' | 'safe' | 'strict',
+  includeFootways = false,
 ): (OsmNodeElement | OsmWayElement)[] {
   const [minLat, minLng, maxLat, maxLng] = bbox;
 
@@ -326,7 +343,7 @@ export function buildOsmElementsFromTiles(
       const feature = segmentLayer.feature(i);
       const props = feature.properties as Record<string, unknown>;
 
-      if (!matchesRoadFilter(props, mode, safety)) continue;
+      if (!matchesRoadFilter(props, mode, safety, includeFootways)) continue;
 
       const geojson = feature.toGeoJSON(tile.x, tile.y, tile.z);
       const lines: number[][][] =
@@ -416,7 +433,13 @@ export async function fetchRoadGraphFromOverture(
     (t): t is { z: number; x: number; y: number; data: ArrayBuffer } => t !== null,
   );
 
-  const elements = buildOsmElementsFromTiles(validTiles, req.bbox, req.mode, req.safety);
+  const elements = buildOsmElementsFromTiles(
+    validTiles,
+    req.bbox,
+    req.mode,
+    req.safety,
+    req.includeFootways === true,
+  );
 
   return {
     elements,
@@ -462,6 +485,7 @@ export async function handleRoadsRequest(
     const mode: 'bike' | 'walk' = body.mode === 'walk' ? 'walk' : 'bike';
     const safety: 'any' | 'safe' | 'strict' =
       body.safety === 'safe' || body.safety === 'strict' ? body.safety : 'any';
+    const includeFootways = body.includeFootways === true;
 
     // Quantize bbox to 4 decimal places (~11m) for better edge cache hit rates
     const quantizedBbox = body.bbox.map((v) => Math.round(v * 1e4) / 1e4) as [
@@ -472,7 +496,7 @@ export async function handleRoadsRequest(
     ];
 
     const cacheKey = new Request(
-      `https://rotas-roads-cache.internal/v1/${mode}/${safety}/${quantizedBbox.join(',')}`,
+      `https://rotas-roads-cache.internal/v2/${mode}/${safety}/${includeFootways ? 'fw1' : 'fw0'}/${quantizedBbox.join(',')}`,
       { method: 'GET' },
     );
 
@@ -490,6 +514,7 @@ export async function handleRoadsRequest(
       bbox: quantizedBbox,
       mode,
       safety,
+      includeFootways,
     });
 
     const payload = JSON.stringify(graph);

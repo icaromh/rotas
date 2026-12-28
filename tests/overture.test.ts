@@ -25,20 +25,97 @@ describe('worker/overture helpers', () => {
     });
 
     it('filters bike strict mode to cycleways only', () => {
-      expect(matchesRoadFilter({ subtype: 'road', class: 'cycleway' }, 'bike', 'strict')).toBe(true);
-      expect(matchesRoadFilter({ subtype: 'road', class: 'residential' }, 'bike', 'strict')).toBe(false);
+      expect(matchesRoadFilter({ subtype: 'road', class: 'cycleway' }, 'bike', 'strict')).toBe(
+        true,
+      );
+      expect(matchesRoadFilter({ subtype: 'road', class: 'residential' }, 'bike', 'strict')).toBe(
+        false,
+      );
     });
 
     it('filters bike safe mode to exclude primary roads', () => {
       expect(matchesRoadFilter({ subtype: 'road', class: 'primary' }, 'bike', 'safe')).toBe(false);
       expect(matchesRoadFilter({ subtype: 'road', class: 'secondary' }, 'bike', 'safe')).toBe(true);
-      expect(matchesRoadFilter({ subtype: 'road', class: 'residential' }, 'bike', 'safe')).toBe(true);
+      expect(matchesRoadFilter({ subtype: 'road', class: 'residential' }, 'bike', 'safe')).toBe(
+        true,
+      );
     });
 
     it('allows primary roads in bike any mode and walk mode', () => {
       expect(matchesRoadFilter({ subtype: 'road', class: 'primary' }, 'bike', 'any')).toBe(true);
       expect(matchesRoadFilter({ subtype: 'road', class: 'primary' }, 'walk', 'any')).toBe(true);
       expect(matchesRoadFilter({ subtype: 'road', class: 'cycleway' }, 'walk', 'any')).toBe(false);
+    });
+
+    it('includes pedestrian, living_street, and non-sidewalk footways/paths in walk mode by default', () => {
+      expect(matchesRoadFilter({ subtype: 'road', class: 'pedestrian' }, 'walk', 'any')).toBe(true);
+      expect(matchesRoadFilter({ subtype: 'road', class: 'living_street' }, 'walk', 'any')).toBe(
+        true,
+      );
+      expect(matchesRoadFilter({ subtype: 'road', class: 'footway' }, 'walk', 'any')).toBe(true);
+      expect(
+        matchesRoadFilter({ subtype: 'road', class: 'footway', subclass: 'alley' }, 'walk', 'any'),
+      ).toBe(true);
+      expect(matchesRoadFilter({ subtype: 'road', class: 'path' }, 'walk', 'any')).toBe(true);
+
+      // Exclude sidewalks, crosswalks, and steps by default
+      expect(
+        matchesRoadFilter(
+          { subtype: 'road', class: 'footway', subclass: 'sidewalk' },
+          'walk',
+          'any',
+        ),
+      ).toBe(false);
+      expect(
+        matchesRoadFilter(
+          { subtype: 'road', class: 'footway', subclass: 'crosswalk' },
+          'walk',
+          'any',
+        ),
+      ).toBe(false);
+      expect(
+        matchesRoadFilter({ subtype: 'road', class: 'path', subclass: 'sidewalk' }, 'walk', 'any'),
+      ).toBe(false);
+      expect(matchesRoadFilter({ subtype: 'road', class: 'steps' }, 'walk', 'any')).toBe(false);
+    });
+
+    it('includes sidewalks, crosswalks, paths, and steps in walk mode when includeFootways is true', () => {
+      expect(
+        matchesRoadFilter(
+          { subtype: 'road', class: 'footway', subclass: 'sidewalk' },
+          'walk',
+          'any',
+          true,
+        ),
+      ).toBe(true);
+      expect(
+        matchesRoadFilter(
+          { subtype: 'road', class: 'footway', subclass: 'crosswalk' },
+          'walk',
+          'any',
+          true,
+        ),
+      ).toBe(true);
+      expect(
+        matchesRoadFilter(
+          { subtype: 'road', class: 'path', subclass: 'sidewalk' },
+          'walk',
+          'any',
+          true,
+        ),
+      ).toBe(true);
+      expect(matchesRoadFilter({ subtype: 'road', class: 'steps' }, 'walk', 'any', true)).toBe(
+        true,
+      );
+      // Bike mode still excludes footway/steps even if includeFootways is true
+      expect(
+        matchesRoadFilter(
+          { subtype: 'road', class: 'footway', subclass: 'sidewalk' },
+          'bike',
+          'any',
+          true,
+        ),
+      ).toBe(false);
     });
   });
 

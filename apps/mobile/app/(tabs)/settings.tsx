@@ -58,6 +58,8 @@ export default function SettingsScreen() {
   const setAvoidCompleted = useMobileStore((s) => s.setAvoidCompleted);
   const closeLoop = useMobileStore((s) => s.closeLoop);
   const setCloseLoop = useMobileStore((s) => s.setCloseLoop);
+  const includeFootways = useMobileStore((s) => s.includeFootways);
+  const setIncludeFootways = useMobileStore((s) => s.setIncludeFootways);
   const fogMode = useMobileStore((s) => s.fogMode);
   const setFogMode = useMobileStore((s) => s.setFogMode);
   const voiceGuidance = useMobileStore((s) => s.voiceGuidance);
@@ -526,6 +528,19 @@ export default function SettingsScreen() {
                   <Switch
                     value={closeLoop}
                     onValueChange={setCloseLoop}
+                    trackColor={{ true: '#4a6b46' }}
+                  />
+                </View>
+
+                <View style={styles.divider} />
+                <View style={styles.switchRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>{t('preferences.includeFootways')}</Text>
+                    <Text style={styles.helpText}>{t('preferences.includeFootwaysHelp')}</Text>
+                  </View>
+                  <Switch
+                    value={includeFootways}
+                    onValueChange={setIncludeFootways}
                     trackColor={{ true: '#4a6b46' }}
                   />
                 </View>

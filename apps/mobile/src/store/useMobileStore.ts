@@ -66,6 +66,7 @@ interface MobileStore {
   safetyPreference: 'any' | 'safe' | 'strict';
   avoidCompleted: boolean;
   closeLoop: boolean;
+  includeFootways: boolean;
   stravaColor: string;
   stravaOpacity: number;
   mapTheme: 'classic' | 'minimal' | 'dark' | 'fantasy';
@@ -100,6 +101,7 @@ interface MobileStore {
   setSafetyPreference: (pref: 'any' | 'safe' | 'strict') => void;
   setAvoidCompleted: (avoid: boolean) => void;
   setCloseLoop: (loop: boolean) => void;
+  setIncludeFootways: (include: boolean) => void;
   setStravaColor: (color: string) => void;
   setStravaOpacity: (opacity: number) => void;
   setMapTheme: (theme: 'classic' | 'minimal' | 'dark' | 'fantasy') => void;
@@ -146,6 +148,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
   safetyPreference: 'safe',
   avoidCompleted: true,
   closeLoop: true,
+  includeFootways: false,
   stravaColor: '#f97316',
   stravaOpacity: 0.8,
   mapTheme: 'classic',
@@ -207,6 +210,10 @@ export const useMobileStore = create<MobileStore>((set) => ({
     set({ closeLoop });
     void savePref('closeLoop', String(closeLoop)).catch(() => {});
   },
+  setIncludeFootways: (includeFootways) => {
+    set({ includeFootways });
+    void savePref('includeFootways', String(includeFootways)).catch(() => {});
+  },
   setStravaColor: (stravaColor) => {
     set({ stravaColor });
     void savePref('stravaColor', stravaColor).catch(() => {});
@@ -267,6 +274,8 @@ export const useMobileStore = create<MobileStore>((set) => ({
       avoidCompleted:
         prefs.avoidCompleted !== undefined ? prefs.avoidCompleted === 'true' : s.avoidCompleted,
       closeLoop: prefs.closeLoop !== undefined ? prefs.closeLoop === 'true' : s.closeLoop,
+      includeFootways:
+        prefs.includeFootways !== undefined ? prefs.includeFootways === 'true' : s.includeFootways,
       stravaColor: prefs.stravaColor || s.stravaColor,
       stravaOpacity:
         prefs.stravaOpacity !== undefined && Number.isFinite(Number(prefs.stravaOpacity))

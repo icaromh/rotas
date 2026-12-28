@@ -9,6 +9,10 @@ import {
   splitBboxIntoRoadChunks,
   type PolygonGeometry,
 } from '../src/utils/divisionCoverage';
+import {
+  computeDivisionCoverage as computeCoreDivisionCoverage,
+  createDivisionCoverageAccumulator as createCoreDivisionCoverageAccumulator,
+} from '../packages/core/src/divisionCoverage';
 
 describe('divisionCoverage', () => {
   const polygon = [
@@ -22,8 +26,8 @@ describe('divisionCoverage', () => {
     elements: [
       { type: 'node', id: 1, lat: 41.387, lon: 2.168 },
       { type: 'node', id: 2, lat: 41.388, lon: 2.168 }, // street A (~111m)
-      { type: 'node', id: 3, lat: 41.387, lon: 2.170 },
-      { type: 'node', id: 4, lat: 41.388, lon: 2.170 }, // street B (~111m, ~167m east)
+      { type: 'node', id: 3, lat: 41.387, lon: 2.17 },
+      { type: 'node', id: 4, lat: 41.388, lon: 2.17 }, // street B (~111m, ~167m east)
       { type: 'way', id: 10, nodes: [1, 2], tags: {} },
       { type: 'way', id: 11, nodes: [3, 4], tags: {} },
     ],
@@ -54,7 +58,14 @@ describe('divisionCoverage', () => {
   it('extractOuterRing extracts coordinates from Polygon geometry', () => {
     const ring = extractOuterRing({
       type: 'Polygon',
-      coordinates: [[[2.16, 41.38], [2.17, 41.38], [2.17, 41.39], [2.16, 41.38]]],
+      coordinates: [
+        [
+          [2.16, 41.38],
+          [2.17, 41.38],
+          [2.17, 41.39],
+          [2.16, 41.38],
+        ],
+      ],
     });
     expect(ring).toHaveLength(4);
     expect(ring[0]).toEqual({ lat: 41.38, lng: 2.16 });
@@ -80,8 +91,8 @@ describe('divisionCoverage', () => {
       elements: [
         { type: 'node', id: 100, lat: 41.388, lon: 2.168 },
         { type: 'node', id: 101, lat: 41.387, lon: 2.168 },
-        { type: 'node', id: 102, lat: 41.387, lon: 2.170 },
-        { type: 'node', id: 103, lat: 41.388, lon: 2.170 },
+        { type: 'node', id: 102, lat: 41.387, lon: 2.17 },
+        { type: 'node', id: 103, lat: 41.388, lon: 2.17 },
         { type: 'way', id: 1, nodes: [100, 101], tags: {} },
         { type: 'way', id: 2, nodes: [102, 103], tags: {} },
       ],
@@ -103,13 +114,31 @@ describe('divisionCoverage', () => {
       coordinates: [
         [
           // Outer square
-          [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]],
+          [
+            [0, 0],
+            [10, 0],
+            [10, 10],
+            [0, 10],
+            [0, 0],
+          ],
           // Inner hole
-          [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]],
+          [
+            [4, 4],
+            [6, 4],
+            [6, 6],
+            [4, 6],
+            [4, 4],
+          ],
         ],
         [
           // Second island
-          [[20, 20], [22, 20], [22, 22], [20, 22], [20, 20]],
+          [
+            [20, 20],
+            [22, 20],
+            [22, 22],
+            [20, 22],
+            [20, 20],
+          ],
         ],
       ],
     };
@@ -142,5 +171,31 @@ describe('divisionCoverage', () => {
     const chunks = splitBboxIntoRoadChunks([41.32, 2.05, 41.47, 2.23], undefined, 4);
     expect(chunks.length).toBeGreaterThan(1);
     expect(chunks.length).toBeLessThanOrEqual(16);
+  });
+
+  it('credits a wide avenue centerline when walking parallel 23-24 m away on the sidewalk (default 28 m tolerance)', () => {
+    // At 41.3875°N, 0.000285° lng ≈ 23.8 m parallel offset from street A (lng 2.168)
+    const sidewalkTrack: [number, number][] = [
+      [41.387, 2.168285],
+      [41.388, 2.168285],
+    ];
+    const grid = buildActivitySegmentGrid([sidewalkTrack]);
+
+    // Default tolerance (28 m) credits street A in both packages/core and src/utils
+    const coreRes = computeCoreDivisionCoverage(polygon, roadData, grid);
+    expect(coreRes.coveredSegmentCount).toBe(1);
+    expect(coreRes.percentage).toBeCloseTo(50, 0);
+
+    const coreAcc = createCoreDivisionCoverageAccumulator(polygon, grid);
+    coreAcc.addRoadData(roadData);
+    expect(coreAcc.getResult().coveredSegmentCount).toBe(1);
+
+    const webRes = computeDivisionCoverage(polygon, roadData, grid);
+    expect(webRes.coveredSegmentCount).toBe(1);
+    expect(webRes.percentage).toBeCloseTo(50, 0);
+
+    // At the tighter 20 m tolerance, 23.8 m would not credit the street
+    const strictRes = computeCoreDivisionCoverage(polygon, roadData, grid, 20);
+    expect(strictRes.coveredSegmentCount).toBe(0);
   });
 });

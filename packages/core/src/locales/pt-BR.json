@@ -68,7 +68,9 @@
     "avoidCompleted": "Evitar ruas já percorridas",
     "avoidCompletedHelp": "Ignora ruas que você já percorreu nas suas atividades do Strava/GPX, usando-as apenas como ponte quando necessário.",
     "save": "Salvar ajustes",
-    "closeLoop": "Fechar circuito"
+    "closeLoop": "Fechar circuito",
+    "includeFootways": "Incluir calçadas e trilhas",
+    "includeFootwaysHelp": "Inclui caminhos de pedestres, vielas e trilhas de parques ao planejar rotas."
   },
   "about": {
     "title": "Sobre o Rotas",
@@ -435,7 +437,14 @@
     "routePreferences": "Preferências da rota",
     "exportSection": "Exportar e compartilhar",
     "exportGpx": "Exportar GPX",
-    "shareRouteLink": "Compartilhar link da rota"
+    "shareRouteLink": "Compartilhar link da rota",
+    "addStop": "Adicionar parada",
+    "stopsCount": "{{count}} paradas",
+    "tapMapToAddStop": "Toque no mapa para adicionar outra parada",
+    "undo": "Desfazer",
+    "closeLoopShort": "Circuito",
+    "maxStopsReached": "Máximo de 10 paradas atingido.",
+    "footwayFallbackUsed": "Caminhos de pedestres próximos foram incluídos para conectar esta rota."
   },
   "library": {
     "title": "Minhas rotas",

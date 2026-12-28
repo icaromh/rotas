@@ -68,7 +68,9 @@
     "avoidCompleted": "Avoid completed streets",
     "avoidCompletedHelp": "Skip streets you already walked or rode in your imported Strava/GPX activities, using them only as bridges when needed.",
     "save": "Save settings",
-    "closeLoop": "Close loop"
+    "closeLoop": "Close loop",
+    "includeFootways": "Include footpaths & sidewalks",
+    "includeFootwaysHelp": "Include pedestrian paths, alleys, and park trails when planning routes."
   },
   "about": {
     "title": "About Rotas",
@@ -435,7 +437,14 @@
     "routePreferences": "Route preferences",
     "exportSection": "Export & share",
     "exportGpx": "Export GPX",
-    "shareRouteLink": "Share route link"
+    "shareRouteLink": "Share route link",
+    "addStop": "Add stop",
+    "stopsCount": "{{count}} stops",
+    "tapMapToAddStop": "Tap map to add another stop",
+    "undo": "Undo",
+    "closeLoopShort": "Loop",
+    "maxStopsReached": "Maximum of 10 stops reached.",
+    "footwayFallbackUsed": "Included nearby footpaths to connect this route."
   },
   "library": {
     "title": "My routes",

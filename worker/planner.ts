@@ -14,6 +14,8 @@ export interface ApiPlanRequestBody {
   polygon?: LatLng[];
   startPoint?: LatLng;
   endPoint?: LatLng;
+  waypoints?: LatLng[];
+  includeFootways?: boolean;
   targetDistanceKm?: number;
   bufferMeters?: number;
   safety?: string;
@@ -25,6 +27,28 @@ export interface ApiPlanRequestBody {
 
 const MAX_POLYGON_DIAG_KM = 4.5;
 const MAX_NAVIGATE_STRAIGHT_KM = 16;
+const MIN_NAVIGATE_WAYPOINTS = 2;
+const MAX_NAVIGATE_WAYPOINTS = 12;
+
+function isValidLatLng(p: unknown): p is LatLng {
+  return (
+    Boolean(p) &&
+    typeof (p as LatLng).lat === 'number' &&
+    typeof (p as LatLng).lng === 'number' &&
+    Number.isFinite((p as LatLng).lat) &&
+    Number.isFinite((p as LatLng).lng)
+  );
+}
+
+function resolveNavigateWaypoints(body: ApiPlanRequestBody): LatLng[] | null {
+  if (Array.isArray(body.waypoints) && body.waypoints.length >= MIN_NAVIGATE_WAYPOINTS) {
+    return body.waypoints;
+  }
+  if (body.startPoint && body.endPoint) {
+    return [body.startPoint, body.endPoint];
+  }
+  return null;
+}
 
 function haversineKm(a: LatLng, b: LatLng): number {
   const R = 6371;
@@ -72,12 +96,28 @@ export function validatePlanRequest(body: ApiPlanRequestBody): string | null {
   }
 
   if (body.requestType === 'navigate_ab') {
-    if (!body.startPoint || !body.endPoint) {
+    if (body.waypoints !== undefined) {
+      if (
+        !Array.isArray(body.waypoints) ||
+        body.waypoints.length < MIN_NAVIGATE_WAYPOINTS ||
+        body.waypoints.length > MAX_NAVIGATE_WAYPOINTS
+      ) {
+        return `Waypoints must contain between ${MIN_NAVIGATE_WAYPOINTS} and ${MAX_NAVIGATE_WAYPOINTS} points for navigate_ab.`;
+      }
+      if (body.waypoints.some((pt) => !isValidLatLng(pt))) {
+        return 'Invalid waypoint coordinates for navigate_ab.';
+      }
+    } else if (!isValidLatLng(body.startPoint) || !isValidLatLng(body.endPoint)) {
       return 'Missing startPoint or endPoint for navigate_ab.';
     }
-    const straightKm = haversineKm(body.startPoint, body.endPoint);
-    if (straightKm > MAX_NAVIGATE_STRAIGHT_KM) {
-      return `Destination is too far (${straightKm.toFixed(1)} km straight-line; max route is ${MAX_PLAN_DISTANCE_KM} km).`;
+
+    const pts = resolveNavigateWaypoints(body)!;
+    let totalStraightKm = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      totalStraightKm += haversineKm(pts[i], pts[i + 1]);
+    }
+    if (totalStraightKm > MAX_NAVIGATE_STRAIGHT_KM) {
+      return `Destination is too far (${totalStraightKm.toFixed(1)} km straight-line; max route is ${MAX_PLAN_DISTANCE_KM} km).`;
     }
     return null;
   }
@@ -107,14 +147,22 @@ function computePlanBbox(
   body: ApiPlanRequestBody,
   polygon: LatLng[],
 ): [number, number, number, number] {
-  if (body.requestType === 'navigate_ab' && body.startPoint && body.endPoint) {
-    const pad = 0.008;
-    return [
-      Math.min(body.startPoint.lat, body.endPoint.lat) - pad,
-      Math.min(body.startPoint.lng, body.endPoint.lng) - pad,
-      Math.max(body.startPoint.lat, body.endPoint.lat) + pad,
-      Math.max(body.startPoint.lng, body.endPoint.lng) + pad,
-    ];
+  if (body.requestType === 'navigate_ab') {
+    const pts = resolveNavigateWaypoints(body);
+    if (pts && pts.length >= 2) {
+      let minLat = 90;
+      let maxLat = -90;
+      let minLng = 180;
+      let maxLng = -180;
+      for (const p of pts) {
+        if (p.lat < minLat) minLat = p.lat;
+        if (p.lat > maxLat) maxLat = p.lat;
+        if (p.lng < minLng) minLng = p.lng;
+        if (p.lng > maxLng) maxLng = p.lng;
+      }
+      const pad = 0.008;
+      return [minLat - pad, minLng - pad, maxLat + pad, maxLng + pad];
+    }
   }
   let minLat = 90;
   let maxLat = -90;
@@ -133,6 +181,7 @@ function computePlanBbox(
 function buildOverpassQueryForPlan(
   body: ApiPlanRequestBody,
   bboxArr: [number, number, number, number],
+  includeFootways = false,
 ): string {
   const [s, w, n, e] = bboxArr;
   const bbox = `${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)}`;
@@ -161,11 +210,12 @@ out body;`;
     }
   }
 
-  // Street centerlines only — excludes footway (sidewalks/crosswalks), service (driveways/parking),
-  // path, track, and steps so walking routes cover every street once instead of both sidewalks.
+  // Street centerlines only by default; optionally include footway|path|steps for walk fallback.
   const highwayFilter =
     body.mode === 'walk'
-      ? 'primary|secondary|tertiary|unclassified|residential|living_street|pedestrian'
+      ? includeFootways
+        ? 'primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|footway|path|steps'
+        : 'primary|secondary|tertiary|unclassified|residential|living_street|pedestrian'
       : 'primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|cycleway';
 
   const modeAccessGuard = body.mode === 'walk' ? '["foot"!="no"]' : '["bicycle"!="no"]';
@@ -308,6 +358,105 @@ async function loadUserActivityPaths(
   return paths;
 }
 
+function countRoadWays(data: { elements?: unknown[] } | null): number {
+  if (!data || !Array.isArray(data.elements)) return 0;
+  let ways = 0;
+  for (const el of data.elements) {
+    if (el && typeof el === 'object' && (el as { type?: unknown }).type === 'way') {
+      ways++;
+    }
+  }
+  return ways;
+}
+
+export function solveMultiWaypointNavigate(params: {
+  waypoints: LatLng[];
+  mode: 'bike' | 'walk';
+  overpassData: { elements?: unknown[] };
+  bufferMeters?: number;
+  safety?: string;
+  penaltyMultiplier?: number;
+  activityPaths?: [number, number][][];
+  maxDistanceKm?: number;
+}): {
+  type: 'success' | 'error';
+  code?: string;
+  message?: string;
+  path?: LatLng[];
+  distance?: number;
+  newDistance?: number;
+  repeatedDistance?: number;
+} {
+  const {
+    waypoints,
+    mode,
+    overpassData,
+    bufferMeters = 20,
+    safety = 'safe',
+    penaltyMultiplier = 5,
+    activityPaths = [],
+    maxDistanceKm = MAX_PLAN_DISTANCE_KM,
+  } = params;
+
+  const stitchedPath: LatLng[] = [];
+  let totalDistance = 0;
+  let totalNewDistance = 0;
+  let totalRepeatedDistance = 0;
+
+  for (let i = 0; i < waypoints.length - 1; i++) {
+    const leg = solvePlanRequest({
+      requestType: 'navigate_ab',
+      startPoint: waypoints[i],
+      endPoint: waypoints[i + 1],
+      mode,
+      overpassData,
+      bufferMeters,
+      safety,
+      avoidCompleted: true,
+      closeLoop: false,
+      penaltyMultiplier,
+      activityPaths,
+      maxDistanceKm,
+    });
+
+    if (leg.type === 'error' || !leg.path || leg.path.length < 2) {
+      return {
+        type: 'error',
+        code: leg.code,
+        message: leg.message || `Could not generate leg ${i + 1} of route.`,
+      };
+    }
+
+    for (const pt of leg.path) {
+      const prev = stitchedPath[stitchedPath.length - 1];
+      if (prev && Math.abs(prev.lat - pt.lat) < 1e-6 && Math.abs(prev.lng - pt.lng) < 1e-6) {
+        continue;
+      }
+      stitchedPath.push(pt);
+    }
+
+    totalDistance += leg.distance ?? 0;
+    totalNewDistance += leg.newDistance ?? 0;
+    totalRepeatedDistance += leg.repeatedDistance ?? 0;
+  }
+
+  if (maxDistanceKm && totalDistance > maxDistanceKm) {
+    return {
+      type: 'error',
+      code: 'TOO_LONG',
+      message: `Route exceeds the ${maxDistanceKm} km maximum (${totalDistance.toFixed(1)} km). Choose a closer destination.`,
+    };
+  }
+
+  return {
+    type: 'success',
+    path: stitchedPath,
+    distance: totalDistance,
+    newDistance: totalNewDistance,
+    repeatedDistance: totalRepeatedDistance,
+  };
+}
+
 export async function handlePlanRequest(
   request: Request,
   db: D1Database,
@@ -351,7 +500,9 @@ export async function handlePlanRequest(
         : 'any';
 
   // 1. Primary street-graph provider: Overture Maps PMTiles via Worker's 7-day edge cache
-  const fetchRoadGraph = async (): Promise<{
+  const fetchRoadGraph = async (
+    includeFootways: boolean,
+  ): Promise<{
     data: { elements?: unknown[] } | null;
     source: string;
     status: number;
@@ -364,6 +515,7 @@ export async function handlePlanRequest(
           bbox: bboxArr,
           mode: body.mode,
           safety: normalizedSafety,
+          includeFootways,
         }),
       });
       const overtureRes = await handleRoadsRequest(overtureReq, ctx);
@@ -387,7 +539,7 @@ export async function handlePlanRequest(
     }
 
     // 2. Fallback: edge-cached Overpass proxy (e.g. if bbox exceeds 36 Overture z14 tiles or sparse region)
-    const query = buildOverpassQueryForPlan(body, bboxArr);
+    const query = buildOverpassQueryForPlan(body, bboxArr, includeFootways);
     const overpassReq = new Request(new URL('/api/overpass', request.url).toString(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -403,13 +555,25 @@ export async function handlePlanRequest(
 
   const needsActivities = body.avoidCompleted !== false || body.requestType === 'navigate_ab';
   const clientProvidedPaths = Array.isArray(body.activityPaths);
+  const initialIncludeFootways = body.includeFootways === true;
+  const canFallbackToFootways = body.mode === 'walk' && !initialIncludeFootways;
 
-  const [roadResult, cloudPaths] = await Promise.all([
-    fetchRoadGraph(),
+  let [roadResult, cloudPaths] = await Promise.all([
+    fetchRoadGraph(initialIncludeFootways),
     needsActivities && !clientProvidedPaths
       ? loadUserActivityPaths(request, db, bboxArr)
       : Promise.resolve([] as [number, number][][]),
   ]);
+
+  let usedFootwayFallback = false;
+
+  if (canFallbackToFootways && (!roadResult.data || countRoadWays(roadResult.data) < 4)) {
+    const fwRoadResult = await fetchRoadGraph(true);
+    if (fwRoadResult.data) {
+      roadResult = fwRoadResult;
+      usedFootwayFallback = true;
+    }
+  }
 
   if (!roadResult.data) {
     return Response.json(
@@ -418,29 +582,67 @@ export async function handlePlanRequest(
     );
   }
 
-  const overpassData = roadResult.data;
   const activityPaths = !needsActivities
     ? []
     : clientProvidedPaths
       ? clipPathsToBbox(body.activityPaths!, bboxArr)
       : cloudPaths;
 
-  const solved = solvePlanRequest({
-    requestType: body.requestType,
-    polygon,
-    startPoint: body.startPoint,
-    endPoint: body.endPoint,
-    targetDistanceKm: body.targetDistanceKm,
-    mode: body.mode,
-    overpassData,
-    bufferMeters: body.bufferMeters ?? 20,
-    safety: body.safety ?? 'safe',
-    avoidCompleted: body.avoidCompleted ?? true,
-    closeLoop: body.closeLoop ?? true,
-    penaltyMultiplier: body.penaltyMultiplier ?? 5,
-    activityPaths,
-    maxDistanceKm: MAX_PLAN_DISTANCE_KM,
-  });
+  const solveWithGraph = (overpassData: { elements?: unknown[] }) => {
+    if (
+      body.requestType === 'navigate_ab' &&
+      Array.isArray(body.waypoints) &&
+      body.waypoints.length >= 2
+    ) {
+      return solveMultiWaypointNavigate({
+        waypoints: body.waypoints,
+        mode: body.mode,
+        overpassData,
+        bufferMeters: body.bufferMeters ?? 20,
+        safety: body.safety ?? 'safe',
+        penaltyMultiplier: body.penaltyMultiplier ?? 5,
+        activityPaths,
+        maxDistanceKm: MAX_PLAN_DISTANCE_KM,
+      });
+    }
+
+    return solvePlanRequest({
+      requestType: body.requestType,
+      polygon,
+      startPoint: body.startPoint,
+      endPoint: body.endPoint,
+      targetDistanceKm: body.targetDistanceKm,
+      mode: body.mode,
+      overpassData,
+      bufferMeters: body.bufferMeters ?? 20,
+      safety: body.safety ?? 'safe',
+      avoidCompleted: body.avoidCompleted ?? true,
+      closeLoop: body.closeLoop ?? true,
+      penaltyMultiplier: body.penaltyMultiplier ?? 5,
+      activityPaths,
+      maxDistanceKm: MAX_PLAN_DISTANCE_KM,
+    });
+  };
+
+  let solved = solveWithGraph(roadResult.data);
+
+  if (
+    canFallbackToFootways &&
+    !usedFootwayFallback &&
+    (solved.type === 'error' || !solved.path || solved.path.length < 2) &&
+    solved.code !== 'AREA_TOO_WIDE' &&
+    solved.code !== 'TOO_LONG'
+  ) {
+    const fwRoadResult = await fetchRoadGraph(true);
+    if (fwRoadResult.data) {
+      const fwSolved = solveWithGraph(fwRoadResult.data);
+      if (fwSolved.type === 'success' && fwSolved.path && fwSolved.path.length >= 2) {
+        roadResult = fwRoadResult;
+        solved = fwSolved;
+        usedFootwayFallback = true;
+      }
+    }
+  }
 
   if (solved.type === 'error' || !solved.path || solved.path.length < 2) {
     return Response.json(
@@ -468,6 +670,7 @@ export async function handlePlanRequest(
       newKm: solved.newDistance ?? 0,
       repeatKm: solved.repeatedDistance ?? 0,
       estimatedMinutes,
+      usedFootwayFallback,
     },
     {
       headers: {

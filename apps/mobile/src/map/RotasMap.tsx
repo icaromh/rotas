@@ -85,6 +85,7 @@ interface Props {
   completedRoute?: { lat: number; lng: number }[];
   drawnPolygon?: { lat: number; lng: number }[];
   destinationPoint?: { lat: number; lng: number } | null;
+  routeWaypoints?: { lat: number; lng: number }[];
   gapFill?: GapFillConfig | null;
   focusTarget?: FocusTarget | null;
   isLiveRecording?: boolean;
@@ -300,6 +301,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       completedRoute = [],
       drawnPolygon = [],
       destinationPoint = null,
+      routeWaypoints = [],
       gapFill = null,
       focusTarget = null,
       isLiveRecording = false,
@@ -772,7 +774,9 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
     }, [activeRoute]);
 
     const routeEndsGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
-      if (activeRoute.length < 2) return { type: 'FeatureCollection', features: [] };
+      if (activeRoute.length < 2 || routeWaypoints.length >= 2) {
+        return { type: 'FeatureCollection', features: [] };
+      }
       const start = activeRoute[0];
       const end = activeRoute[activeRoute.length - 1];
       return {
@@ -790,7 +794,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
           },
         ],
       };
-    }, [activeRoute]);
+    }, [activeRoute, routeWaypoints.length]);
 
     const drawnGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
       const features: GeoJSON.Feature[] = [];
@@ -959,6 +963,25 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
               </Pressable>
             </Marker>
           ))}
+
+          {routeWaypoints.map((pt, idx) => {
+            const label = String.fromCharCode(65 + (idx % 26));
+            const isStart = idx === 0;
+            const isFinal = idx === routeWaypoints.length - 1 && routeWaypoints.length > 1;
+            const bgColor = isStart ? '#4a6b46' : isFinal ? '#ea580c' : '#1c1917';
+            return (
+              <Marker
+                key={`wp-${idx}-${pt.lat.toFixed(5)}-${pt.lng.toFixed(5)}`}
+                id={`route-waypoint-${idx}`}
+                lngLat={[pt.lng, pt.lat]}
+                anchor="center"
+              >
+                <View style={[styles.waypointPin, { backgroundColor: bgColor }]}>
+                  <Text style={styles.waypointPinText}>{label}</Text>
+                </View>
+              </Marker>
+            );
+          })}
 
           {isAnalyticsMode && isNativeFogTilesAvailable && cityStreetsTileUrl && (
             <RasterSource
@@ -1374,6 +1397,25 @@ const styles = StyleSheet.create({
   cityBadgeText: {
     color: '#ffffff',
     fontSize: 11,
+    fontWeight: '800',
+  },
+  waypointPin: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2.5,
+    borderColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.28,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 5,
+  },
+  waypointPinText: {
+    color: '#ffffff',
+    fontSize: 12,
     fontWeight: '800',
   },
 });

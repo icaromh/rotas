@@ -23,6 +23,7 @@ import {
   PlanCancelledError,
   generateAreaRoute,
   generateGapFillRoute,
+  generateMultiWaypointRoute,
   generateNavigationRoute,
   type LatLngPoint,
   type PlannedRouteResult,
@@ -47,6 +48,30 @@ import {
 type PlannerMode = 'navigate' | 'gapFill' | 'draw';
 
 const GAP_DISTANCES = [2, 5, 8, 12];
+const MAX_WAYPOINTS = 10;
+
+function stitchPlannedRoute(
+  base: PlannedRouteResult,
+  leg: PlannedRouteResult,
+  sport: SportMode,
+): PlannedRouteResult {
+  const mergedPath =
+    base.path.length > 0 && leg.path.length > 0
+      ? [...base.path, ...leg.path.slice(1)]
+      : [...base.path, ...leg.path];
+  const distanceKm = base.distanceKm + leg.distanceKm;
+  const speedKmh = sport === 'bike' ? 16 : sport === 'run' ? 10 : 5;
+  const estimatedMinutes = Math.max(1, Math.round((distanceKm / speedKmh) * 60));
+  return {
+    name: base.name,
+    path: mergedPath,
+    distanceKm,
+    estimatedMinutes,
+    newKm: base.newKm + leg.newKm,
+    repeatKm: base.repeatKm + leg.repeatKm,
+    usedFootwayFallback: Boolean(base.usedFootwayFallback || leg.usedFootwayFallback),
+  };
+}
 
 function zoomForGapKm(km: number): number {
   if (km <= 2) return 14.3;
@@ -74,6 +99,8 @@ export default function PlannerScreen() {
   const setAvoidCompleted = useMobileStore((s) => s.setAvoidCompleted);
   const closeLoop = useMobileStore((s) => s.closeLoop);
   const setCloseLoop = useMobileStore((s) => s.setCloseLoop);
+  const includeFootways = useMobileStore((s) => s.includeFootways);
+  const setIncludeFootways = useMobileStore((s) => s.setIncludeFootways);
   const bufferMeters = useMobileStore((s) => s.bufferMeters);
   const setBufferMeters = useMobileStore((s) => s.setBufferMeters);
   const noveltyPenalty = useMobileStore((s) => s.noveltyPenalty);
@@ -90,6 +117,9 @@ export default function PlannerScreen() {
   const [customStart, setCustomStart] = useState<SavedPlace | null>(null);
   const [destination, setDestination] = useState<LatLngPoint | null>(null);
   const [destinationLabel, setDestinationLabel] = useState<string | null>(null);
+  const [waypoints, setWaypoints] = useState<LatLngPoint[]>([]);
+  const [routeSnapshots, setRouteSnapshots] = useState<(PlannedRouteResult | null)[]>([]);
+  const [navCloseLoop, setNavCloseLoop] = useState<boolean>(false);
   const [tappedWaypoint, setTappedWaypoint] = useState<LatLngPoint | null>(null);
   const [searchModalTarget, setSearchModalTarget] = useState<'start' | 'destination' | null>(null);
 
@@ -121,6 +151,9 @@ export default function PlannerScreen() {
     const r = pendingPreviewRoute;
     setPendingPreviewRoute(null);
     setTappedWaypoint(null);
+    setWaypoints([]);
+    setRouteSnapshots([]);
+    setNavCloseLoop(false);
     setPlannerSport(r.sport);
     const isRecorded = r.isSavedPlan === false;
     setIsViewingRecorded(isRecorded);
@@ -228,6 +261,182 @@ export default function PlannerScreen() {
     }
   };
 
+  const getOriginPoint = (): LatLngPoint =>
+    customStart
+      ? { lat: customStart.lat, lng: customStart.lng }
+      : livePosition
+        ? { lat: livePosition.lat, lng: livePosition.lng }
+        : mapCenter;
+
+  const replanMultiWaypoint = async (
+    wps: LatLngPoint[],
+    sport: SportMode,
+    loop: boolean,
+  ): Promise<boolean> => {
+    if (isPlanning || wps.length < 2) return false;
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const controller = new AbortController();
+    planAbortRef.current = controller;
+    setIsPlanning(true);
+    try {
+      const result = await generateMultiWaypointRoute({
+        waypoints: wps,
+        sport,
+        closeLoop: loop,
+        signal: controller.signal,
+      });
+      setTappedWaypoint(null);
+      setIsViewingRecorded(false);
+      setSavedRouteId(null);
+      setPlannedRoute(result);
+      setRouteSnapshots(new Array(Math.max(0, wps.length - 1)).fill(null));
+      setActiveLiveRoute({
+        name: result.name,
+        path: result.path,
+        distanceKm: result.distanceKm,
+        destination: result.path[result.path.length - 1] ?? null,
+        sport,
+      });
+      if (result.usedFootwayFallback) {
+        showToast(t('plannerUi.footwayFallbackUsed'), 'info');
+      }
+      mapRef.current?.fitBounds(result.path);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      return true;
+    } catch (err) {
+      if (err instanceof PlanCancelledError) {
+        showToast(t('mobile.planningCancelled'), 'info');
+        return false;
+      }
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setPlanError(classifyPlanError(err));
+      return false;
+    } finally {
+      planAbortRef.current = null;
+      setIsPlanning(false);
+    }
+  };
+
+  const appendWaypointAndRoute = async (newPt: LatLngPoint, label?: string) => {
+    if (isPlanning) return;
+    const baseWaypoints = waypoints.length > 0 ? waypoints : [getOriginPoint()];
+    if (baseWaypoints.length >= MAX_WAYPOINTS) {
+      showToast(t('plannerUi.maxStopsReached'), 'info');
+      return;
+    }
+    const nextWaypoints = [...baseWaypoints, newPt];
+    const prevWaypoints = waypoints;
+    const prevSnapshots = routeSnapshots;
+    const prevDest = destination;
+    const prevDestLabel = destinationLabel;
+    const existingRoute = plannedRoute;
+
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setWaypoints(nextWaypoints);
+    setDestination(newPt);
+    setDestinationLabel(label ?? null);
+    setTappedWaypoint(null);
+
+    const controller = new AbortController();
+    planAbortRef.current = controller;
+    setIsPlanning(true);
+    try {
+      let result: PlannedRouteResult;
+      let nextSnapshots: (PlannedRouteResult | null)[];
+      if (existingRoute && baseWaypoints.length >= 2 && !navCloseLoop) {
+        const leg = await generateNavigationRoute({
+          start: baseWaypoints[baseWaypoints.length - 1],
+          destination: newPt,
+          sport: plannerSport,
+          signal: controller.signal,
+        });
+        result = stitchPlannedRoute(existingRoute, leg, plannerSport);
+        nextSnapshots = [...prevSnapshots, existingRoute];
+      } else {
+        result = await generateMultiWaypointRoute({
+          waypoints: nextWaypoints,
+          sport: plannerSport,
+          closeLoop: navCloseLoop,
+          signal: controller.signal,
+        });
+        nextSnapshots = existingRoute
+          ? [...prevSnapshots, existingRoute]
+          : new Array(Math.max(0, nextWaypoints.length - 1)).fill(null);
+      }
+
+      setIsViewingRecorded(false);
+      setSavedRouteId(null);
+      setRouteSnapshots(nextSnapshots);
+      setPlannedRoute(result);
+      setActiveLiveRoute({
+        name: result.name,
+        path: result.path,
+        distanceKm: result.distanceKm,
+        destination: result.path[result.path.length - 1] ?? null,
+        sport: plannerSport,
+      });
+      if (result.usedFootwayFallback) {
+        showToast(t('plannerUi.footwayFallbackUsed'), 'info');
+      }
+      mapRef.current?.fitBounds(result.path);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (err) {
+      setWaypoints(prevWaypoints);
+      setRouteSnapshots(prevSnapshots);
+      setDestination(prevDest);
+      setDestinationLabel(prevDestLabel);
+      if (err instanceof PlanCancelledError) {
+        showToast(t('mobile.planningCancelled'), 'info');
+        return;
+      }
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setPlanError(classifyPlanError(err));
+    } finally {
+      planAbortRef.current = null;
+      setIsPlanning(false);
+    }
+  };
+
+  const handleUndoWaypoint = () => {
+    if (isPlanning || waypoints.length === 0) return;
+    void Haptics.selectionAsync();
+    if (waypoints.length <= 2) {
+      handleClearPlan();
+      return;
+    }
+    const nextWaypoints = waypoints.slice(0, -1);
+    const prevSnapshot = routeSnapshots[routeSnapshots.length - 1] ?? null;
+    const nextSnapshots = routeSnapshots.slice(0, -1);
+    setWaypoints(nextWaypoints);
+    setRouteSnapshots(nextSnapshots);
+    setDestination(nextWaypoints[nextWaypoints.length - 1] ?? null);
+    setDestinationLabel(null);
+    setSavedRouteId(null);
+    if (prevSnapshot) {
+      setPlannedRoute(prevSnapshot);
+      setActiveLiveRoute({
+        name: prevSnapshot.name,
+        path: prevSnapshot.path,
+        distanceKm: prevSnapshot.distanceKm,
+        destination: prevSnapshot.path[prevSnapshot.path.length - 1] ?? null,
+        sport: plannerSport,
+      });
+      mapRef.current?.fitBounds(prevSnapshot.path);
+    } else if (plannedRoute) {
+      void replanMultiWaypoint(nextWaypoints, plannerSport, navCloseLoop);
+    }
+  };
+
+  const handleToggleNavCloseLoop = () => {
+    if (isPlanning || waypoints.length < 2) return;
+    void Haptics.selectionAsync();
+    const nextLoop = !navCloseLoop;
+    setNavCloseLoop(nextLoop);
+    if (plannedRoute) {
+      void replanMultiWaypoint(waypoints, plannerSport, nextLoop);
+    }
+  };
+
   const handlePlanRoute = async (overrideDest?: LatLngPoint, overrideSport?: SportMode) => {
     if (isPlanning) return;
     const activeSport = overrideSport ?? plannerSport;
@@ -236,11 +445,7 @@ export default function PlannerScreen() {
     planAbortRef.current = controller;
     setIsPlanning(true);
     try {
-      const origin: LatLngPoint = customStart
-        ? { lat: customStart.lat, lng: customStart.lng }
-        : livePosition
-          ? { lat: livePosition.lat, lng: livePosition.lng }
-          : mapCenter;
+      const origin: LatLngPoint = getOriginPoint();
 
       let result: PlannedRouteResult;
       if (mode === 'draw') {
@@ -251,17 +456,37 @@ export default function PlannerScreen() {
           signal: controller.signal,
         });
       } else if (mode === 'navigate') {
-        const targetDest = overrideDest ?? destination;
-        if (!targetDest) {
-          Alert.alert(t('navigate.toolbarButton'), t('mobile.tapDestinationFirst'));
-          return;
+        if (!overrideDest && waypoints.length >= 2) {
+          result = await generateMultiWaypointRoute({
+            waypoints,
+            sport: activeSport,
+            closeLoop: navCloseLoop,
+            signal: controller.signal,
+          });
+          setRouteSnapshots(new Array(Math.max(0, waypoints.length - 1)).fill(null));
+        } else {
+          const targetDest = overrideDest ?? destination;
+          if (!targetDest) {
+            Alert.alert(t('navigate.toolbarButton'), t('mobile.tapDestinationFirst'));
+            return;
+          }
+          const initialWaypoints = [origin, targetDest];
+          setWaypoints(initialWaypoints);
+          setRouteSnapshots([null]);
+          result = navCloseLoop
+            ? await generateMultiWaypointRoute({
+                waypoints: initialWaypoints,
+                sport: activeSport,
+                closeLoop: true,
+                signal: controller.signal,
+              })
+            : await generateNavigationRoute({
+                start: origin,
+                destination: targetDest,
+                sport: activeSport,
+                signal: controller.signal,
+              });
         }
-        result = await generateNavigationRoute({
-          start: origin,
-          destination: targetDest,
-          sport: activeSport,
-          signal: controller.signal,
-        });
       } else {
         result = await generateGapFillRoute({
           start: gapFillCenter,
@@ -283,6 +508,9 @@ export default function PlannerScreen() {
         destination: result.path[result.path.length - 1] ?? null,
         sport: activeSport,
       });
+      if (result.usedFootwayFallback) {
+        showToast(t('plannerUi.footwayFallbackUsed'), 'info');
+      }
       mapRef.current?.fitBounds(result.path);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
@@ -303,6 +531,8 @@ export default function PlannerScreen() {
       if (place === 'current_location') {
         setCustomStart(null);
         if (livePosition) {
+          const pt = { lat: livePosition.lat, lng: livePosition.lng };
+          setWaypoints((prev) => (prev.length > 0 ? [pt, ...prev.slice(1)] : prev));
           setFocusTarget({
             lat: livePosition.lat,
             lng: livePosition.lng,
@@ -311,20 +541,33 @@ export default function PlannerScreen() {
           });
         }
       } else {
+        const pt = { lat: place.lat, lng: place.lng };
         setCustomStart(place);
+        setWaypoints((prev) => (prev.length > 0 ? [pt, ...prev.slice(1)] : prev));
         setFocusTarget({ lat: place.lat, lng: place.lng, zoom: 15, nonce: Date.now() });
       }
     } else if (searchModalTarget === 'destination') {
       setMode('navigate');
       if (place === 'current_location' && livePosition) {
-        setDestination({ lat: livePosition.lat, lng: livePosition.lng });
-        setDestinationLabel(t('plannerUi.currentLocation'));
+        const pt = { lat: livePosition.lat, lng: livePosition.lng };
+        if (plannedRoute && waypoints.length >= 2 && !isViewingRecorded) {
+          void appendWaypointAndRoute(pt, t('plannerUi.currentLocation'));
+        } else {
+          setDestination(pt);
+          setDestinationLabel(t('plannerUi.currentLocation'));
+          setWaypoints([getOriginPoint(), pt]);
+        }
       } else if (place !== 'current_location') {
         const pt = { lat: place.lat, lng: place.lng };
-        setDestination(pt);
-        setDestinationLabel(place.label);
-        setTappedWaypoint(null);
-        setFocusTarget({ lat: pt.lat, lng: pt.lng, zoom: 15, nonce: Date.now() });
+        if (plannedRoute && waypoints.length >= 2 && !isViewingRecorded) {
+          void appendWaypointAndRoute(pt, place.label);
+        } else {
+          setDestination(pt);
+          setDestinationLabel(place.label);
+          setWaypoints([getOriginPoint(), pt]);
+          setTappedWaypoint(null);
+          setFocusTarget({ lat: pt.lat, lng: pt.lng, zoom: 15, nonce: Date.now() });
+        }
       }
     }
   };
@@ -340,7 +583,7 @@ export default function PlannerScreen() {
     const canReplan =
       mode === 'gapFill' ||
       (mode === 'draw' && drawPoints.length >= 3) ||
-      (mode === 'navigate' && destination !== null);
+      (mode === 'navigate' && (waypoints.length >= 2 || destination !== null));
     if (canReplan) {
       void handlePlanRoute(undefined, nextSport);
     } else if (plannedRoute) {
@@ -402,6 +645,9 @@ export default function PlannerScreen() {
     setDrawPoints([]);
     setDestination(null);
     setDestinationLabel(null);
+    setWaypoints([]);
+    setRouteSnapshots([]);
+    setNavCloseLoop(false);
     setTappedWaypoint(null);
   };
 
@@ -485,7 +731,12 @@ export default function PlannerScreen() {
   }, [tappedWaypoint, livePosition, mapCenter]);
 
   const displayedRoute = plannedRoute?.path || activeLiveRoute?.path || [];
-  const pinPoint = tappedWaypoint ?? (mode === 'navigate' ? destination : null);
+  const activeRouteWaypoints =
+    mode === 'navigate' && !isViewingRecorded && waypoints.length > 0 ? waypoints : [];
+  const pinPoint =
+    mode === 'navigate' && activeRouteWaypoints.length >= 2
+      ? tappedWaypoint
+      : (tappedWaypoint ?? (mode === 'navigate' ? destination : null));
 
   return (
     <View style={styles.root}>
@@ -500,12 +751,17 @@ export default function PlannerScreen() {
         activeRoute={displayedRoute}
         drawnPolygon={mode === 'draw' && !plannedRoute ? drawPoints : []}
         destinationPoint={pinPoint}
+        routeWaypoints={activeRouteWaypoints}
         gapFill={mode === 'gapFill' && !plannedRoute ? { center: gapFillCenter, targetKm } : null}
         focusTarget={focusTarget}
         centerCoord={initialCenterCoord}
         initialZoom={14}
         onCenterChange={setMapCenter}
         onMapPress={(pt) => {
+          if (mode === 'navigate' && plannedRoute && !isPreviewing && !isViewingRecorded) {
+            void appendWaypointAndRoute(pt);
+            return;
+          }
           if (plannedRoute) return;
           void Haptics.selectionAsync();
           if (mode === 'gapFill') {
@@ -665,6 +921,58 @@ export default function PlannerScreen() {
               </Pressable>
             </View>
 
+            {/* Multi-waypoint builder controls (Navigate mode) */}
+            {mode === 'navigate' && waypoints.length >= 2 && !isViewingRecorded && (
+              <View style={styles.waypointControlsWrap}>
+                <View style={styles.waypointControlsRow}>
+                  <View style={styles.stopsBadge}>
+                    <Ionicons name="flag-outline" size={13} color="#44403c" />
+                    <Text style={styles.stopsBadgeText}>
+                      {t('plannerUi.stopsCount', { count: waypoints.length })}
+                    </Text>
+                  </View>
+
+                  <Pressable
+                    onPress={handleUndoWaypoint}
+                    disabled={isPlanning}
+                    style={styles.wpControlBtn}
+                  >
+                    <Ionicons name="arrow-undo-outline" size={15} color="#1c1917" />
+                    <Text style={styles.wpControlLabel}>{t('plannerUi.undo')}</Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={handleToggleNavCloseLoop}
+                    disabled={isPlanning}
+                    style={[styles.wpControlBtn, navCloseLoop && styles.wpControlBtnActive]}
+                  >
+                    <Ionicons
+                      name="repeat-outline"
+                      size={15}
+                      color={navCloseLoop ? '#ffffff' : '#1c1917'}
+                    />
+                    <Text
+                      style={[styles.wpControlLabel, navCloseLoop && styles.wpControlLabelActive]}
+                    >
+                      {t('plannerUi.closeLoopShort')}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={handleClearPlan}
+                    disabled={isPlanning}
+                    accessibilityLabel={t('plannerUi.clear')}
+                    style={styles.wpClearBtn}
+                  >
+                    <Ionicons name="trash-outline" size={15} color="#b91c1c" />
+                  </Pressable>
+                </View>
+                {waypoints.length < MAX_WAYPOINTS && (
+                  <Text style={styles.wpHintText}>{t('plannerUi.tapMapToAddStop')}</Text>
+                )}
+              </View>
+            )}
+
             {/* Collapsed Primary Row: ONLY 1 bold CTA + 1 quiet secondary */}
             <View style={styles.heroActionRow}>
               <Pressable onPress={handleGoLive} style={styles.heroPrimaryBtn}>
@@ -723,6 +1031,14 @@ export default function PlannerScreen() {
                     <Switch
                       value={closeLoop}
                       onValueChange={setCloseLoop}
+                      trackColor={{ true: '#4a6b46' }}
+                    />
+                  </View>
+                  <View style={styles.tuneRow}>
+                    <Text style={styles.tuneItemLabel}>{t('preferences.includeFootways')}</Text>
+                    <Switch
+                      value={includeFootways}
+                      onValueChange={setIncludeFootways}
                       trackColor={{ true: '#4a6b46' }}
                     />
                   </View>
@@ -835,17 +1151,18 @@ export default function PlannerScreen() {
             <Pressable
               onPress={() => {
                 const targetPt = tappedWaypoint;
-                setDestination(targetPt);
-                setDestinationLabel(null);
-                setTappedWaypoint(null);
-                void handlePlanRoute(targetPt);
+                void appendWaypointAndRoute(targetPt);
               }}
               style={styles.waypointPill}
             >
               <View style={[styles.abBadge, { backgroundColor: '#ea580c' }]}>
-                <Text style={styles.abBadgeText}>B</Text>
+                <Text style={styles.abBadgeText}>
+                  {waypoints.length >= 2 ? String.fromCharCode(65 + waypoints.length) : 'B'}
+                </Text>
               </View>
-              <Text style={styles.waypointPillLabel}>{t('plannerUi.routeToHere')}</Text>
+              <Text style={styles.waypointPillLabel}>
+                {waypoints.length >= 2 ? t('plannerUi.addStop') : t('plannerUi.routeToHere')}
+              </Text>
             </Pressable>
           </View>
         </View>
@@ -872,6 +1189,11 @@ export default function PlannerScreen() {
                       setTappedWaypoint(null);
                       setShowSportPicker(false);
                       if (m.id !== 'draw') setDrawPoints([]);
+                      if (m.id !== 'navigate') {
+                        setWaypoints([]);
+                        setRouteSnapshots([]);
+                        setNavCloseLoop(false);
+                      }
                     }}
                     style={[styles.modeSegBtn, active && styles.modeSegBtnActive]}
                   >
@@ -952,6 +1274,9 @@ export default function PlannerScreen() {
                     onPress={() => {
                       setDestination(null);
                       setDestinationLabel(null);
+                      setWaypoints([]);
+                      setRouteSnapshots([]);
+                      setNavCloseLoop(false);
                     }}
                     hitSlop={8}
                     style={styles.abClear}
@@ -1391,4 +1716,61 @@ const styles = StyleSheet.create({
   },
   replanOutlineLabel: { fontSize: 13, fontWeight: '700', color: '#2f4c2c' },
   goLiveLabel: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
+  waypointControlsWrap: { gap: 6 },
+  waypointControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stopsBadge: {
+    height: 34,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: '#eae6dc',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  stopsBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#44403c',
+    fontVariant: ['tabular-nums'],
+  },
+  wpControlBtn: {
+    flex: 1,
+    height: 34,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: '#eae6dc',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  wpControlBtnActive: {
+    backgroundColor: '#4a6b46',
+  },
+  wpControlLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1c1917',
+  },
+  wpControlLabelActive: {
+    color: '#ffffff',
+  },
+  wpClearBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#fef2f2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wpHintText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#78716c',
+    paddingLeft: 4,
+  },
 });
