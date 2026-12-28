@@ -1,5 +1,6 @@
 import React, {
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -7,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import {
   Map,
   Camera,
@@ -287,6 +289,8 @@ const LiveUserLayer = React.memo(function LiveUserLayer({
   );
 });
 
+let nextMapInstanceId = 0;
+
 export const RotasMap = forwardRef<RotasMapRef, Props>(
   (
     {
@@ -323,11 +327,42 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
     const cameraRef = useRef<CameraRef>(null);
     const fogRef = useRef<SkiaFogOverlayRef>(null);
     const previewDotRef = useRef<SkiaPreviewDotRef>(null);
+    const instanceIdRef = useRef<string>(`map-${++nextMapInstanceId}`);
+    const [isFocused, setIsFocused] = useState(true);
+    const isFocusedRef = useRef(true);
+    useFocusEffect(
+      useCallback(() => {
+        isFocusedRef.current = true;
+        setIsFocused(true);
+        return () => {
+          isFocusedRef.current = false;
+          setIsFocused(false);
+        };
+      }, []),
+    );
     const mapTheme = useMobileStore((s) => s.mapTheme);
     const clearCompletedBlocks = useMobileStore((s) => s.clearCompletedBlocks);
     const showActivityTracks = useMobileStore((s) => s.showActivityTracks);
     const stravaColor = useMobileStore((s) => s.stravaColor);
     const stravaOpacity = useMobileStore((s) => s.stravaOpacity);
+    const sharedMapCamera = useMobileStore((s) => s.sharedMapCamera);
+    const setSharedMapCamera = useMobileStore((s) => s.setSharedMapCamera);
+    const lastAppliedCamSeqRef = useRef<number>(sharedMapCamera?.seq ?? 0);
+    const lastPublishedCamRef = useRef<{
+      lng: number;
+      lat: number;
+      zoom: number;
+      bearing: number;
+    } | null>(null);
+    const initialViewStateRef = useRef(
+      sharedMapCamera
+        ? {
+            center: sharedMapCamera.center,
+            zoom: sharedMapCamera.zoom,
+            bearing: sharedMapCamera.bearing,
+          }
+        : { center: centerCoord, zoom: initialZoom },
+    );
     const [mapSize, setMapSize] = useState<{ width: number; height: number }>({
       width: 0,
       height: 0,
@@ -593,6 +628,28 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
         .catch(() => {});
     }, [compassMode, deviceHeading, isLiveRecording]);
 
+    // Sync camera to the shared map location whenever this tab gains focus (Record <-> Planner <-> Progress)
+    useEffect(() => {
+      if (!isFocused || isLiveRecording || !sharedMapCamera || !cameraRef.current) return;
+      if (sharedMapCamera.sourceId === instanceIdRef.current) return;
+      if (sharedMapCamera.seq === lastAppliedCamSeqRef.current) return;
+      lastAppliedCamSeqRef.current = sharedMapCamera.seq;
+      lastPublishedCamRef.current = {
+        lng: sharedMapCamera.center[0],
+        lat: sharedMapCamera.center[1],
+        zoom: sharedMapCamera.zoom,
+        bearing: sharedMapCamera.bearing,
+      };
+      void cameraRef.current
+        .setStop({
+          center: sharedMapCamera.center,
+          zoom: sharedMapCamera.zoom,
+          bearing: sharedMapCamera.bearing,
+          duration: 0,
+        })
+        .catch(() => {});
+    }, [isFocused, isLiveRecording, sharedMapCamera]);
+
     // Imperatively fly camera when focusTarget changes (e.g., Locate Me or generated route)
     useEffect(() => {
       if (!focusTarget || !cameraRef.current) return;
@@ -606,10 +663,15 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
         .catch(() => {});
     }, [focusTarget]);
 
-    // Apply mapTheme (Classic / Minimal / Dark / Fantasy) & filter noisy layers when Fog or Analytics is active
+    // Apply mapTheme (Classic / Minimal / Dark / Fantasy) & filter noisy layers when Fog or Analytics is active.
+    // Progress (isAnalyticsMode) intentionally keeps its own clean Classic map instead of sharing Record/Planner's layers config.
+    const effectiveTheme = isAnalyticsMode ? 'classic' : mapTheme;
     const mapStyleObject = useMemo(() => {
       const hiddenIds = new Set<string>();
-      if (mapTheme === 'minimal' || (fogEnabled && mapTheme !== 'fantasy')) {
+      if (
+        effectiveTheme === 'minimal' ||
+        (fogEnabled && !isAnalyticsMode && effectiveTheme !== 'fantasy')
+      ) {
         ['landuse', 'park-lowzoom', 'landcover', 'building-flat'].forEach((id) =>
           hiddenIds.add(id),
         );
@@ -624,10 +686,10 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
           if (hiddenIds.has(layer.id)) {
             return { ...layer, layout: { ...(layer as any).layout, visibility: 'none' } };
           }
-          if (mapTheme === 'classic') return layer;
+          if (effectiveTheme === 'classic') return layer;
 
           const paint = { ...(layer as any).paint };
-          if (mapTheme === 'minimal') {
+          if (effectiveTheme === 'minimal') {
             if (layer.id === 'background') {
               paint['background-color'] = '#f8fafc';
             } else if (layer.id === 'water') {
@@ -642,7 +704,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
               paint['text-color'] = '#334155';
               paint['text-halo-color'] = '#ffffff';
             }
-          } else if (mapTheme === 'dark') {
+          } else if (effectiveTheme === 'dark') {
             if (layer.id === 'background') {
               paint['background-color'] = '#0f172a';
             } else if (layer.id === 'water') {
@@ -657,7 +719,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
               paint['text-color'] = '#f1f5f9';
               paint['text-halo-color'] = '#0f172a';
             }
-          } else if (mapTheme === 'fantasy') {
+          } else if (effectiveTheme === 'fantasy') {
             if (layer.id === 'background') {
               paint['background-color'] = '#86efac';
             } else if (
@@ -684,7 +746,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
           return { ...layer, paint };
         }),
       };
-    }, [fogEnabled, isAnalyticsMode, mapTheme]);
+    }, [fogEnabled, isAnalyticsMode, effectiveTheme]);
 
     const activityTracksGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
       // On iOS native, activity tracks render via 120Hz RasterSource tiles (/tracks/{z}/{x}/{y}.png)
@@ -903,6 +965,29 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
         if (isFinal && onCenterChange) {
           onCenterChange({ lng: center[0], lat: center[1] });
         }
+        if (isFinal && isFocusedRef.current) {
+          const prev = lastPublishedCamRef.current;
+          const moved =
+            !prev ||
+            Math.abs(center[0] - prev.lng) > 0.00004 ||
+            Math.abs(center[1] - prev.lat) > 0.00004 ||
+            Math.abs(z - prev.zoom) > 0.05 ||
+            Math.abs(nextBearing - prev.bearing) > 1;
+          if (moved) {
+            lastPublishedCamRef.current = {
+              lng: center[0],
+              lat: center[1],
+              zoom: z,
+              bearing: nextBearing,
+            };
+            setSharedMapCamera({
+              center: [center[0], center[1]],
+              zoom: z,
+              bearing: nextBearing,
+              sourceId: instanceIdRef.current,
+            });
+          }
+        }
       }
     };
 
@@ -932,7 +1017,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
         >
           <Camera
             ref={cameraRef}
-            initialViewState={{ center: centerCoord, zoom: initialZoom }}
+            initialViewState={initialViewStateRef.current}
             padding={activePadding}
           />
 
@@ -1020,7 +1105,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {showActivityTracks && (
+          {showActivityTracks && !isAnalyticsMode && (
             <GeoJSONSource id="activity-tracks" data={activityTracksGeoJson}>
               <Layer
                 id="activity-tracks-line"

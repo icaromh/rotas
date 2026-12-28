@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.37.0] - 2026-12-28
+### Changed
+- **Shared Map Camera Across All Tabs & Isolated Progress Layers (`apps/mobile/src/store/useMobileStore.ts`, `apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
+  - Synchronized map camera position (`center`, `zoom`, `bearing`) across **Record**, **Planner**, and **Progress** tabs via `sharedMapCamera` so switching tabs always keeps your exact map view.
+  - Kept **Record** and **Planner** sharing all layer options (`mapTheme`, Fog of War, activity tracks, track color/opacity, completed blocks), while isolating **Progress** to its own clean Classic map style without inheriting Record/Planner layer settings.
+
 ## [2.36.1] - 2026-12-28
 ### Changed
 - **Fix GPX/TCX/GeoJSON Import on iOS Hermes (`packages/core/src/activityParser.ts`, `tests/activityParser.test.ts`)**:

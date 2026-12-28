@@ -52,6 +52,14 @@ export interface ToastMessage {
   tone: 'info' | 'success' | 'error';
 }
 
+export interface SharedMapCamera {
+  center: [number, number]; // [lng, lat]
+  zoom: number;
+  bearing: number;
+  sourceId: string;
+  seq: number;
+}
+
 export type SportMode = 'walk' | 'run' | 'bike';
 
 interface MobileStore {
@@ -80,6 +88,7 @@ interface MobileStore {
   livePaused: boolean;
   livePosition: LivePosition | null;
   lastKnownCenter: [number, number] | null; // [lng, lat] persisted across launches
+  sharedMapCamera: SharedMapCamera | null;
   liveTrail: LiveTrailPoint[];
   liveStartedAt: string | null;
   liveDistanceKm: number;
@@ -116,6 +125,7 @@ interface MobileStore {
   setLiveExplore: (live: boolean) => void;
   setLivePaused: (paused: boolean) => void;
   setLivePosition: (pos: LivePosition | null) => void;
+  setSharedMapCamera: (cam: Omit<SharedMapCamera, 'seq'>) => void;
   appendLivePoint: (pt: LiveTrailPoint) => void;
   restoreLiveSession: (startedAt: string, points: LiveTrailPoint[]) => void;
   clearLiveSession: () => void;
@@ -162,6 +172,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
   livePaused: false,
   livePosition: null,
   lastKnownCenter: null,
+  sharedMapCamera: null,
   liveTrail: [],
   liveStartedAt: null,
   liveDistanceKm: 0,
@@ -341,6 +352,13 @@ export const useMobileStore = create<MobileStore>((set) => ({
       liveStartedAt: liveExplore && !s.liveStartedAt ? new Date().toISOString() : s.liveStartedAt,
     })),
   setLivePaused: (livePaused) => set({ livePaused }),
+  setSharedMapCamera: (cam) =>
+    set((state) => ({
+      sharedMapCamera: {
+        ...cam,
+        seq: (state.sharedMapCamera?.seq ?? 0) + 1,
+      },
+    })),
   setLivePosition: (livePosition) => {
     if (livePosition) {
       set({ livePosition, lastKnownCenter: [livePosition.lng, livePosition.lat] });

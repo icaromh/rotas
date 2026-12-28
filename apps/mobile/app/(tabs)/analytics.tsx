@@ -581,7 +581,12 @@ export default function AnalyticsScreen() {
             }
             if (hydrated.length > 0) {
               await saveCachedCities(hydrated).catch(() => {});
-              if (!hasAutoFocusedRef.current && hydrated[0].bbox && mountedRef.current) {
+              if (
+                !hasAutoFocusedRef.current &&
+                !useMobileStore.getState().sharedMapCamera &&
+                hydrated[0].bbox &&
+                mountedRef.current
+              ) {
                 hasAutoFocusedRef.current = true;
                 const [w, s, e, n] = hydrated[0].bbox;
                 setFocusTarget({
@@ -593,7 +598,11 @@ export default function AnalyticsScreen() {
               }
             }
           })();
-        } else if (latestRows[0]?.bbox && !hasAutoFocusedRef.current) {
+        } else if (
+          latestRows[0]?.bbox &&
+          !hasAutoFocusedRef.current &&
+          !useMobileStore.getState().sharedMapCamera
+        ) {
           hasAutoFocusedRef.current = true;
           const [w, s, e, n] = latestRows[0].bbox;
           setFocusTarget({ lat: (s + n) / 2, lng: (w + e) / 2, zoom: 11.8, nonce: Date.now() });
