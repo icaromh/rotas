@@ -378,7 +378,9 @@ export default function PlannerScreen() {
       if (result.usedFootwayFallback) {
         showToast(t('plannerUi.footwayFallbackUsed'), 'info');
       }
-      mapRef.current?.fitBounds(result.path);
+      if (nextWaypoints.length === 2) {
+        mapRef.current?.fitBounds(result.path);
+      }
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
       setWaypoints(prevWaypoints);
@@ -758,7 +760,7 @@ export default function PlannerScreen() {
         initialZoom={14}
         onCenterChange={setMapCenter}
         onMapPress={(pt) => {
-          if (mode === 'navigate' && plannedRoute && !isPreviewing && !isViewingRecorded) {
+          if (mode === 'navigate' && !isPreviewing && !isViewingRecorded) {
             void appendWaypointAndRoute(pt);
             return;
           }

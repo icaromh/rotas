@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.38.1] - 2026-12-28
+### Changed
+- **Instant Multi-Point Tap Chaining in Planner (`apps/mobile/app/(tabs)/planner.tsx`)**:
+  - Tapping the map in **Navigate** mode now immediately chains and routes `A → B → C → ...` from the very first tap instead of stopping on a single-pin popup card, and keeps the camera steady when appending subsequent stops so you can rapidly tap across blocks.
+
 ## [2.38.0] - 2026-12-28
 ### Changed
 - **Hide City Labels Under Fog of War & Dashed Current-City Boundary (`apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:
