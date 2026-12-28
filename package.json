@@ -1,7 +1,7 @@
 {
   "name": "rotas",
   "private": true,
-  "version": "2.35.1",
+  "version": "2.36.0",
   "type": "module",
   "packageManager": "pnpm@11.15.1",
   "engines": {
