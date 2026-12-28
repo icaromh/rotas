@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.36.1] - 2026-12-28
+### Changed
+- **Fix GPX/TCX/GeoJSON Import on iOS Hermes (`packages/core/src/activityParser.ts`, `tests/activityParser.test.ts`)**:
+  - Replaced bare `crypto.randomUUID()` calls with a Hermes-safe `generateActivityId()` fallback so importing GPX/TCX/GeoJSON files on iOS no longer throws `Property 'crypto' doesn't exist`.
+
 ## [2.36.0] - 2026-12-28
 ### Added
 - **Interactive Multi-Waypoint Route Builder (`apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/src/routing/mobilePlanner.ts`, `apps/mobile/src/map/RotasMap.tsx`, `worker/planner.ts`)**:

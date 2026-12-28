@@ -1,5 +1,21 @@
 import { gunzipSync, unzipSync } from 'fflate';
 
+/**
+ * Generates a unique activity ID safely across Web, Node, and React Native Hermes
+ * (where global `crypto` / `crypto.randomUUID` may not exist).
+ */
+function generateActivityId(): string {
+  const g = globalThis as { crypto?: { randomUUID?: () => string } };
+  if (typeof g.crypto?.randomUUID === 'function') {
+    return g.crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 export interface LocalActivity {
   id: string;
   name: string;
@@ -71,7 +87,7 @@ export function parseGpx(xmlText: string, fallbackName: string): LocalActivity |
   if (coords.length < 2) return null;
 
   return {
-    id: crypto.randomUUID(),
+    id: generateActivityId(),
     name,
     coordinates: simplifyCoordinates(coords),
     importedAt: new Date().toISOString(),
@@ -103,7 +119,7 @@ export function parseTcx(xmlText: string, fallbackName: string): LocalActivity |
   if (coords.length < 2) return null;
 
   return {
-    id: crypto.randomUUID(),
+    id: generateActivityId(),
     name,
     coordinates: simplifyCoordinates(coords),
     importedAt: new Date().toISOString(),
@@ -129,7 +145,7 @@ export function parseGeoJson(jsonText: string, fallbackName: string): LocalActiv
         .map((c: any) => [Number(c[0]), Number(c[1])] as [number, number]);
       if (coords.length >= 2) {
         activities.push({
-          id: crypto.randomUUID(),
+          id: generateActivityId(),
           name,
           coordinates: simplifyCoordinates(coords),
           importedAt: now,
