@@ -45,6 +45,7 @@ Moving from a free personal Apple ID signing certificate to a paid **Apple Devel
 - **TestFlight Beta Distribution:**
   - Distribute signed builds to friends and early testers via public or invite-only TestFlight links (up to 10,000 external testers, automatic crash logs, and screenshot feedback).
 - **Newly Unlocked iOS Capabilities:**
+  - **iCloud Sync (CloudKit / iCloud Drive):** Requires the `com.apple.developer.icloud-services` and `com.apple.developer.icloud-container-identifiers` entitlements (unavailable on free Personal Team provisioning profiles). Once unlocked, add an **iCloud Storage Sync** toggle in **Settings → Account & Cloud Sync** to mirror activities, saved planned routes, and city progress directly into the user's private iCloud container (optional alternative or backup alongside Cloudflare D1).
   - **HealthKit / Apple Health:** Bidirectional workout sync (import Apple Watch/Health workouts and export Rotas recorded sessions with route data).
   - **APNs Push Notifications:** Required for social notifications (friend requests, City Crown changes), weekly streak reminders, and TestFlight release alerts.
   - **App Store / Universal Links:** Seamless `https://www.rotas.cc/add/<token>` and live-tracking deep links directly into the app.

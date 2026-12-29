@@ -111,11 +111,20 @@ export default function RootLayout() {
       if (!user) return;
 
       await syncPendingActivitiesToCloud().catch(() => {});
-      const cloud = await refreshAndCacheActivities().catch(() => local);
+      let syncedCloud = false;
+      const cloud = await refreshAndCacheActivities()
+        .then((rows) => {
+          syncedCloud = true;
+          return rows;
+        })
+        .catch(() => local);
       const stillPending = await loadPendingActivities().catch(() => []);
       if (!cancelled) {
         setActivities(cloud.length > 0 ? cloud : local);
         setPendingSyncCount(stillPending.length);
+        if (syncedCloud) {
+          useMobileStore.getState().setLastCloudSyncAt(new Date().toISOString());
+        }
       }
     };
 

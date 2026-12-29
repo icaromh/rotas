@@ -89,6 +89,7 @@ interface MobileStore {
   language: string | null;
   activities: LocalActivity[];
   pendingSyncCount: number;
+  lastCloudSyncAt: string | null;
   liveExplore: boolean;
   livePaused: boolean;
   livePosition: LivePosition | null;
@@ -129,6 +130,7 @@ interface MobileStore {
   prependActivity: (activity: LocalActivity) => void;
   removeActivity: (id: string) => void;
   setPendingSyncCount: (count: number) => void;
+  setLastCloudSyncAt: (iso: string | null) => void;
   setLiveExplore: (live: boolean) => void;
   setLivePaused: (paused: boolean) => void;
   setLivePosition: (pos: LivePosition | null) => void;
@@ -176,6 +178,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
   language: null,
   activities: [],
   pendingSyncCount: 0,
+  lastCloudSyncAt: null,
   liveExplore: false,
   livePaused: false,
   livePosition: null,
@@ -330,6 +333,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
           ? (Number(prefs.noveltyPenalty) as 2 | 5 | 10)
           : s.noveltyPenalty,
       language: prefs.language || s.language,
+      lastCloudSyncAt: prefs.lastCloudSyncAt || s.lastCloudSyncAt,
       homePlace: (() => {
         if (!prefs.homePlace) return s.homePlace;
         try {
@@ -355,6 +359,10 @@ export const useMobileStore = create<MobileStore>((set) => ({
   prependActivity: (activity) => set((s) => ({ activities: [activity, ...s.activities] })),
   removeActivity: (id) => set((s) => ({ activities: s.activities.filter((a) => a.id !== id) })),
   setPendingSyncCount: (pendingSyncCount) => set({ pendingSyncCount }),
+  setLastCloudSyncAt: (lastCloudSyncAt) => {
+    set({ lastCloudSyncAt });
+    void savePref('lastCloudSyncAt', lastCloudSyncAt ?? '').catch(() => {});
+  },
   setLiveExplore: (liveExplore) =>
     set((s) => ({
       liveExplore,

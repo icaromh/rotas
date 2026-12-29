@@ -410,6 +410,9 @@ export default function LiveScreen() {
       if (user) {
         const { remainingCount } = await syncPendingActivitiesToCloud();
         setPendingSyncCount(remainingCount);
+        if (remainingCount === 0) {
+          useMobileStore.getState().setLastCloudSyncAt(new Date().toISOString());
+        }
         showToast(
           remainingCount === 0 ? t('mobile.savedAndSynced') : t('mobile.savedOffline'),
           'success',

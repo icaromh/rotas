@@ -36,7 +36,32 @@ import {
   syncPendingActivitiesToCloud,
   uploadActivities,
 } from '../../src/api/client';
-import { clearLocalActivities, saveLocalActivities } from '../../src/storage/db';
+import { clearCachedCities, clearLocalActivities, saveLocalActivities } from '../../src/storage/db';
+import { clearCityStreetsTiles } from '../../modules/rotas-fog-tiles';
+
+function formatSyncTimestamp(iso: string | null, lang: string): string | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  const diffMin = Math.floor((Date.now() - ms) / 60000);
+  if (diffMin < 1) {
+    return lang.startsWith('pt')
+      ? 'agora mesmo'
+      : lang.startsWith('es')
+        ? 'ahora mismo'
+        : 'just now';
+  }
+  try {
+    return new Intl.DateTimeFormat(lang || 'en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toLocaleTimeString();
+  }
+}
 
 const LANGUAGES = [
   { code: 'en-US', label: 'English' },
@@ -78,6 +103,10 @@ export default function SettingsScreen() {
   const setActivities = useMobileStore((s) => s.setActivities);
   const pendingSyncCount = useMobileStore((s) => s.pendingSyncCount);
   const setPendingSyncCount = useMobileStore((s) => s.setPendingSyncCount);
+  const lastCloudSyncAt = useMobileStore((s) => s.lastCloudSyncAt);
+  const setLastCloudSyncAt = useMobileStore((s) => s.setLastCloudSyncAt);
+  const clearRecentSearches = useMobileStore((s) => s.clearRecentSearches);
+  const setCurrentCityBoundary = useMobileStore((s) => s.setCurrentCityBoundary);
   const showToast = useMobileStore((s) => s.showToast);
 
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -89,6 +118,7 @@ export default function SettingsScreen() {
   const [syncBusy, setSyncBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   const [clearBusy, setClearBusy] = useState(false);
+  const [clearCacheBusy, setClearCacheBusy] = useState(false);
   const [activeSubpage, setActiveSubpage] = useState<SettingsSubpage | null>(null);
   const [syncSummary, setSyncSummary] = useState<ActivitySyncSummary | null>(null);
 
@@ -112,6 +142,7 @@ export default function SettingsScreen() {
       const cloud = await refreshAndCacheActivities().catch(() => activities);
       setActivities(cloud);
       setPendingSyncCount(0);
+      setLastCloudSyncAt(new Date().toISOString());
       setPassword('');
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showToast(t('mobile.signedInAs', { name: u.name || u.email }), 'success');
@@ -131,6 +162,7 @@ export default function SettingsScreen() {
       const refreshed = await refreshAndCacheActivities();
       setActivities(refreshed);
       setPendingSyncCount(remainingCount);
+      setLastCloudSyncAt(new Date().toISOString());
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showToast(t('mobile.syncedCount', { count: refreshed.length }), 'success');
       const newlyDownloaded = refreshed.filter((a) => !prevIds.has(a.id));
@@ -164,7 +196,12 @@ export default function SettingsScreen() {
       if (imported.length > 0) {
         await saveLocalActivities(imported, user ? 'pending' : 'synced');
         if (user) {
-          await uploadActivities(imported).catch(() => {});
+          try {
+            await uploadActivities(imported);
+            setLastCloudSyncAt(new Date().toISOString());
+          } catch {
+            // Kept marked as pending in local SQLite
+          }
         }
         const merged = [...imported, ...activities];
         setActivities(merged);
@@ -202,6 +239,29 @@ export default function SettingsScreen() {
             showToast(t('mobile.signedOut'), 'info');
           } finally {
             setLogoutBusy(false);
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleConfirmClearCache = () => {
+    Alert.alert(t('mobile.clearCache'), t('mobile.clearCacheConfirm'), [
+      { text: t('draw.cancel'), style: 'cancel' },
+      {
+        text: t('mobile.clearCache'),
+        style: 'destructive',
+        onPress: async () => {
+          setClearCacheBusy(true);
+          try {
+            await clearCachedCities();
+            await clearCityStreetsTiles().catch(() => {});
+            clearRecentSearches();
+            setCurrentCityBoundary(null);
+            await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            showToast(t('mobile.cacheCleared'), 'success');
+          } finally {
+            setClearCacheBusy(false);
           }
         },
       },
@@ -250,11 +310,49 @@ export default function SettingsScreen() {
                   <Text style={styles.muted}>{user.email}</Text>
                 </View>
               </View>
-              {pendingSyncCount > 0 && (
-                <Text style={styles.pending}>
-                  {t('live.pendingSyncCount', { count: pendingSyncCount })}
-                </Text>
-              )}
+              {/* Cloud sync status check */}
+              {(() => {
+                const formatted = formatSyncTimestamp(lastCloudSyncAt, i18n.language);
+                const hasPending = pendingSyncCount > 0;
+                return (
+                  <View style={[styles.syncStatusBox, hasPending && styles.syncStatusBoxPending]}>
+                    <Ionicons
+                      name={
+                        hasPending
+                          ? 'cloud-upload-outline'
+                          : formatted
+                            ? 'cloud-done-outline'
+                            : 'cloud-offline-outline'
+                      }
+                      size={16}
+                      color={hasPending ? '#b45309' : formatted ? '#15803d' : '#6b7280'}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          styles.syncStatusPrimary,
+                          hasPending
+                            ? { color: '#92400e' }
+                            : formatted
+                              ? { color: '#166534' }
+                              : { color: '#4b5563' },
+                        ]}
+                      >
+                        {hasPending
+                          ? t('mobile.cloudPendingUpload', { count: pendingSyncCount })
+                          : formatted
+                            ? t('mobile.cloudAllSaved')
+                            : t('mobile.cloudNeverSynced')}
+                      </Text>
+                      {formatted ? (
+                        <Text style={styles.syncStatusSub}>
+                          {t('mobile.cloudSyncedAt', { time: formatted })}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                );
+              })()}
               <View style={styles.row}>
                 <Pressable
                   onPress={handleSyncNow}
@@ -635,6 +733,20 @@ export default function SettingsScreen() {
                     <Text style={styles.primaryText}>{t('activities.importButton')}</Text>
                   )}
                 </Pressable>
+                <View style={styles.divider} />
+                <Text style={styles.helpText}>{t('mobile.clearCacheHelp')}</Text>
+                <Pressable
+                  onPress={handleConfirmClearCache}
+                  disabled={clearCacheBusy}
+                  style={[styles.secondaryBtn, clearCacheBusy && { opacity: 0.7 }]}
+                >
+                  {clearCacheBusy ? (
+                    <ActivityIndicator size="small" color="#111827" />
+                  ) : (
+                    <Text style={styles.secondaryText}>{t('mobile.clearCache')}</Text>
+                  )}
+                </Pressable>
+                <View style={styles.divider} />
                 <Pressable
                   onPress={handleConfirmClear}
                   disabled={clearBusy}
@@ -846,4 +958,40 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sheetContent: { padding: 16, gap: 14, paddingBottom: 40 },
+  syncStatusBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  syncStatusBoxPending: {
+    backgroundColor: '#fffbeb',
+    borderColor: '#fde68a',
+  },
+  syncStatusPrimary: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  syncStatusSub: {
+    fontSize: 11,
+    color: '#6b7280',
+    marginTop: 1,
+  },
+  secondaryBtn: {
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#f3f4f6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
+  },
 });

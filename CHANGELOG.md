@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [2.45.0] - 2026-12-29
+### Added
+- **Cloud Sync Status Indicator & Clear Device Cache (`apps/mobile/app/(tabs)/settings.tsx`, `apps/mobile/src/store/useMobileStore.ts`, `apps/mobile/src/api/client.ts`, `apps/mobile/app/_layout.tsx`, `apps/mobile/app/(tabs)/live.tsx`, locales)**:
+  - Persisted `lastCloudSyncAt` whenever cloud sync succeeds (on app startup, sign-in, recording save, GPX import, or manual Sync Now) and surfaced a live Cloud Sync status banner in **Settings → Account & Cloud Sync** showing whether all activities are saved in the cloud (or how many are pending upload) along with the exact last-synced timestamp.
+  - Added **Clear device cache** inside **Settings → My activities** to safely wipe cached city boundaries/progress, native map street tiles, and recent searches while keeping all recorded and imported activities intact.
+- **iCloud Sync Roadmap Documentation (`docs/ROADMAP_FUTURE_IDEAS.md`)**:
+  - Documented iCloud Sync (CloudKit / iCloud Drive) under the paid Apple Developer Program section since Apple restricts `com.apple.developer.icloud-services` entitlements to paid developer accounts.
+
 ## [2.44.0] - 2026-12-29
 ### Changed
 - **Decluttered Progress Sheet & Floating Map HUD (`apps/mobile/app/(tabs)/analytics.tsx`)**:

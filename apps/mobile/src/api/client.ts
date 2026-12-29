@@ -6,6 +6,7 @@ import {
   loadPendingActivities,
   markActivitiesSynced,
   saveLocalActivities,
+  savePref,
 } from '../storage/db';
 
 const TOKEN_KEY = 'rotas_bearer_token';
@@ -207,6 +208,7 @@ export async function syncPendingActivitiesToCloud(): Promise<{
   try {
     await uploadActivities(pending);
     await markActivitiesSynced(pending.map((a) => a.id));
+    await savePref('lastCloudSyncAt', new Date().toISOString()).catch(() => {});
     return { syncedCount: pending.length, remainingCount: 0 };
   } catch {
     return { syncedCount: 0, remainingCount: pending.length };
@@ -223,6 +225,7 @@ export async function refreshAndCacheActivities(): Promise<LocalActivity[]> {
   const missingIds = cloudIds.filter((id) => !localIds.has(id));
 
   if (missingIds.length === 0) {
+    await savePref('lastCloudSyncAt', new Date().toISOString()).catch(() => {});
     return local;
   }
 
@@ -234,6 +237,7 @@ export async function refreshAndCacheActivities(): Promise<LocalActivity[]> {
     }
   }
 
+  await savePref('lastCloudSyncAt', new Date().toISOString()).catch(() => {});
   return loadLocalActivities();
 }
 
