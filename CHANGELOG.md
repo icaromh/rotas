@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.43.2] - 2026-12-29
+### Changed
+- **RPG Fantasy Map Style Redesign (`apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/src/components/LayersSheet.tsx`)**:
+  - Updated the mobile **Fantasy** vector map theme to match the custom RPG-like Google Maps design spec: lush `#99cc66` meadow land, `#97d384` forest, `#addd95` shrub/grass, `#ffe3af` sand, `#fdfefe` ice, `#5095d4` water/waterways with `#73def9` water labels, seamless `#f5f5dc` parchment roads (no dark stroke) with `#4c5f76` white-haloed road labels, `#a97a5c` unpaved trails, `#4b3621` city labels (neighborhoods hidden), and hidden buildings/urban landuse blocks.
+  - Updated the **Fantasy** theme preview swatch in `LayersSheet` to `#99cc66` / `#f5f5dc` and fixed waterway/casing layer selectors for Minimal and Dark themes as well.
+
 ## [2.43.1] - 2026-12-29
 ### Changed
 - **Dynamic Overlap-Free Locate Me Positioning Across All Tabs (`apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/app/(tabs)/live.tsx`, `apps/mobile/app/(tabs)/analytics.tsx`)**:

@@ -765,6 +765,10 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
           hiddenIds.add(id),
         );
       }
+      if (effectiveTheme === 'fantasy') {
+        // Match Google Maps RPG Fantasy spec: hide buildings, urban areas, business corridors, and land parcels
+        ['landuse', 'building-flat'].forEach((id) => hiddenIds.add(id));
+      }
       if (isAnalyticsMode || fogEnabled) {
         hiddenIds.add('place-name');
       }
@@ -783,10 +787,12 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
               paint['background-color'] = '#f8fafc';
             } else if (layer.id === 'water') {
               paint['fill-color'] = '#bae6fd';
+            } else if (layer.id === 'waterway') {
+              paint['line-color'] = '#bae6fd';
             } else if (layer.type === 'line') {
-              paint['line-color'] = layer.id.includes('casing')
+              paint['line-color'] = layer.id.includes('case')
                 ? '#cbd5e1'
-                : layer.id.includes('motorway') || layer.id.includes('primary')
+                : layer.id.includes('major')
                   ? '#e2e8f0'
                   : '#ffffff';
             } else if (layer.type === 'symbol') {
@@ -798,10 +804,12 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
               paint['background-color'] = '#0f172a';
             } else if (layer.id === 'water') {
               paint['fill-color'] = '#082f49';
+            } else if (layer.id === 'waterway') {
+              paint['line-color'] = '#082f49';
             } else if (layer.type === 'line') {
-              paint['line-color'] = layer.id.includes('casing')
+              paint['line-color'] = layer.id.includes('case')
                 ? '#1e293b'
-                : layer.id.includes('motorway') || layer.id.includes('primary')
+                : layer.id.includes('major')
                   ? '#64748b'
                   : '#334155';
             } else if (layer.type === 'symbol') {
@@ -810,26 +818,61 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             }
           } else if (effectiveTheme === 'fantasy') {
             if (layer.id === 'background') {
-              paint['background-color'] = '#86efac';
-            } else if (
-              layer.id === 'landuse' ||
-              layer.id === 'park-lowzoom' ||
-              layer.id === 'landcover'
-            ) {
-              paint['fill-color'] = '#4ade80';
-            } else if (layer.id === 'building-flat') {
-              paint['fill-color'] = '#bbf7d0';
+              // natural.land
+              paint['background-color'] = '#99cc66';
+            } else if (layer.id === 'park-lowzoom') {
+              // natural.land.landCover.forest
+              paint['fill-color'] = '#97d384';
+              paint['fill-opacity'] = 1;
+            } else if (layer.id === 'landcover') {
+              paint['fill-color'] = [
+                'match',
+                ['get', 'class'],
+                'wood',
+                '#97d384', // forest
+                ['grass', 'farmland', 'scrub'],
+                '#addd95', // shrub
+                'sand',
+                '#ffe3af', // sand
+                'ice',
+                '#fdfefe', // ice
+                'wetland',
+                '#88c2aa',
+                '#99cc66', // natural.land fallback
+              ];
+              paint['fill-opacity'] = 1;
             } else if (layer.id === 'water') {
-              paint['fill-color'] = '#38bdf8';
+              // natural.water
+              paint['fill-color'] = '#5095d4';
+              paint['fill-opacity'] = 1;
+            } else if (layer.id === 'waterway') {
+              paint['line-color'] = '#5095d4';
+            } else if (layer.id === 'path') {
+              // infrastructure.roadNetwork.noTraffic.trail.unpaved
+              paint['line-color'] = '#a97a5c';
             } else if (layer.type === 'line') {
-              paint['line-color'] = layer.id.includes('casing')
-                ? '#15803d'
-                : layer.id.includes('motorway') || layer.id.includes('primary')
-                  ? '#fbbf24'
-                  : '#fef08a';
-            } else if (layer.type === 'symbol') {
-              paint['text-color'] = '#14532d';
-              paint['text-halo-color'] = '#fefce8';
+              // infrastructure.roadNetwork (#f5f5dc fill & stroke, road strokeOpacity: 0 -> seamless parchment roads)
+              paint['line-color'] = '#f5f5dc';
+            } else if (layer.id === 'water-name') {
+              // natural.water.lake label
+              paint['text-color'] = '#73def9';
+              paint['text-halo-color'] = '#346ea3';
+              paint['text-halo-width'] = 1.4;
+            } else if (layer.id === 'road-name') {
+              // infrastructure.roadNetwork.road label
+              paint['text-color'] = '#4c5f76';
+              paint['text-halo-color'] = '#ffffff';
+              paint['text-halo-width'] = 1.8;
+            } else if (layer.id === 'place-name') {
+              // political.city visible, political.neighborhood hidden
+              paint['text-color'] = '#4b3621';
+              paint['text-halo-color'] = '#f5f5dc';
+              paint['text-halo-width'] = 2;
+              return {
+                ...layer,
+                filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'village']]],
+                paint,
+              };
             }
           }
           return { ...layer, paint };

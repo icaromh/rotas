@@ -19,7 +19,7 @@ const THEMES: {
   { id: 'classic', labelKey: 'mobile.themeClassic', bg: '#f4f3ef', road: '#fde68a' },
   { id: 'minimal', labelKey: 'mobile.themeMinimal', bg: '#f8fafc', road: '#cbd5e1' },
   { id: 'dark', labelKey: 'mobile.themeDark', bg: '#0f172a', road: '#64748b' },
-  { id: 'fantasy', labelKey: 'mobile.themeFantasy', bg: '#86efac', road: '#fde047' },
+  { id: 'fantasy', labelKey: 'mobile.themeFantasy', bg: '#99cc66', road: '#f5f5dc' },
 ];
 
 export const LayersSheet: React.FC<Props> = ({ visible, onClose }) => {
