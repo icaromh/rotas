@@ -3,12 +3,14 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import Reanimated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -28,7 +30,6 @@ import {
 } from '@rotas/core';
 import { RotasMap, type CityBadgeMarker, type FocusTarget } from '../../src/map/RotasMap';
 import {
-  clearCachedCities,
   loadCachedCities,
   saveCachedCities,
   type CachedCityAnalyticsRow,
@@ -390,7 +391,8 @@ export default function AnalyticsScreen() {
   const showToast = useMobileStore((s) => s.showToast);
 
   const [cities, setCities] = useState<CachedCityAnalyticsRow[]>([]);
-  const [activeTab, setActiveTab] = useState<'cities' | 'recent' | 'badges'>('cities');
+  const [activeTab, setActiveTab] = useState<'cities' | 'recent'>('cities');
+  const [badgesModalOpen, setBadgesModalOpen] = useState(false);
   const [celebrationIndex, setCelebrationIndex] = useState<number | null>(null);
   const [recentImpacts, setRecentImpacts] = useState<RecentActivityImpact[]>([]);
   const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
@@ -417,7 +419,6 @@ export default function AnalyticsScreen() {
   const [sortMode, setSortMode] = useState<SortMode>('pct');
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [loadingCityName, setLoadingCityName] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const hasAutoFocusedRef = useRef(false);
   const mountedRef = useRef(true);
   const activitiesRef = useRef(activities);
@@ -558,151 +559,135 @@ export default function AnalyticsScreen() {
     return Array.from(discoveredByName.values());
   }, [user]);
 
-  const hydrate = useCallback(
-    async (manual = false) => {
-      setIsRefreshing(true);
-      try {
-        // On manual refresh, purge stale local cache rows (e.g. old sub-city parishes) so only true cities remain
-        if (manual) {
-          await clearCachedCities().catch(() => {});
-          if (mountedRef.current) setCities([]);
-        }
+  const hydrate = useCallback(async () => {
+    try {
+      const local = await loadCachedCities().catch(() => []);
+      if (!mountedRef.current) return;
+      let latestRows = dedupeCities(local);
+      if (latestRows.length > 0) {
+        setCities(latestRows);
+      }
 
-        const local = manual ? [] : await loadCachedCities().catch(() => []);
+      if (user) {
+        const cloud = await fetchCloudCoverage().catch(() => []);
         if (!mountedRef.current) return;
-        let latestRows = dedupeCities(local);
-        if (latestRows.length > 0) {
+        if (cloud.length > 0) {
+          const byName = new Map(local.map((l) => [normalizeName(l.divisionName), l]));
+          const merged = cloud
+            .filter((r) => r.subtype === 'city')
+            .map((r) => {
+              const cached = byName.get(normalizeName(r.divisionName));
+              return {
+                ...r,
+                country: cached?.country ?? r.country,
+                geometry: cached?.geometry ?? r.geometry,
+                bbox: cached?.bbox ?? r.bbox,
+              };
+            });
+          latestRows = dedupeCities(merged);
           setCities(latestRows);
         }
-
-        if (user && !manual) {
-          const cloud = await fetchCloudCoverage().catch(() => []);
-          if (!mountedRef.current) return;
-          if (cloud.length > 0) {
-            const byName = new Map(local.map((l) => [normalizeName(l.divisionName), l]));
-            const merged = cloud
-              .filter((r) => r.subtype === 'city')
-              .map((r) => {
-                const cached = byName.get(normalizeName(r.divisionName));
-                return {
-                  ...r,
-                  country: cached?.country ?? r.country,
-                  geometry: cached?.geometry ?? r.geometry,
-                  bbox: cached?.bbox ?? r.bbox,
-                };
-              });
-            latestRows = dedupeCities(merged);
-            setCities(latestRows);
-          }
-        }
-
-        if ((manual || latestRows.length === 0) && activitiesRef.current.length > 0) {
-          const discovered = await discoverCitiesFromActivities();
-          if (!mountedRef.current) return;
-          if (discovered.length > 0) {
-            latestRows = dedupeCities(manual ? discovered : [...discovered, ...latestRows]);
-            setCities(latestRows);
-          }
-        }
-
-        // Hydrate missing city polygons, bboxes & country codes across all regional activity clusters
-        const missingGeom = latestRows.filter((r) => !r.geometry || !r.bbox || !r.country);
-        if (missingGeom.length > 0) {
-          void (async () => {
-            const clusters = clusterActivityRegions(activitiesRef.current);
-            const byNormName = new Map<
-              string,
-              {
-                id: string;
-                name: string;
-                country?: string;
-                geometry: any;
-                bbox: [number, number, number, number];
-              }
-            >();
-            for (const cluster of clusters.slice(0, 10)) {
-              const polys = await fetchOvertureCityPolygons(cluster.bbox);
-              for (const p of polys) {
-                const k = normalizeName(p.name);
-                if (!byNormName.has(k)) byNormName.set(k, p);
-              }
-            }
-
-            const hydrated: CachedCityAnalyticsRow[] = [];
-            for (const row of missingGeom) {
-              if (!mountedRef.current) return;
-              const match = byNormName.get(normalizeName(row.divisionName));
-              let geometry = row.geometry ?? match?.geometry ?? null;
-              let bbox = row.bbox ?? match?.bbox ?? undefined;
-              const country = row.country ?? match?.country;
-              if (!isValidCountryCode(country)) {
-                // Skip legacy/sub-municipal rows (e.g. old freguesias/comarcas) that do not match any valid Overture city
-                continue;
-              }
-              if (!geometry || !bbox) {
-                const fb = await fetchCityBoundaryFallback(row.divisionName);
-                if (fb) {
-                  geometry = fb.geometry;
-                  bbox = fb.bbox;
-                }
-              }
-              if (geometry && bbox) {
-                const updated: CachedCityAnalyticsRow = { ...row, geometry, bbox, country };
-                hydrated.push(updated);
-                if (mountedRef.current) {
-                  setCities((prev) =>
-                    prev.map((c) =>
-                      normalizeName(c.divisionName) === normalizeName(row.divisionName)
-                        ? { ...c, geometry, bbox, country }
-                        : c,
-                    ),
-                  );
-                }
-              }
-            }
-            if (hydrated.length > 0) {
-              await saveCachedCities(hydrated).catch(() => {});
-              if (
-                !hasAutoFocusedRef.current &&
-                !useMobileStore.getState().sharedMapCamera &&
-                hydrated[0].bbox &&
-                mountedRef.current
-              ) {
-                hasAutoFocusedRef.current = true;
-                const [w, s, e, n] = hydrated[0].bbox;
-                setFocusTarget({
-                  lat: (s + n) / 2,
-                  lng: (w + e) / 2,
-                  zoom: 11.8,
-                  nonce: Date.now(),
-                });
-              }
-            }
-          })();
-        } else if (
-          latestRows[0]?.bbox &&
-          !hasAutoFocusedRef.current &&
-          !useMobileStore.getState().sharedMapCamera
-        ) {
-          hasAutoFocusedRef.current = true;
-          const [w, s, e, n] = latestRows[0].bbox;
-          setFocusTarget({ lat: (s + n) / 2, lng: (w + e) / 2, zoom: 11.8, nonce: Date.now() });
-        }
-
-        if (manual) {
-          showToast(t('mobile.analyticsUpdated'), 'success');
-        }
-      } catch {
-        if (manual && mountedRef.current) showToast(t('mobile.analyticsRefreshError'), 'error');
-      } finally {
-        if (mountedRef.current) setIsRefreshing(false);
       }
-    },
-    [user, discoverCitiesFromActivities, showToast, t],
-  );
+
+      if (latestRows.length === 0 && activitiesRef.current.length > 0) {
+        const discovered = await discoverCitiesFromActivities();
+        if (!mountedRef.current) return;
+        if (discovered.length > 0) {
+          latestRows = dedupeCities([...discovered, ...latestRows]);
+          setCities(latestRows);
+        }
+      }
+
+      // Hydrate missing city polygons, bboxes & country codes across all regional activity clusters
+      const missingGeom = latestRows.filter((r) => !r.geometry || !r.bbox || !r.country);
+      if (missingGeom.length > 0) {
+        void (async () => {
+          const clusters = clusterActivityRegions(activitiesRef.current);
+          const byNormName = new Map<
+            string,
+            {
+              id: string;
+              name: string;
+              country?: string;
+              geometry: any;
+              bbox: [number, number, number, number];
+            }
+          >();
+          for (const cluster of clusters.slice(0, 10)) {
+            const polys = await fetchOvertureCityPolygons(cluster.bbox);
+            for (const p of polys) {
+              const k = normalizeName(p.name);
+              if (!byNormName.has(k)) byNormName.set(k, p);
+            }
+          }
+
+          const hydrated: CachedCityAnalyticsRow[] = [];
+          for (const row of missingGeom) {
+            if (!mountedRef.current) return;
+            const match = byNormName.get(normalizeName(row.divisionName));
+            let geometry = row.geometry ?? match?.geometry ?? null;
+            let bbox = row.bbox ?? match?.bbox ?? undefined;
+            const country = row.country ?? match?.country;
+            if (!isValidCountryCode(country)) {
+              // Skip legacy/sub-municipal rows (e.g. old freguesias/comarcas) that do not match any valid Overture city
+              continue;
+            }
+            if (!geometry || !bbox) {
+              const fb = await fetchCityBoundaryFallback(row.divisionName);
+              if (fb) {
+                geometry = fb.geometry;
+                bbox = fb.bbox;
+              }
+            }
+            if (geometry && bbox) {
+              const updated: CachedCityAnalyticsRow = { ...row, geometry, bbox, country };
+              hydrated.push(updated);
+              if (mountedRef.current) {
+                setCities((prev) =>
+                  prev.map((c) =>
+                    normalizeName(c.divisionName) === normalizeName(row.divisionName)
+                      ? { ...c, geometry, bbox, country }
+                      : c,
+                  ),
+                );
+              }
+            }
+          }
+          if (hydrated.length > 0) {
+            await saveCachedCities(hydrated).catch(() => {});
+            if (
+              !hasAutoFocusedRef.current &&
+              !useMobileStore.getState().sharedMapCamera &&
+              hydrated[0].bbox &&
+              mountedRef.current
+            ) {
+              hasAutoFocusedRef.current = true;
+              const [w, s, e, n] = hydrated[0].bbox;
+              setFocusTarget({
+                lat: (s + n) / 2,
+                lng: (w + e) / 2,
+                zoom: 11.8,
+                nonce: Date.now(),
+              });
+            }
+          }
+        })();
+      } else if (
+        latestRows[0]?.bbox &&
+        !hasAutoFocusedRef.current &&
+        !useMobileStore.getState().sharedMapCamera
+      ) {
+        hasAutoFocusedRef.current = true;
+        const [w, s, e, n] = latestRows[0].bbox;
+        setFocusTarget({ lat: (s + n) / 2, lng: (w + e) / 2, zoom: 11.8, nonce: Date.now() });
+      }
+    } catch {
+      // Non-fatal: keep cached rows visible
+    }
+  }, [user, discoverCitiesFromActivities]);
 
   useEffect(() => {
-    void hydrate(false);
+    void hydrate();
   }, [hydrate]);
 
   const handleSelectCity = async (city: CachedCityAnalyticsRow) => {
@@ -819,24 +804,6 @@ export default function AnalyticsScreen() {
       return getPct(b) - getPct(a);
     });
   }, [cities, sortMode]);
-
-  const summary = useMemo(() => {
-    let total = 0;
-    let covered = 0;
-    let completed = 0;
-    for (const c of sortedCities) {
-      total += c.totalMeters;
-      covered += c.coveredMeters;
-      if (getPct(c) >= 90) completed++;
-    }
-    return {
-      count: sortedCities.length,
-      completed,
-      pct: total > 0 ? (covered / total) * 100 : 0,
-      coveredKm: covered / 1000,
-      totalKm: total / 1000,
-    };
-  }, [sortedCities]);
 
   const cityPolygons = useMemo<GeoJSON.FeatureCollection>(() => {
     return {
@@ -968,6 +935,43 @@ export default function AnalyticsScreen() {
         focusTarget={focusTarget}
       />
 
+      {/* Floating top HUD: Trophy/Badges glass button (left) + Streak & Weekly km pills */}
+      <SafeAreaView style={styles.topHud} edges={['top']} pointerEvents="box-none">
+        <View style={styles.topHudRow} pointerEvents="box-none">
+          <GlassSurface isInteractive style={styles.trophyGlass}>
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setBadgesModalOpen(true);
+              }}
+              style={styles.trophyBtn}
+              accessibilityLabel={t('progress.badgesTab')}
+            >
+              <Ionicons name="trophy" size={19} color="#d97706" />
+            </Pressable>
+          </GlassSurface>
+
+          <View style={styles.floatingStatsRow} pointerEvents="box-none">
+            <GlassSurface style={styles.floatingStatGlass}>
+              <View style={styles.floatingStatPill}>
+                <Ionicons name="flame" size={13} color="#ea580c" />
+                <Text style={styles.floatingStatText} numberOfLines={1}>
+                  {t('progress.streakDays', { count: progressStats.currentStreakDays })}
+                </Text>
+              </View>
+            </GlassSurface>
+            <GlassSurface style={styles.floatingStatGlass}>
+              <View style={styles.floatingStatPill}>
+                <Ionicons name="compass-outline" size={13} color="#4a6b46" />
+                <Text style={styles.floatingStatText} numberOfLines={1}>
+                  {t('progress.thisWeek', { km: progressStats.weeklyKm.toFixed(1) })}
+                </Text>
+              </View>
+            </GlassSurface>
+          </View>
+        </View>
+      </SafeAreaView>
+
       {loadingCityName && (
         <View style={styles.loadingPill}>
           <ActivityIndicator size="small" color="#4a6b46" />
@@ -1007,58 +1011,9 @@ export default function AnalyticsScreen() {
         handleIndicatorStyle={styles.sheetHandle}
       >
         <View style={styles.sheetHeader}>
-          <View style={styles.kpiRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.title}>{t('nav.analytics')}</Text>
-              <Text style={styles.kpiSub}>
-                {summary.completed}/{summary.count} · {summary.pct.toFixed(1)}% (
-                {summary.coveredKm.toFixed(0)}/{summary.totalKm.toFixed(0)} km)
-              </Text>
-            </View>
-            {activeTab === 'cities' && (
-              <Pressable onPress={cycleSort} style={styles.sortPill}>
-                <Ionicons name="swap-vertical" size={12} color="#57534e" />
-                <Text style={styles.sortText}>
-                  {sortMode === 'pct' ? '%' : sortMode === 'distance' ? 'km' : 'A–Z'}
-                </Text>
-              </Pressable>
-            )}
-            <Pressable
-              onPress={() => void hydrate(true)}
-              style={styles.refreshBtn}
-              disabled={isRefreshing}
-            >
-              {isRefreshing ? (
-                <ActivityIndicator size="small" color="#4a6b46" />
-              ) : (
-                <Ionicons name="refresh" size={16} color="#4a6b46" />
-              )}
-            </Pressable>
-          </View>
+          <Text style={styles.title}>{t('nav.analytics')}</Text>
 
-          {/* Compact streak + weekly km + unlocked badges strip */}
-          <View style={styles.statsStrip}>
-            <View style={styles.statChip}>
-              <Ionicons name="flame" size={13} color="#ea580c" />
-              <Text style={styles.statChipText}>
-                {t('progress.streakDays', { count: progressStats.currentStreakDays })}
-              </Text>
-            </View>
-            <View style={styles.statChip}>
-              <Ionicons name="compass-outline" size={13} color="#4a6b46" />
-              <Text style={styles.statChipText}>
-                {t('progress.thisWeek', { km: progressStats.weeklyKm.toFixed(1) })}
-              </Text>
-            </View>
-            <View style={styles.statChip}>
-              <Ionicons name="trophy-outline" size={13} color="#d97706" />
-              <Text style={styles.statChipText}>
-                {progressStats.unlockedCount}/{progressStats.badges.length}
-              </Text>
-            </View>
-          </View>
-
-          {/* Cities | Recent | Badges switcher */}
+          {/* Cities | Recent switcher */}
           <View style={styles.tabSegWrap}>
             <Pressable
               onPress={() => {
@@ -1086,21 +1041,6 @@ export default function AnalyticsScreen() {
                 numberOfLines={1}
               >
                 {t('progress.recentTab')}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                void Haptics.selectionAsync();
-                setActiveTab('badges');
-              }}
-              style={[styles.tabSegBtn, activeTab === 'badges' && styles.tabSegBtnActive]}
-            >
-              <Text
-                style={[styles.tabSegText, activeTab === 'badges' && styles.tabSegTextActive]}
-                numberOfLines={1}
-              >
-                {t('progress.badgesTab')} ({progressStats.unlockedCount}/
-                {progressStats.badges.length})
               </Text>
             </Pressable>
           </View>
@@ -1156,62 +1096,75 @@ export default function AnalyticsScreen() {
                 </Pressable>
               )}
 
-              {countryGroups.length > 1 && (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.countryChipRow}
-                >
-                  <Pressable
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setSelectedCountry(null);
-                    }}
-                    style={[
-                      styles.countryChip,
-                      selectedCountry === null && styles.countryChipActive,
-                    ]}
+              <View style={styles.citiesToolbarRow}>
+                {countryGroups.length > 1 ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.countryChipRow}
+                    style={{ flex: 1 }}
                   >
-                    <Text
+                    <Pressable
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        setSelectedCountry(null);
+                      }}
                       style={[
-                        styles.countryChipText,
-                        selectedCountry === null && styles.countryChipTextActive,
+                        styles.countryChip,
+                        selectedCountry === null && styles.countryChipActive,
                       ]}
                     >
-                      {t('activities.all')} ({sortedCities.length})
+                      <Text
+                        style={[
+                          styles.countryChipText,
+                          selectedCountry === null && styles.countryChipTextActive,
+                        ]}
+                      >
+                        {t('activities.all')} ({sortedCities.length})
+                      </Text>
+                    </Pressable>
+                    {countryGroups.map((g) => {
+                      const active = selectedCountry === g.code;
+                      return (
+                        <Pressable
+                          key={g.code}
+                          onPress={() => {
+                            void Haptics.selectionAsync();
+                            setSelectedCountry(active ? null : g.code);
+                            const firstBbox = g.cities.find((c) => c.bbox)?.bbox;
+                            if (!active && firstBbox) {
+                              const [w, s, e, n] = firstBbox;
+                              setFocusTarget({
+                                lat: (s + n) / 2,
+                                lng: (w + e) / 2,
+                                zoom: 11.4,
+                                nonce: Date.now(),
+                              });
+                            }
+                          }}
+                          style={[styles.countryChip, active && styles.countryChipActive]}
+                        >
+                          <Text
+                            style={[styles.countryChipText, active && styles.countryChipTextActive]}
+                          >
+                            {g.flag} {g.label} ({g.cities.length})
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                ) : (
+                  <View style={{ flex: 1 }} />
+                )}
+                {sortedCities.length > 1 && (
+                  <Pressable onPress={cycleSort} style={styles.sortPill}>
+                    <Ionicons name="swap-vertical" size={12} color="#57534e" />
+                    <Text style={styles.sortText}>
+                      {sortMode === 'pct' ? '%' : sortMode === 'distance' ? 'km' : 'A–Z'}
                     </Text>
                   </Pressable>
-                  {countryGroups.map((g) => {
-                    const active = selectedCountry === g.code;
-                    return (
-                      <Pressable
-                        key={g.code}
-                        onPress={() => {
-                          void Haptics.selectionAsync();
-                          setSelectedCountry(active ? null : g.code);
-                          const firstBbox = g.cities.find((c) => c.bbox)?.bbox;
-                          if (!active && firstBbox) {
-                            const [w, s, e, n] = firstBbox;
-                            setFocusTarget({
-                              lat: (s + n) / 2,
-                              lng: (w + e) / 2,
-                              zoom: 11.4,
-                              nonce: Date.now(),
-                            });
-                          }
-                        }}
-                        style={[styles.countryChip, active && styles.countryChipActive]}
-                      >
-                        <Text
-                          style={[styles.countryChipText, active && styles.countryChipTextActive]}
-                        >
-                          {g.flag} {g.label} ({g.cities.length})
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              )}
+                )}
+              </View>
 
               {visibleCountryGroups.map((group) => (
                 <View key={group.code} style={{ gap: 8 }}>
@@ -1257,7 +1210,7 @@ export default function AnalyticsScreen() {
                 </View>
               ))}
             </>
-          ) : activeTab === 'recent' ? (
+          ) : (
             <View style={{ gap: 8 }}>
               {recentImpacts.length > 0 ? (
                 recentImpacts.map((item) => (
@@ -1312,116 +1265,140 @@ export default function AnalyticsScreen() {
                 </View>
               )}
             </View>
-          ) : (
-            <View style={{ gap: 12 }}>
-              <View style={styles.explorerBanner}>
-                <View style={styles.explorerBannerTop}>
-                  <View style={styles.explorerCrest}>
-                    <Ionicons name="shield-checkmark" size={18} color="#fbbf24" />
-                    <Text style={styles.explorerLevelText}>
-                      {t('progress.explorerLevel', { level: progressStats.explorerLevel })}
-                    </Text>
-                  </View>
-                  <Text style={styles.explorerSubCount}>
-                    {progressStats.explorerLevel}/{progressStats.maxExplorerLevel}
-                  </Text>
-                </View>
-                <View style={styles.explorerBarTrack}>
-                  <View
-                    style={[
-                      styles.explorerBarFill,
-                      {
-                        width: `${Math.round(
-                          (progressStats.explorerLevel /
-                            Math.max(1, progressStats.maxExplorerLevel)) *
-                            100,
-                        )}%`,
-                      },
-                    ]}
-                  />
-                </View>
-              </View>
-
-              <View style={styles.badgeGrid}>
-                {progressStats.badges.map((b, idx) => {
-                  const visuals = getTierVisuals(b.tier);
-                  return (
-                    <Pressable
-                      key={b.id}
-                      onPress={() => {
-                        void Haptics.selectionAsync();
-                        setCelebrationIndex(idx);
-                      }}
-                      style={[
-                        styles.badgeCard,
-                        b.unlocked
-                          ? { borderColor: visuals.border, borderWidth: 1.5 }
-                          : styles.badgeCardLocked,
-                      ]}
-                    >
-                      <View style={styles.badgeTopRow}>
-                        <View
-                          style={[
-                            styles.badgeIconCircle,
-                            {
-                              backgroundColor: b.unlocked ? visuals.bg : '#e7e5e4',
-                              borderWidth: b.unlocked ? 1.5 : 0,
-                              borderColor: visuals.border,
-                            },
-                          ]}
-                        >
-                          <Ionicons
-                            name={b.icon}
-                            size={18}
-                            color={b.unlocked ? visuals.text : '#78716c'}
-                          />
-                        </View>
-                        <View
-                          style={[
-                            styles.badgeLvPill,
-                            {
-                              backgroundColor: b.unlocked
-                                ? 'rgba(28, 25, 23, 0.08)'
-                                : 'rgba(120, 113, 108, 0.12)',
-                            },
-                          ]}
-                        >
-                          <Text style={styles.badgeLvText}>Lv.{b.level}</Text>
-                        </View>
-                      </View>
-                      <Text
-                        style={[styles.badgeName, !b.unlocked && styles.badgeNameLocked]}
-                        numberOfLines={1}
-                      >
-                        {t(`progress.mastery.${b.id}`)}
-                      </Text>
-                      <Text style={styles.badgeTierLabel} numberOfLines={1}>
-                        {t(`progress.tiers.${b.tier}`)}
-                      </Text>
-                      <View style={styles.badgeBarBg}>
-                        <View
-                          style={[
-                            styles.badgeBarFill,
-                            {
-                              width: `${Math.round(b.progress * 100)}%`,
-                              backgroundColor: b.unlocked ? visuals.bgInner : '#a8a29e',
-                            },
-                          ]}
-                        />
-                      </View>
-                      <Text style={styles.badgeMeta}>
-                        {b.nextThreshold === null
-                          ? t('progress.maxLevel')
-                          : `${b.currentText} / ${b.targetText}`}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
           )}
         </BottomSheetScrollView>
       </BottomSheet>
+
+      {/* Native iOS pageSheet modal for RPG Mastery Badges (launched from floating Trophy button) */}
+      <Modal
+        visible={badgesModalOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setBadgesModalOpen(false)}
+      >
+        <SafeAreaView style={styles.badgesModalRoot} edges={['top', 'bottom']}>
+          <View style={styles.badgesModalHeader}>
+            <Text style={styles.badgesModalTitle}>{t('progress.badgesTab')}</Text>
+            <Pressable
+              onPress={() => setBadgesModalOpen(false)}
+              style={styles.badgesModalCloseBtn}
+              hitSlop={8}
+            >
+              <Ionicons name="close" size={18} color="#1c1917" />
+            </Pressable>
+          </View>
+          <ScrollView
+            contentContainerStyle={styles.badgesModalScroll}
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={styles.explorerBanner}>
+              <View style={styles.explorerBannerTop}>
+                <View style={styles.explorerCrest}>
+                  <Ionicons name="shield-checkmark" size={18} color="#fbbf24" />
+                  <Text style={styles.explorerLevelText}>
+                    {t('progress.explorerLevel', { level: progressStats.explorerLevel })}
+                  </Text>
+                </View>
+                <Text style={styles.explorerSubCount}>
+                  {progressStats.explorerLevel}/{progressStats.maxExplorerLevel}
+                </Text>
+              </View>
+              <View style={styles.explorerBarTrack}>
+                <View
+                  style={[
+                    styles.explorerBarFill,
+                    {
+                      width: `${Math.round(
+                        (progressStats.explorerLevel /
+                          Math.max(1, progressStats.maxExplorerLevel)) *
+                          100,
+                      )}%`,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+
+            <View style={styles.badgeGrid}>
+              {progressStats.badges.map((b, idx) => {
+                const visuals = getTierVisuals(b.tier);
+                return (
+                  <Pressable
+                    key={b.id}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setBadgesModalOpen(false);
+                      setTimeout(() => setCelebrationIndex(idx), 180);
+                    }}
+                    style={[
+                      styles.badgeCard,
+                      b.unlocked
+                        ? { borderColor: visuals.border, borderWidth: 1.5 }
+                        : styles.badgeCardLocked,
+                    ]}
+                  >
+                    <View style={styles.badgeTopRow}>
+                      <View
+                        style={[
+                          styles.badgeIconCircle,
+                          {
+                            backgroundColor: b.unlocked ? visuals.bg : '#e7e5e4',
+                            borderWidth: b.unlocked ? 1.5 : 0,
+                            borderColor: visuals.border,
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name={b.icon}
+                          size={18}
+                          color={b.unlocked ? visuals.text : '#78716c'}
+                        />
+                      </View>
+                      <View
+                        style={[
+                          styles.badgeLvPill,
+                          {
+                            backgroundColor: b.unlocked
+                              ? 'rgba(28, 25, 23, 0.08)'
+                              : 'rgba(120, 113, 108, 0.12)',
+                          },
+                        ]}
+                      >
+                        <Text style={styles.badgeLvText}>Lv.{b.level}</Text>
+                      </View>
+                    </View>
+                    <Text
+                      style={[styles.badgeName, !b.unlocked && styles.badgeNameLocked]}
+                      numberOfLines={1}
+                    >
+                      {t(`progress.mastery.${b.id}`)}
+                    </Text>
+                    <Text style={styles.badgeTierLabel} numberOfLines={1}>
+                      {t(`progress.tiers.${b.tier}`)}
+                    </Text>
+                    <View style={styles.badgeBarBg}>
+                      <View
+                        style={[
+                          styles.badgeBarFill,
+                          {
+                            width: `${Math.round(b.progress * 100)}%`,
+                            backgroundColor: b.unlocked ? visuals.bgInner : '#a8a29e',
+                          },
+                        ]}
+                      />
+                    </View>
+                    <Text style={styles.badgeMeta}>
+                      {b.nextThreshold === null
+                        ? t('progress.maxLevel')
+                        : `${b.currentText} / ${b.targetText}`}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
 
       <BadgeCelebrationModal
         visible={celebrationIndex !== null}
@@ -1437,7 +1414,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   loadingPill: {
     position: 'absolute',
-    top: 62,
+    top: 112,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
@@ -1892,5 +1869,98 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 3,
     backgroundColor: '#fbbf24',
+  },
+  topHud: {
+    position: 'absolute',
+    top: 8,
+    left: 14,
+    right: 14,
+    zIndex: 15,
+  },
+  topHudRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  trophyGlass: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  trophyBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  floatingStatsRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  floatingStatGlass: {
+    borderRadius: 999,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  floatingStatPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  floatingStatText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1c1917',
+    fontVariant: ['tabular-nums'],
+  },
+  citiesToolbarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  badgesModalRoot: {
+    flex: 1,
+    backgroundColor: '#f6f4ee',
+  },
+  badgesModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#e5e0d5',
+  },
+  badgesModalTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#1c1917',
+  },
+  badgesModalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#eae6dc',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgesModalScroll: {
+    padding: 16,
+    gap: 14,
+    paddingBottom: 40,
   },
 });

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [2.44.0] - 2026-12-29
+### Changed
+- **Decluttered Progress Sheet & Floating Map HUD (`apps/mobile/app/(tabs)/analytics.tsx`)**:
+  - Removed the manual recompute-from-zero button, the `0/19 · X% (km)` subtitle line, the `6/6` badge counter chip, and the inline Badges tab from the Progress bottom sheet.
+  - Added a floating top-left circular **Trophy / Badges** glass button on the Progress map (matching the Search button on Planner) that opens the RPG Mastery & Explorer Level screen in a native iOS `pageSheet` modal, alongside floating frosted-glass **Streak** and **This week** pills on the map.
+  - Moved the city sort control (`%` / `km` / `A–Z`) out of the sheet header into the **Cities** list toolbar row so it scopes exclusively to the city list.
+
 ## [2.43.2] - 2026-12-29
 ### Changed
 - **RPG Fantasy Map Style Redesign (`apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/src/components/LayersSheet.tsx`)**:
