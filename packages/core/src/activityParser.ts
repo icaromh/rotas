@@ -60,6 +60,44 @@ export function simplifyCoordinates(
   return result;
 }
 
+function parseValidIsoTimestamp(raw: string | undefined | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Date.parse(trimmed);
+  if (Number.isNaN(parsed)) return null;
+  return new Date(parsed).toISOString();
+}
+
+function extractGpxTimestamp(xmlText: string): string {
+  const metadataBlock = xmlText.match(/<metadata\b[^>]*>([\s\S]*?)<\/metadata>/i)?.[1];
+  const metadataTime = metadataBlock?.match(/<time[^>]*>([^<]+)<\/time>/i)?.[1];
+  const fromMetadata = parseValidIsoTimestamp(metadataTime);
+  if (fromMetadata) return fromMetadata;
+
+  const trkptTime = xmlText.match(/<trkpt\b[^>]*>[\s\S]*?<time[^>]*>([^<]+)<\/time>/i)?.[1];
+  const fromTrkpt = parseValidIsoTimestamp(trkptTime);
+  if (fromTrkpt) return fromTrkpt;
+
+  const anyTime = xmlText.match(/<time[^>]*>([^<]+)<\/time>/i)?.[1];
+  const fromAny = parseValidIsoTimestamp(anyTime);
+  if (fromAny) return fromAny;
+
+  return new Date().toISOString();
+}
+
+function extractTcxTimestamp(xmlText: string): string {
+  const idTime = xmlText.match(/<Id[^>]*>([^<]+)<\/Id>/i)?.[1];
+  const fromId = parseValidIsoTimestamp(idTime);
+  if (fromId) return fromId;
+
+  const trackTime = xmlText.match(/<Time[^>]*>([^<]+)<\/Time>/i)?.[1];
+  const fromTrack = parseValidIsoTimestamp(trackTime);
+  if (fromTrack) return fromTrack;
+
+  return new Date().toISOString();
+}
+
 /**
  * Parses a GPX XML string into a LocalActivity (or null if < 2 points).
  */
@@ -90,7 +128,7 @@ export function parseGpx(xmlText: string, fallbackName: string): LocalActivity |
     id: generateActivityId(),
     name,
     coordinates: simplifyCoordinates(coords),
-    importedAt: new Date().toISOString(),
+    importedAt: extractGpxTimestamp(xmlText),
   };
 }
 
@@ -122,7 +160,7 @@ export function parseTcx(xmlText: string, fallbackName: string): LocalActivity |
     id: generateActivityId(),
     name,
     coordinates: simplifyCoordinates(coords),
-    importedAt: new Date().toISOString(),
+    importedAt: extractTcxTimestamp(xmlText),
   };
 }
 

@@ -111,6 +111,7 @@ export default function PlannerScreen() {
   const initialLatLng: LatLngPoint = { lat: initialCenterCoord[1], lng: initialCenterCoord[0] };
 
   const [mode, setMode] = useState<PlannerMode>('navigate');
+  const [isPlanningSheetOpen, setIsPlanningSheetOpen] = useState(false);
   const [targetKm, setTargetKm] = useState<number>(5);
   const [gapFillCenter, setGapFillCenter] = useState<LatLngPoint>(initialLatLng);
   const [drawPoints, setDrawPoints] = useState<LatLngPoint[]>([]);
@@ -439,9 +440,14 @@ export default function PlannerScreen() {
     }
   };
 
-  const handlePlanRoute = async (overrideDest?: LatLngPoint, overrideSport?: SportMode) => {
+  const handlePlanRoute = async (
+    overrideDest?: LatLngPoint,
+    overrideSport?: SportMode,
+    overrideMode?: PlannerMode,
+  ) => {
     if (isPlanning) return;
     const activeSport = overrideSport ?? plannerSport;
+    const activeMode = overrideMode ?? (overrideDest ? 'navigate' : mode);
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const controller = new AbortController();
     planAbortRef.current = controller;
@@ -450,14 +456,14 @@ export default function PlannerScreen() {
       const origin: LatLngPoint = getOriginPoint();
 
       let result: PlannedRouteResult;
-      if (mode === 'draw') {
+      if (activeMode === 'draw') {
         result = await generateAreaRoute({
           polygon: drawPoints,
           sport: activeSport,
           activities,
           signal: controller.signal,
         });
-      } else if (mode === 'navigate') {
+      } else if (activeMode === 'navigate') {
         if (!overrideDest && waypoints.length >= 2) {
           result = await generateMultiWaypointRoute({
             waypoints,
@@ -550,6 +556,7 @@ export default function PlannerScreen() {
       }
     } else if (searchModalTarget === 'destination') {
       setMode('navigate');
+      setIsPlanningSheetOpen(true);
       if (place === 'current_location' && livePosition) {
         const pt = { lat: livePosition.lat, lng: livePosition.lng };
         if (plannedRoute && waypoints.length >= 2 && !isViewingRecorded) {
@@ -558,6 +565,8 @@ export default function PlannerScreen() {
           setDestination(pt);
           setDestinationLabel(t('plannerUi.currentLocation'));
           setWaypoints([getOriginPoint(), pt]);
+          setTappedWaypoint(null);
+          void handlePlanRoute(pt, undefined, 'navigate');
         }
       } else if (place !== 'current_location') {
         const pt = { lat: place.lat, lng: place.lng };
@@ -569,6 +578,7 @@ export default function PlannerScreen() {
           setWaypoints([getOriginPoint(), pt]);
           setTappedWaypoint(null);
           setFocusTarget({ lat: pt.lat, lng: pt.lng, zoom: 15, nonce: Date.now() });
+          void handlePlanRoute(pt, undefined, 'navigate');
         }
       }
     }
@@ -752,15 +762,20 @@ export default function PlannerScreen() {
         compassMode={compassMode}
         onBearingChange={setMapBearing}
         activeRoute={displayedRoute}
-        drawnPolygon={mode === 'draw' && !plannedRoute ? drawPoints : []}
+        drawnPolygon={isPlanningSheetOpen && mode === 'draw' && !plannedRoute ? drawPoints : []}
         destinationPoint={pinPoint}
         routeWaypoints={activeRouteWaypoints}
-        gapFill={mode === 'gapFill' && !plannedRoute ? { center: gapFillCenter, targetKm } : null}
+        gapFill={
+          isPlanningSheetOpen && mode === 'gapFill' && !plannedRoute
+            ? { center: gapFillCenter, targetKm }
+            : null
+        }
         focusTarget={focusTarget}
         centerCoord={initialCenterCoord}
         initialZoom={14}
         onCenterChange={setMapCenter}
         onMapPress={(pt) => {
+          if (!isPlanningSheetOpen && !plannedRoute) return;
           if (mode === 'navigate' && !isPreviewing && !isViewingRecorded) {
             void appendWaypointAndRoute(pt);
             return;
@@ -777,25 +792,28 @@ export default function PlannerScreen() {
         }}
       />
 
-      {/* Right-side vertical Liquid Glass floating map controls (top-right, never collides with bottom dock) */}
+      {/* Top-left floating Search button */}
+      <SafeAreaView style={styles.topLeft} edges={['top']} pointerEvents="box-none">
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setSearchModalTarget('destination');
+          }}
+          accessibilityLabel={t('plannerUi.enterDestination')}
+        >
+          <GlassSurface
+            isInteractive
+            fallbackColor="rgba(255,255,255,0.94)"
+            style={styles.glassCircleBtn}
+          >
+            <Ionicons name="search" size={20} color="#1c1917" />
+          </GlassSurface>
+        </Pressable>
+      </SafeAreaView>
+
+      {/* Right-side vertical Liquid Glass floating map controls (top-right, decluttered: Library, Compass, Layers) */}
       <SafeAreaView style={styles.topRight} edges={['top']} pointerEvents="box-none">
         <GlassStack spacing={10} style={styles.rightControlsInner}>
-          <Pressable
-            onPress={() => {
-              void Haptics.selectionAsync();
-              setSearchModalTarget('destination');
-            }}
-            accessibilityLabel={t('plannerUi.enterDestination')}
-          >
-            <GlassSurface
-              isInteractive
-              fallbackColor="rgba(255,255,255,0.94)"
-              style={styles.glassCircleBtn}
-            >
-              <Ionicons name="search" size={20} color="#1c1917" />
-            </GlassSurface>
-          </Pressable>
-
           <Pressable
             onPress={() => {
               void Haptics.selectionAsync();
@@ -820,24 +838,6 @@ export default function PlannerScreen() {
           />
 
           <Pressable
-            onPress={handleLocateMe}
-            disabled={isLocating}
-            accessibilityLabel={t('map.locateMe')}
-          >
-            <GlassSurface
-              isInteractive
-              fallbackColor="rgba(255,255,255,0.94)"
-              style={styles.glassCircleBtn}
-            >
-              {isLocating ? (
-                <ActivityIndicator size="small" color="#4a6b46" />
-              ) : (
-                <Ionicons name="locate" size={21} color="#1c1917" />
-              )}
-            </GlassSurface>
-          </Pressable>
-
-          <Pressable
             onPress={() => {
               void Haptics.selectionAsync();
               setIsLayersOpen(true);
@@ -854,6 +854,29 @@ export default function PlannerScreen() {
           </Pressable>
         </GlassStack>
       </SafeAreaView>
+
+      {/* Bottom-right thumb-zone Locate Me button */}
+      <Pressable
+        onPress={handleLocateMe}
+        disabled={isLocating}
+        accessibilityLabel={t('map.locateMe')}
+        style={[
+          styles.locateFab,
+          { bottom: isPlanningSheetOpen || plannedRoute || tappedWaypoint ? 250 : 104 },
+        ]}
+      >
+        <GlassSurface
+          isInteractive
+          fallbackColor="rgba(255,255,255,0.94)"
+          style={styles.glassCircleBtn}
+        >
+          {isLocating ? (
+            <ActivityIndicator size="small" color="#4a6b46" />
+          ) : (
+            <Ionicons name="locate" size={21} color="#1c1917" />
+          )}
+        </GlassSurface>
+      </Pressable>
 
       {/* Bottom Dock: Preview Player OR Planned Result OR Waypoint Card OR Clean 3-Tier Pre-Plan Sheet */}
       {plannedRoute && isPreviewing ? (
@@ -1169,10 +1192,23 @@ export default function PlannerScreen() {
             </Pressable>
           </View>
         </View>
+      ) : !isPlanningSheetOpen ? (
+        /* Map-first browsing state: compact floating "Plan route" pill above tab bar */
+        <Pressable
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setIsPlanningSheetOpen(true);
+          }}
+          style={styles.planRouteFab}
+          accessibilityLabel={t('plannerUi.planRoute')}
+        >
+          <Ionicons name="map-outline" size={18} color="#ffffff" />
+          <Text style={styles.planRouteFabLabel}>{t('plannerUi.planRoute')}</Text>
+        </Pressable>
       ) : (
-        /* Clean 3-Tier Pre-Plan Sheet: Header (Mode + Sport) -> Single Mode Slot -> Primary CTA */
+        /* Clean 3-Tier Pre-Plan Sheet: Header (Mode + Sport + Close) -> Single Mode Slot -> Primary CTA */
         <View style={styles.dock}>
-          {/* Tier 1: Mode segmented control + compact independent Sport pill */}
+          {/* Tier 1: Mode segmented control + compact independent Sport pill + close button */}
           <View style={styles.prePlanHeader}>
             <View style={styles.modeSegWrap}>
               {(
@@ -1216,6 +1252,19 @@ export default function PlannerScreen() {
               open={showSportPicker}
               onPress={() => setShowSportPicker((v) => !v)}
             />
+
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setShowSportPicker(false);
+                setIsPlanningSheetOpen(false);
+              }}
+              hitSlop={6}
+              accessibilityLabel={t('draw.cancel')}
+              style={styles.prePlanCloseBtn}
+            >
+              <Ionicons name="close" size={18} color="#44403c" />
+            </Pressable>
           </View>
 
           {showSportPicker && (
@@ -1434,11 +1483,54 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
   },
+  topLeft: {
+    position: 'absolute',
+    top: 8,
+    left: 14,
+    zIndex: 15,
+  },
   topRight: {
     position: 'absolute',
     top: 8,
     right: 14,
     zIndex: 15,
+  },
+  locateFab: {
+    position: 'absolute',
+    right: 14,
+    zIndex: 15,
+  },
+  planRouteFab: {
+    position: 'absolute',
+    bottom: 104,
+    left: 16,
+    height: 46,
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    backgroundColor: '#4a6b46',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+    zIndex: 15,
+  },
+  planRouteFabLabel: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  prePlanCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#eae6dc',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   rightControlsInner: {
     gap: 10,

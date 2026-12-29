@@ -447,7 +447,8 @@
     "undo": "Undo",
     "closeLoopShort": "Loop",
     "maxStopsReached": "Maximum of 10 stops reached.",
-    "footwayFallbackUsed": "Included nearby footpaths to connect this route."
+    "footwayFallbackUsed": "Included nearby footpaths to connect this route.",
+    "planRoute": "Plan route"
   },
   "library": {
     "title": "My routes",
@@ -465,7 +466,12 @@
   },
   "progress": {
     "citiesTab": "Cities",
+    "recentTab": "Recent",
     "badgesTab": "Badges",
+    "currentCity": "Current city",
+    "planNearby": "Plan nearby",
+    "noRecentImpacts": "Import or record an activity to see how much new ground you discovered.",
+    "newKmTag": "+{{km}} km new",
     "streakDays": "{{count}}d streak",
     "thisWeek": "{{km}} km this week",
     "unlockedCount": "{{unlocked}}/{{total}} badges",
@@ -487,5 +493,16 @@
       "world_195": "Complete the world",
       "multisport": "All-rounder"
     }
+  },
+  "syncSummary": {
+    "singleTitle": "Activity complete",
+    "batchTitle": "Synced {{count}} activities",
+    "newDiscovered": "+{{km}} km new streets discovered",
+    "noNewStreets": "All streets already explored — great repeat!",
+    "totalDistance": "Total distance",
+    "cityImpact": "City progress",
+    "badgesUnlocked": "New badges unlocked",
+    "viewProgress": "View progress",
+    "done": "Done"
   }
 }

@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import * as Haptics from 'expo-haptics';
+import { useRouter, type Href } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
   buildActivitySegmentGrid,
@@ -35,6 +36,12 @@ import { API_BASE } from '../../src/api/config';
 import { useMobileStore } from '../../src/store/useMobileStore';
 import { computeProgressStats } from '../../src/utils/achievements';
 import {
+  loadRecentActivityImpacts,
+  type RecentActivityImpact,
+} from '../../src/utils/cityProgressUpdater';
+import { GlassSurface } from '../../src/components/GlassSurface';
+import { getCurrentFix, subscribeDeviceHeading } from '../../src/location/backgroundGps';
+import {
   clearCityStreetsTiles,
   isNativeFogTilesAvailable,
   setCityStreetsTiles,
@@ -52,6 +59,20 @@ function colorForPct(pct: number): string {
   if (pct >= 25) return '#84cc16';
   if (pct >= 5) return '#f59e0b';
   return '#64748b';
+}
+
+function formatImpactDate(iso: string, locale: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  try {
+    return d.toLocaleDateString(locale || 'en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  } catch {
+    return iso.slice(0, 10);
+  }
 }
 
 function normalizeName(name: string): string {
@@ -354,12 +375,19 @@ function dedupeCities(rows: CachedCityAnalyticsRow[]): CachedCityAnalyticsRow[] 
 
 export default function AnalyticsScreen() {
   const { t, i18n } = useTranslation();
+  const router = useRouter();
   const user = useMobileStore((s) => s.user);
   const activities = useMobileStore((s) => s.activities);
+  const livePosition = useMobileStore((s) => s.livePosition);
+  const setLivePosition = useMobileStore((s) => s.setLivePosition);
+  const lastKnownCenter = useMobileStore((s) => s.lastKnownCenter);
   const showToast = useMobileStore((s) => s.showToast);
 
   const [cities, setCities] = useState<CachedCityAnalyticsRow[]>([]);
-  const [activeTab, setActiveTab] = useState<'cities' | 'badges'>('cities');
+  const [activeTab, setActiveTab] = useState<'cities' | 'recent' | 'badges'>('cities');
+  const [recentImpacts, setRecentImpacts] = useState<RecentActivityImpact[]>([]);
+  const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
   const [selectedCountry, setSelectedCountry] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedStreets, setSelectedStreets] = useState<{
@@ -391,6 +419,48 @@ export default function AnalyticsScreen() {
       void clearCityStreetsTiles();
     };
   }, []);
+
+  useEffect(() => {
+    const unsub = subscribeDeviceHeading((deg) => {
+      setDeviceHeading(deg);
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void loadRecentActivityImpacts()
+      .then((items) => {
+        if (active) setRecentImpacts(items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activities.length]);
+
+  const handleLocateMe = useCallback(async () => {
+    if (isLocating) return;
+    void Haptics.selectionAsync();
+    setIsLocating(true);
+    try {
+      const fix = await getCurrentFix();
+      if (!mountedRef.current) return;
+      if (fix) {
+        setLivePosition(fix);
+        setFocusTarget({
+          lat: fix.lat,
+          lng: fix.lng,
+          zoom: 14.5,
+          nonce: Date.now(),
+        });
+      } else {
+        showToast(t('mobile.gpsDenied'), 'error');
+      }
+    } finally {
+      if (mountedRef.current) setIsLocating(false);
+    }
+  }, [isLocating, setLivePosition, showToast, t]);
 
   const discoverCitiesFromActivities = useCallback(async (): Promise<CachedCityAnalyticsRow[]> => {
     const acts = activitiesRef.current;
@@ -839,6 +909,28 @@ export default function AnalyticsScreen() {
     [activities, cities],
   );
 
+  const currentCity = useMemo(() => {
+    if (sortedCities.length === 0) return null;
+    const refPoint = livePosition
+      ? { lat: livePosition.lat, lng: livePosition.lng }
+      : lastKnownCenter
+        ? { lat: lastKnownCenter[1], lng: lastKnownCenter[0] }
+        : null;
+    if (refPoint) {
+      const matched = sortedCities.find(
+        (c) => c.geometry && pointInGeometry(refPoint.lat, refPoint.lng, c.geometry),
+      );
+      if (matched) return matched;
+    }
+    return sortedCities[0];
+  }, [sortedCities, livePosition, lastKnownCenter]);
+
+  const recentFallbackActivities = useMemo(() => {
+    return [...activities]
+      .sort((a, b) => Date.parse(b.importedAt || '') - Date.parse(a.importedAt || ''))
+      .slice(0, 15);
+  }, [activities]);
+
   const cycleSort = () => {
     void Haptics.selectionAsync();
     setSortMode((m) => (m === 'pct' ? 'distance' : m === 'distance' ? 'name' : 'pct'));
@@ -848,6 +940,8 @@ export default function AnalyticsScreen() {
     <View style={styles.root}>
       <RotasMap
         isAnalyticsMode={true}
+        livePosition={livePosition}
+        deviceHeading={deviceHeading}
         cityPolygons={cityPolygons}
         cityBadges={cityBadges}
         onCityBadgePress={(key) => {
@@ -871,6 +965,24 @@ export default function AnalyticsScreen() {
           </Text>
         </View>
       )}
+
+      {/* Thumb-zone Locate Me glass button */}
+      <View style={styles.locateWrap} pointerEvents="box-none">
+        <GlassSurface isInteractive style={styles.locateGlass}>
+          <Pressable
+            onPress={() => void handleLocateMe()}
+            disabled={isLocating}
+            style={styles.locateBtn}
+            accessibilityLabel={t('map.locateMe')}
+          >
+            {isLocating ? (
+              <ActivityIndicator size="small" color="#1c1917" />
+            ) : (
+              <Ionicons name="locate" size={20} color="#1c1917" />
+            )}
+          </Pressable>
+        </GlassSurface>
+      </View>
 
       <BottomSheet
         ref={sheetRef}
@@ -934,7 +1046,7 @@ export default function AnalyticsScreen() {
             </View>
           </View>
 
-          {/* Cities | Badges switcher */}
+          {/* Cities | Recent | Badges switcher */}
           <View style={styles.tabSegWrap}>
             <Pressable
               onPress={() => {
@@ -943,8 +1055,25 @@ export default function AnalyticsScreen() {
               }}
               style={[styles.tabSegBtn, activeTab === 'cities' && styles.tabSegBtnActive]}
             >
-              <Text style={[styles.tabSegText, activeTab === 'cities' && styles.tabSegTextActive]}>
+              <Text
+                style={[styles.tabSegText, activeTab === 'cities' && styles.tabSegTextActive]}
+                numberOfLines={1}
+              >
                 {t('progress.citiesTab')} ({sortedCities.length})
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setActiveTab('recent');
+              }}
+              style={[styles.tabSegBtn, activeTab === 'recent' && styles.tabSegBtnActive]}
+            >
+              <Text
+                style={[styles.tabSegText, activeTab === 'recent' && styles.tabSegTextActive]}
+                numberOfLines={1}
+              >
+                {t('progress.recentTab')}
               </Text>
             </Pressable>
             <Pressable
@@ -954,7 +1083,10 @@ export default function AnalyticsScreen() {
               }}
               style={[styles.tabSegBtn, activeTab === 'badges' && styles.tabSegBtnActive]}
             >
-              <Text style={[styles.tabSegText, activeTab === 'badges' && styles.tabSegTextActive]}>
+              <Text
+                style={[styles.tabSegText, activeTab === 'badges' && styles.tabSegTextActive]}
+                numberOfLines={1}
+              >
                 {t('progress.badgesTab')} ({progressStats.unlockedCount}/
                 {progressStats.badges.length})
               </Text>
@@ -968,6 +1100,50 @@ export default function AnalyticsScreen() {
         >
           {activeTab === 'cities' ? (
             <>
+              {currentCity && (
+                <Pressable
+                  onPress={() => void handleSelectCity(currentCity)}
+                  style={styles.spotlightCard}
+                >
+                  <View style={styles.spotlightHeader}>
+                    <Text style={styles.spotlightCaption}>{t('progress.currentCity')}</Text>
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        void Haptics.selectionAsync();
+                        router.push('/(tabs)/planner' as Href);
+                      }}
+                      style={styles.planNearbyPill}
+                      hitSlop={6}
+                    >
+                      <Ionicons name="navigate-outline" size={12} color="#ffffff" />
+                      <Text style={styles.planNearbyText}>{t('progress.planNearby')}</Text>
+                    </Pressable>
+                  </View>
+                  <View style={styles.spotlightTitleRow}>
+                    <Text style={styles.spotlightCityName} numberOfLines={1}>
+                      {countryFlag(currentCity.country)} {currentCity.divisionName}
+                    </Text>
+                    <Text style={styles.spotlightPct}>{getPct(currentCity).toFixed(1)}%</Text>
+                  </View>
+                  <View style={styles.spotlightBarTrack}>
+                    <View
+                      style={[
+                        styles.spotlightBarFill,
+                        {
+                          width: `${Math.max(0, Math.min(100, getPct(currentCity)))}%`,
+                          backgroundColor: colorForPct(getPct(currentCity)),
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={styles.spotlightSub}>
+                    {(currentCity.coveredMeters / 1000).toFixed(1)} /{' '}
+                    {(currentCity.totalMeters / 1000).toFixed(1)} km
+                  </Text>
+                </Pressable>
+              )}
+
               {countryGroups.length > 1 && (
                 <ScrollView
                   horizontal
@@ -1052,12 +1228,78 @@ export default function AnalyticsScreen() {
                           {(c.coveredMeters / 1000).toFixed(1)} /{' '}
                           {(c.totalMeters / 1000).toFixed(1)} km
                         </Text>
+                        <View style={styles.cityBarTrack}>
+                          <View
+                            style={[
+                              styles.cityBarFill,
+                              {
+                                width: `${Math.max(0, Math.min(100, pct))}%`,
+                                backgroundColor: colorForPct(pct),
+                              },
+                            ]}
+                          />
+                        </View>
                       </Pressable>
                     );
                   })}
                 </View>
               ))}
             </>
+          ) : activeTab === 'recent' ? (
+            <View style={{ gap: 8 }}>
+              {recentImpacts.length > 0 ? (
+                recentImpacts.map((item) => (
+                  <View key={item.id} style={styles.recentCard}>
+                    <View style={styles.recentTopRow}>
+                      <Text style={styles.recentTitle} numberOfLines={1}>
+                        {item.title}
+                      </Text>
+                      {item.newKm > 0 && (
+                        <View style={styles.newKmPill}>
+                          <Text style={styles.newKmPillText}>
+                            {t('progress.newKmTag', { km: item.newKm.toFixed(2) })}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                    <View style={styles.recentMetaRow}>
+                      <Text style={styles.recentMetaText}>
+                        {formatImpactDate(item.dateIso, i18n.language)}
+                        {' · '}
+                        {item.distanceKm.toFixed(1)} km
+                      </Text>
+                      {item.cityName ? (
+                        <Text style={styles.recentCityDelta} numberOfLines={1}>
+                          {item.cityName}
+                          {typeof item.deltaPct === 'number' && item.deltaPct > 0
+                            ? ` +${item.deltaPct < 0.1 ? item.deltaPct.toFixed(3) : item.deltaPct.toFixed(2)}%`
+                            : ''}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                ))
+              ) : recentFallbackActivities.length > 0 ? (
+                <>
+                  <Text style={styles.recentHint}>{t('progress.noRecentImpacts')}</Text>
+                  {recentFallbackActivities.map((act) => (
+                    <View key={act.id} style={styles.recentCard}>
+                      <Text style={styles.recentTitle} numberOfLines={1}>
+                        {act.name}
+                      </Text>
+                      <Text style={styles.recentMetaText}>
+                        {formatImpactDate(act.importedAt, i18n.language)}
+                      </Text>
+                    </View>
+                  ))}
+                </>
+              ) : (
+                <View style={styles.emptyRecentCard}>
+                  <Ionicons name="footsteps-outline" size={24} color="#78716c" />
+                  <Text style={styles.recentHint}>{t('progress.noRecentImpacts')}</Text>
+                </View>
+              )}
+            </View>
           ) : (
             <View style={styles.badgeGrid}>
               {progressStats.badges.map((b) => (
@@ -1343,4 +1585,173 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   cardSub: { fontSize: 12, color: '#57534e', marginTop: 4, fontVariant: ['tabular-nums'] },
+  cityBarTrack: {
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: '#e7e5e4',
+    overflow: 'hidden',
+    marginTop: 7,
+  },
+  cityBarFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
+  locateWrap: {
+    position: 'absolute',
+    right: 14,
+    bottom: 215,
+  },
+  locateGlass: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+  },
+  locateBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spotlightCard: {
+    backgroundColor: '#f0f7ef',
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#c9dec6',
+    gap: 6,
+  },
+  spotlightHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  spotlightCaption: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#4a6b46',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  planNearbyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#4a6b46',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  planNearbyText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  spotlightTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  spotlightCityName: {
+    flex: 1,
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#1c1917',
+  },
+  spotlightPct: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#2f4c2c',
+    fontVariant: ['tabular-nums'],
+  },
+  spotlightBarTrack: {
+    height: 7,
+    borderRadius: 999,
+    backgroundColor: '#dce8da',
+    overflow: 'hidden',
+  },
+  spotlightBarFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
+  spotlightSub: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#44403c',
+    fontVariant: ['tabular-nums'],
+  },
+  recentCard: {
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#eae6dc',
+    gap: 5,
+  },
+  recentTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  recentTitle: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1c1917',
+  },
+  newKmPill: {
+    backgroundColor: '#e7f5e5',
+    borderWidth: 1,
+    borderColor: '#bbf0b7',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  newKmPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#15803d',
+    fontVariant: ['tabular-nums'],
+  },
+  recentMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  recentMetaText: {
+    fontSize: 12,
+    color: '#57534e',
+    fontVariant: ['tabular-nums'],
+  },
+  recentCityDelta: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#4a6b46',
+    maxWidth: '48%',
+    fontVariant: ['tabular-nums'],
+  },
+  recentHint: {
+    fontSize: 12,
+    color: '#78716c',
+    textAlign: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  emptyRecentCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#eae6dc',
+    padding: 20,
+    alignItems: 'center',
+    gap: 8,
+  },
 });

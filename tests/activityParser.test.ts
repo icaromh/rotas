@@ -154,4 +154,84 @@ describe('activityParser', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('extracts GPX timestamps from <metadata><time>, <trkpt><time>, and falls back when absent', () => {
+    const gpxWithMetadataTime = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1">
+  <metadata>
+    <time>2025-03-14T09:15:00Z</time>
+  </metadata>
+  <trk>
+    <name>Metadata Ride</name>
+    <trkseg>
+      <trkpt lat="41.387" lon="2.168"><time>2025-03-14T09:16:00Z</time></trkpt>
+      <trkpt lat="41.388" lon="2.169"><time>2025-03-14T09:17:00Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>`;
+
+    const metaRes = parseCoreGpx(gpxWithMetadataTime, 'meta.gpx');
+    expect(metaRes).not.toBeNull();
+    expect(metaRes!.importedAt).toBe('2025-03-14T09:15:00.000Z');
+
+    const gpxWithTrkptTime = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1">
+  <trk>
+    <name>Trkpt Walk</name>
+    <trkseg>
+      <trkpt lat="41.387" lon="2.168"><time>2025-06-20T18:30:00+02:00</time></trkpt>
+      <trkpt lat="41.388" lon="2.169"><time>2025-06-20T18:31:00+02:00</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>`;
+
+    const trkptRes = parseCoreGpx(gpxWithTrkptTime, 'trkpt.gpx');
+    expect(trkptRes).not.toBeNull();
+    expect(trkptRes!.importedAt).toBe('2025-06-20T16:30:00.000Z');
+
+    const before = Date.now();
+    const fallbackRes = parseCoreGpx(SAMPLE_GPX, 'no-time.gpx');
+    const after = Date.now();
+    expect(fallbackRes).not.toBeNull();
+    const fallbackMs = Date.parse(fallbackRes!.importedAt);
+    expect(Number.isNaN(fallbackMs)).toBe(false);
+    expect(fallbackMs).toBeGreaterThanOrEqual(before - 1000);
+    expect(fallbackMs).toBeLessThanOrEqual(after + 1000);
+  });
+
+  it('extracts TCX timestamps from <Id> or <Time> and falls back when invalid', () => {
+    const tcxIdRes = parseCoreTcx(SAMPLE_TCX, 'ride.tcx');
+    expect(tcxIdRes).not.toBeNull();
+    expect(tcxIdRes!.importedAt).toBe('2026-07-01T08:00:00.000Z');
+
+    const tcxTrackTimeOnly = `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase>
+  <Activities>
+    <Activity Sport="Running">
+      <Id>Morning Run</Id>
+      <Lap>
+        <Track>
+          <Trackpoint>
+            <Time>2025-11-02T07:45:12Z</Time>
+            <Position>
+              <LatitudeDegrees>41.387</LatitudeDegrees>
+              <LongitudeDegrees>2.168</LongitudeDegrees>
+            </Position>
+          </Trackpoint>
+          <Trackpoint>
+            <Position>
+              <LatitudeDegrees>41.388</LatitudeDegrees>
+              <LongitudeDegrees>2.169</LongitudeDegrees>
+            </Position>
+          </Trackpoint>
+        </Track>
+      </Lap>
+    </Activity>
+  </Activities>
+</TrainingCenterDatabase>`;
+
+    const tcxTrackRes = parseCoreTcx(tcxTrackTimeOnly, 'run.tcx');
+    expect(tcxTrackRes).not.toBeNull();
+    expect(tcxTrackRes!.importedAt).toBe('2025-11-02T07:45:12.000Z');
+  });
 });

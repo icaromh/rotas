@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { useRouter, type Href } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
   computeLiveNavStatus,
@@ -30,6 +31,11 @@ import { LiveTrackingModal } from '../../src/components/LiveTrackingModal';
 import { LibrarySheet } from '../../src/components/LibrarySheet';
 import { CompassButton } from '../../src/components/CompassButton';
 import { SportSegmentedBar, SportTriggerPill } from '../../src/components/SportPickerPill';
+import { SyncSummaryModal } from '../../src/components/SyncSummaryModal';
+import {
+  computeNewActivitiesImpact,
+  type ActivitySyncSummary,
+} from '../../src/utils/cityProgressUpdater';
 import {
   getCurrentFix,
   speakTurnCueNative,
@@ -67,6 +73,7 @@ function formatDuration(totalSec: number): string {
 
 export default function LiveScreen() {
   const { t, i18n } = useTranslation();
+  const router = useRouter();
   const user = useMobileStore((s) => s.user);
   const sportMode = useMobileStore((s) => s.sportMode);
   const setSportMode = useMobileStore((s) => s.setSportMode);
@@ -110,6 +117,7 @@ export default function LiveScreen() {
   const [isRecalculating, setIsRecalculating] = useState(false);
   const [isLayersOpen, setIsLayersOpen] = useState(false);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
+  const [syncSummary, setSyncSummary] = useState<ActivitySyncSummary | null>(null);
   const [showSportPicker, setShowSportPicker] = useState(false);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [compassMode, setCompassMode] = useState<'north' | 'heading'>('north');
@@ -392,6 +400,12 @@ export default function LiveScreen() {
       setElapsedSec(0);
       setIsFinishOpen(false);
 
+      void Promise.resolve(computeNewActivitiesImpact([activity], [activity, ...activities]))
+        .then((summary) => {
+          if (summary) setSyncSummary(summary);
+        })
+        .catch(() => {});
+
       if (user) {
         const { remainingCount } = await syncPendingActivitiesToCloud();
         setPendingSyncCount(remainingCount);
@@ -636,24 +650,6 @@ export default function LiveScreen() {
           />
 
           <Pressable
-            onPress={handleLocateMe}
-            disabled={isLocating}
-            accessibilityLabel={t('map.locateMe')}
-          >
-            <GlassSurface
-              isInteractive
-              fallbackColor="rgba(255,255,255,0.94)"
-              style={styles.glassCircleBtn}
-            >
-              {isLocating ? (
-                <ActivityIndicator size="small" color="#4a6b46" />
-              ) : (
-                <Ionicons name="locate" size={21} color="#1c1917" />
-              )}
-            </GlassSurface>
-          </Pressable>
-
-          <Pressable
             onPress={() => {
               void Haptics.selectionAsync();
               setIsLayersOpen(true);
@@ -670,6 +666,26 @@ export default function LiveScreen() {
           </Pressable>
         </GlassStack>
       </SafeAreaView>
+
+      {/* Bottom-right thumb-zone Locate Me button (~12px cleanly above Record card) */}
+      <Pressable
+        onPress={handleLocateMe}
+        disabled={isLocating}
+        accessibilityLabel={t('map.locateMe')}
+        style={[styles.locateFab, { bottom: liveExplore ? 192 : showSportPicker ? 236 : 190 }]}
+      >
+        <GlassSurface
+          isInteractive
+          fallbackColor="rgba(255,255,255,0.94)"
+          style={styles.glassCircleBtn}
+        >
+          {isLocating ? (
+            <ActivityIndicator size="small" color="#4a6b46" />
+          ) : (
+            <Ionicons name="locate" size={21} color="#1c1917" />
+          )}
+        </GlassSurface>
+      </Pressable>
 
       {/* Komoot-inspired warm cream recording card (drops to bottom: 24 while tab bar is hidden during recording) */}
       <View style={[styles.card, liveExplore && styles.cardRecording]}>
@@ -867,6 +883,15 @@ export default function LiveScreen() {
         onClose={() => setIsLibraryOpen(false)}
       />
       <LayersSheet visible={isLayersOpen} onClose={() => setIsLayersOpen(false)} />
+      <SyncSummaryModal
+        visible={syncSummary !== null}
+        summary={syncSummary}
+        onClose={() => setSyncSummary(null)}
+        onViewProgress={() => {
+          setSyncSummary(null);
+          router.push('/(tabs)/analytics' as Href);
+        }}
+      />
     </View>
   );
 }
@@ -948,6 +973,11 @@ const styles = StyleSheet.create({
   topRight: {
     position: 'absolute',
     top: 8,
+    right: 14,
+    zIndex: 10,
+  },
+  locateFab: {
+    position: 'absolute',
     right: 14,
     zIndex: 10,
   },

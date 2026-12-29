@@ -447,7 +447,8 @@
     "undo": "Desfazer",
     "closeLoopShort": "Circuito",
     "maxStopsReached": "Máximo de 10 paradas atingido.",
-    "footwayFallbackUsed": "Caminhos de pedestres próximos foram incluídos para conectar esta rota."
+    "footwayFallbackUsed": "Caminhos de pedestres próximos foram incluídos para conectar esta rota.",
+    "planRoute": "Planejar rota"
   },
   "library": {
     "title": "Minhas rotas",
@@ -465,7 +466,12 @@
   },
   "progress": {
     "citiesTab": "Cidades",
+    "recentTab": "Recentes",
     "badgesTab": "Conquistas",
+    "currentCity": "Cidade atual",
+    "planNearby": "Explorar perto",
+    "noRecentImpacts": "Importe ou grave uma atividade para ver quanto terreno novo você descobriu.",
+    "newKmTag": "+{{km}} km novos",
     "streakDays": "{{count}}d seguidos",
     "thisWeek": "{{km}} km na semana",
     "unlockedCount": "{{unlocked}}/{{total}} conquistas",
@@ -487,5 +493,16 @@
       "world_195": "Concluir o mundo",
       "multisport": "Multiesporte"
     }
+  },
+  "syncSummary": {
+    "singleTitle": "Atividade concluída",
+    "batchTitle": "{{count}} atividades sincronizadas",
+    "newDiscovered": "+{{km}} km de ruas novas descobertas",
+    "noNewStreets": "Todas as ruas já exploradas — ótimo treino!",
+    "totalDistance": "Distância total",
+    "cityImpact": "Progresso por cidade",
+    "badgesUnlocked": "Novas conquistas desbloqueadas",
+    "viewProgress": "Ver progresso",
+    "done": "Concluir"
   }
 }

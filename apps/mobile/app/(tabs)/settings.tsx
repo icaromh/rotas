@@ -19,9 +19,15 @@ import pkg from '../../package.json';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Haptics from 'expo-haptics';
 import { File } from 'expo-file-system';
+import { useRouter, type Href } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { parseActivityBytes } from '@rotas/core';
 import { useMobileStore } from '../../src/store/useMobileStore';
+import {
+  computeNewActivitiesImpact,
+  type ActivitySyncSummary,
+} from '../../src/utils/cityProgressUpdater';
+import { SyncSummaryModal } from '../../src/components/SyncSummaryModal';
 import {
   loginWithEmail,
   logoutMobile,
@@ -44,6 +50,7 @@ type SettingsSubpage = 'routing' | 'map' | 'activities' | 'language' | 'about';
 
 export default function SettingsScreen() {
   const { t, i18n } = useTranslation();
+  const router = useRouter();
   const user = useMobileStore((s) => s.user);
   const setUser = useMobileStore((s) => s.setUser);
   const sportMode = useMobileStore((s) => s.sportMode);
@@ -83,6 +90,7 @@ export default function SettingsScreen() {
   const [importBusy, setImportBusy] = useState(false);
   const [clearBusy, setClearBusy] = useState(false);
   const [activeSubpage, setActiveSubpage] = useState<SettingsSubpage | null>(null);
+  const [syncSummary, setSyncSummary] = useState<ActivitySyncSummary | null>(null);
 
   const passwordRef = useRef<any>(null);
 
@@ -118,12 +126,20 @@ export default function SettingsScreen() {
     if (!user || syncBusy) return;
     setSyncBusy(true);
     try {
+      const prevIds = new Set(activities.map((a) => a.id));
       const { remainingCount } = await syncPendingActivitiesToCloud();
-      const cloud = await refreshAndCacheActivities();
-      setActivities(cloud);
+      const refreshed = await refreshAndCacheActivities();
+      setActivities(refreshed);
       setPendingSyncCount(remainingCount);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      showToast(t('mobile.syncedCount', { count: cloud.length }), 'success');
+      showToast(t('mobile.syncedCount', { count: refreshed.length }), 'success');
+      const newlyDownloaded = refreshed.filter((a) => !prevIds.has(a.id));
+      if (newlyDownloaded.length > 0) {
+        const summary = await computeNewActivitiesImpact(newlyDownloaded, refreshed).catch(
+          () => null,
+        );
+        if (summary) setSyncSummary(summary);
+      }
     } catch (err: any) {
       Alert.alert(t('mobile.syncCloud'), err?.message || t('mobile.syncFailed'));
     } finally {
@@ -150,11 +166,18 @@ export default function SettingsScreen() {
         if (user) {
           await uploadActivities(imported).catch(() => {});
         }
-        setActivities([...imported, ...activities]);
-        Alert.alert(
-          t('activities.title'),
-          t('activities.importSuccess', { count: imported.length }),
-        );
+        const merged = [...imported, ...activities];
+        setActivities(merged);
+        const summary = await computeNewActivitiesImpact(imported, merged).catch(() => null);
+        if (summary) {
+          setActiveSubpage(null);
+          setSyncSummary(summary);
+        } else {
+          Alert.alert(
+            t('activities.title'),
+            t('activities.importSuccess', { count: imported.length }),
+          );
+        }
       } else {
         Alert.alert(t('activities.title'), t('activities.noTracksFound'));
       }
@@ -669,6 +692,15 @@ export default function SettingsScreen() {
           </ScrollView>
         </SafeAreaView>
       </Modal>
+      <SyncSummaryModal
+        visible={syncSummary !== null}
+        summary={syncSummary}
+        onClose={() => setSyncSummary(null)}
+        onViewProgress={() => {
+          setSyncSummary(null);
+          router.push('/(tabs)/analytics' as Href);
+        }}
+      />
     </SafeAreaView>
   );
 }

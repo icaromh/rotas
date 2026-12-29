@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [2.41.0] - 2026-12-29
+### Added
+- **Post-Upload & Recording Discovery Summary (`apps/mobile/src/utils/cityProgressUpdater.ts`, `apps/mobile/src/components/SyncSummaryModal.tsx`, `apps/mobile/app/(tabs)/live.tsx`, `apps/mobile/app/(tabs)/settings.tsx`)**:
+  - Automatically recomputes touched cities after saving a recording, importing GPX/TCX/ZIP files, or syncing new cloud activities, and presents a native Discovery Summary sheet showing total km, real activity date/range, new streets discovered (`+X.XX km`), per-city before → after `%` progress bars, and newly unlocked badges.
+- **Progress Tab Redesign (`apps/mobile/app/(tabs)/analytics.tsx`)**:
+  - Added live GPS blue dot + heading beam and a bottom-right thumb-zone **Locate me** button on the Progress map.
+  - Added a **Current city** spotlight card with a **"Plan nearby"** shortcut, inline progress bars on every city row, and a **Recent** activity impact history tab (`Cities | Recent | Badges`).
+### Changed
+- **Map-First Planner & Thumb-Zone Ergonomics (`apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/app/(tabs)/live.tsx`)**:
+  - Planner now opens as an unobstructed map for casual browsing with a compact **"Plan route"** pill; tapping it opens the Gap Fill / Draw / Navigate dock (with a close button to return to browsing).
+  - Moved **Search** to the top-left and moved **Locate me** into the bottom-right thumb zone across **Record**, **Planner**, and **Progress**.
+- **Real GPX / TCX Activity Dates (`packages/core/src/activityParser.ts`, `tests/activityParser.test.ts`)**:
+  - Extracted real `<time>` timestamps from GPX `<metadata>` / `<trkpt>` and TCX `<Id>` / `<Time>` instead of defaulting to the import date, with unit tests.
+
 ## [2.40.0] - 2026-12-29
 ### Added
 - **On-Device Cached Road Graph for Instant Multi-Waypoint Routing (`packages/core/src/noveltyRouter.ts`, `apps/mobile/src/routing/mobilePlanner.ts`, `tests/noveltyRouter.test.ts`)**:
