@@ -394,6 +394,9 @@
     "navigateLive": "Navigate live",
     "newPlan": "New plan"
   },
+  "preview": {
+    "openInApp": "Open in Rotas app"
+  },
   "liveTrack": {
     "title": "Live tracking",
     "headline": "Share your real-time location",

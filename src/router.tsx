@@ -30,7 +30,8 @@ const indexRoute = createRoute({
 });
 
 const previewSearchSchema = z.object({
-  route: z.string(),
+  route: z.string().optional(),
+  r: z.string().optional(),
   name: z.string().optional(),
   mode: z.enum(['bike', 'walk']).catch('bike'),
   distance: z.coerce.string().optional(),

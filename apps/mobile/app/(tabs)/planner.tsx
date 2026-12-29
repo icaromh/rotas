@@ -713,7 +713,8 @@ export default function PlannerScreen() {
     setIsSharing(true);
     try {
       const encoded = encodeRoute(plannedRoute.path);
-      const url = `https://www.rotas.cc/preview?r=${encoded}`;
+      const shareMode = plannerSport === 'bike' ? 'bike' : 'walk';
+      const url = `https://www.rotas.cc/preview?route=${encodeURIComponent(encoded)}&name=${encodeURIComponent(plannedRoute.name)}&mode=${shareMode}&distance=${plannedRoute.distanceKm.toFixed(2)}`;
       await Share.share({
         title: plannedRoute.name,
         message: `${plannedRoute.name} (${plannedRoute.distanceKm.toFixed(2)} km) — ${url}`,

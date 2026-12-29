@@ -1,8 +1,8 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { buildCumulativeDistances, decodeRoute } from '@rotas/core';
 import { RotasMap, type RotasMapRef } from '../src/map/RotasMap';
@@ -13,13 +13,22 @@ import { AsyncButton } from '../src/components/AsyncButton';
 
 export default function SharedPreviewScreen() {
   const { t } = useTranslation();
-  const { r } = useLocalSearchParams<{ r?: string }>();
+  const { route, r, name, mode } = useLocalSearchParams<{
+    route?: string;
+    r?: string;
+    name?: string;
+    mode?: string;
+  }>();
   const router = useRouter();
   const sportMode = useMobileStore((s) => s.sportMode);
   const setActiveLiveRoute = useMobileStore((s) => s.setActiveLiveRoute);
   const showToast = useMobileStore((s) => s.showToast);
 
-  const path = useMemo(() => (typeof r === 'string' ? decodeRoute(r) : []), [r]);
+  const rawEncoded = typeof route === 'string' && route ? route : typeof r === 'string' ? r : '';
+  const path = useMemo(() => (rawEncoded ? decodeRoute(rawEncoded) : []), [rawEncoded]);
+  const routeTitle =
+    typeof name === 'string' && name.trim().length > 0 ? name.trim() : t('mobile.sharedRouteTitle');
+  const routeSport = mode === 'bike' ? 'bike' : mode === 'walk' ? 'walk' : sportMode;
   const totalKm = useMemo(() => {
     const cum = buildCumulativeDistances(path);
     return cum.length > 0 ? cum[cum.length - 1] : 0;
@@ -28,6 +37,22 @@ export default function SharedPreviewScreen() {
   const mapRef = useRef<RotasMapRef>(null);
   const [isExporting, setIsExporting] = useState(false);
   const lastPreviewCamRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (path.length < 2) return;
+    const timer = setTimeout(() => {
+      mapRef.current?.fitBounds(path);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [path]);
+
+  const handleClose = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)/planner' as Href);
+    }
+  }, [router]);
 
   const handlePreviewPositionChange = useCallback(
     (pos: { lat: number; lng: number } | null, follow: boolean) => {
@@ -48,7 +73,13 @@ export default function SharedPreviewScreen() {
 
   const handleNavigate = () => {
     if (path.length < 2) return;
-    setActiveLiveRoute({ name: t('mobile.sharedRouteTitle'), path, distanceKm: totalKm });
+    setActiveLiveRoute({
+      name: routeTitle,
+      path,
+      distanceKm: totalKm,
+      destination: path[path.length - 1] ?? null,
+      sport: routeSport,
+    });
     router.replace('/(tabs)/live');
   };
 
@@ -59,7 +90,7 @@ export default function SharedPreviewScreen() {
       const now = Date.now();
       await shareRecordedGpx(
         path.map((p, i) => ({ lat: p.lat, lng: p.lng, ts: now + i * 5000 })),
-        { name: t('mobile.sharedRouteTitle'), sport: sportMode },
+        { name: routeTitle, sport: routeSport },
       );
       showToast(t('mobile.gpxReady'), 'success');
     } finally {
@@ -72,7 +103,7 @@ export default function SharedPreviewScreen() {
       <RotasMap ref={mapRef} activeRoute={path} centerCoord={centerCoord} />
 
       <SafeAreaView style={styles.topBar} edges={['top']}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn}>
+        <Pressable onPress={handleClose} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={18} color="#111827" />
           <Text style={styles.backLabel}>{t('nav.planner')}</Text>
         </Pressable>
@@ -93,12 +124,12 @@ export default function SharedPreviewScreen() {
 
       {path.length >= 2 ? (
         <RoutePreviewPlayer
-          routeName={t('mobile.sharedRouteTitle')}
+          routeName={routeTitle}
           path={path}
-          sport={sportMode}
+          sport={routeSport}
           bottomOffset={24}
           onPositionChange={handlePreviewPositionChange}
-          onClose={() => router.back()}
+          onClose={handleClose}
         />
       ) : (
         <View style={styles.emptyCard}>

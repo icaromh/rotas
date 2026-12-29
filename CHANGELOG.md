@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.39.0] - 2026-12-29
+### Added
+- **iOS Deep-Link Handoff for Shared Route Links (`src/pages/Preview.tsx`, `src/router.tsx`, `apps/mobile/app/preview.tsx`, `apps/mobile/app/(tabs)/planner.tsx`, locales)**:
+  - Opening a shared `https://www.rotas.cc/preview?route=...` link on iOS now automatically attempts to open the installed Rotas iPhone app via the `rotas://preview?...` custom protocol and displays an **"Open in Rotas app"** button.
+  - Unified `?route=` (and backwards-compatible `?r=`), `name`, `mode`, and `distance` parameters across Web and Mobile, auto-framed the shared route on arrival, and added safe close navigation when cold-launched from a link.
+
 ## [2.38.1] - 2026-12-28
 ### Changed
 - **Instant Multi-Point Tap Chaining in Planner (`apps/mobile/app/(tabs)/planner.tsx`)**:

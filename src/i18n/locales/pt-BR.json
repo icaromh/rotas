@@ -394,6 +394,9 @@
     "navigateLive": "Navegar ao vivo",
     "newPlan": "Novo plano"
   },
+  "preview": {
+    "openInApp": "Abrir no app Rotas"
+  },
   "liveTrack": {
     "title": "Rastreamento ao vivo",
     "headline": "Compartilhe sua localização em tempo real",
