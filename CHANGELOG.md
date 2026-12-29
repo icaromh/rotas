@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.46.1] - 2026-12-29
+### Fixed
+- **Route Preview Locate Me Overlap (`apps/mobile/src/components/RoutePreviewPlayer.tsx`, `apps/mobile/app/(tabs)/planner.tsx`)**:
+  - Wired `onHeightChange` (`onLayout`) on `RoutePreviewPlayer` so the GPS Locate Me button dynamically sits 12 px above the route preview dock instead of overlapping its top-right close button.
+
 ## [2.46.0] - 2026-12-29
 ### Added
 - **Cappuccino & Limoncello Daily Street Encounters (`apps/mobile/src/utils/catEncounters.ts`, `apps/mobile/src/components/CatEncounterModal.tsx`, `apps/mobile/assets/mascot/limoncello.png`, `apps/mobile/src/native/liveActivity.tsx`, `apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/app/(tabs)/live.tsx`, `apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/app/(tabs)/analytics.tsx`, `tests/catEncounters.test.ts`, locales)**:

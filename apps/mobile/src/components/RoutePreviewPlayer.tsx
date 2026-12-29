@@ -10,6 +10,7 @@ interface Props {
   path: { lat: number; lng: number }[];
   sport: 'walk' | 'run' | 'bike';
   bottomOffset?: number;
+  onHeightChange?: (height: number) => void;
   onPositionChange: (pos: { lat: number; lng: number } | null, follow: boolean) => void;
   onClose: () => void;
 }
@@ -21,6 +22,7 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
   path,
   sport,
   bottomOffset = 98,
+  onHeightChange,
   onPositionChange,
   onClose,
 }) => {
@@ -121,7 +123,10 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
   };
 
   return (
-    <View style={[styles.dock, { bottom: bottomOffset }]}>
+    <View
+      style={[styles.dock, { bottom: bottomOffset }]}
+      onLayout={(e: LayoutChangeEvent) => onHeightChange?.(Math.round(e.nativeEvent.layout.height))}
+    >
       <View style={styles.headerRow}>
         <View style={{ flex: 1 }}>
           <Text style={styles.title} numberOfLines={1}>

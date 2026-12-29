@@ -937,11 +937,9 @@ export default function PlannerScreen() {
             styles.locateFab,
             {
               bottom:
-                plannedRoute && isPreviewing
-                  ? 176
-                  : isPlanningSheetOpen || tappedWaypoint
-                    ? 98 + dockHeight + 12
-                    : 104,
+                (plannedRoute && isPreviewing) || isPlanningSheetOpen || tappedWaypoint
+                  ? 98 + dockHeight + 12
+                  : 104,
             },
           ]}
         >
@@ -965,6 +963,7 @@ export default function PlannerScreen() {
           routeName={plannedRoute.name}
           path={plannedRoute.path}
           sport={plannerSport}
+          onHeightChange={setDockHeight}
           onPositionChange={handlePreviewPositionChange}
           onClose={() => {
             if (isViewingRecorded) {
