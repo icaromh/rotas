@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
   Pressable,
   Share,
   StyleSheet,
@@ -12,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
+import Reanimated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -112,6 +114,11 @@ export default function PlannerScreen() {
 
   const [mode, setMode] = useState<PlannerMode>('navigate');
   const [isPlanningSheetOpen, setIsPlanningSheetOpen] = useState(false);
+  const [dockHeight, setDockHeight] = useState(0);
+  const resultSheetPos = useSharedValue(Dimensions.get('window').height * 0.72);
+  const resultLocateStyle = useAnimatedStyle(() => ({
+    top: Math.max(110, resultSheetPos.value - 58),
+  }));
   const [targetKm, setTargetKm] = useState<number>(5);
   const [gapFillCenter, setGapFillCenter] = useState<LatLngPoint>(initialLatLng);
   const [drawPoints, setDrawPoints] = useState<LatLngPoint[]>([]);
@@ -855,28 +862,57 @@ export default function PlannerScreen() {
         </GlassStack>
       </SafeAreaView>
 
-      {/* Bottom-right thumb-zone Locate Me button */}
-      <Pressable
-        onPress={handleLocateMe}
-        disabled={isLocating}
-        accessibilityLabel={t('map.locateMe')}
-        style={[
-          styles.locateFab,
-          { bottom: isPlanningSheetOpen || plannedRoute || tappedWaypoint ? 250 : 104 },
-        ]}
-      >
-        <GlassSurface
-          isInteractive
-          fallbackColor="rgba(255,255,255,0.94)"
-          style={styles.glassCircleBtn}
+      {/* Bottom-right thumb-zone Locate Me button — dynamically floats 12px above whatever dock or draggable sheet is below */}
+      {plannedRoute && !isPreviewing ? (
+        <Reanimated.View style={[styles.locateFabTop, resultLocateStyle]}>
+          <Pressable
+            onPress={handleLocateMe}
+            disabled={isLocating}
+            accessibilityLabel={t('map.locateMe')}
+          >
+            <GlassSurface
+              isInteractive
+              fallbackColor="rgba(255,255,255,0.94)"
+              style={styles.glassCircleBtn}
+            >
+              {isLocating ? (
+                <ActivityIndicator size="small" color="#4a6b46" />
+              ) : (
+                <Ionicons name="locate" size={21} color="#1c1917" />
+              )}
+            </GlassSurface>
+          </Pressable>
+        </Reanimated.View>
+      ) : (
+        <Pressable
+          onPress={handleLocateMe}
+          disabled={isLocating}
+          accessibilityLabel={t('map.locateMe')}
+          style={[
+            styles.locateFab,
+            {
+              bottom:
+                plannedRoute && isPreviewing
+                  ? 176
+                  : isPlanningSheetOpen || tappedWaypoint
+                    ? 98 + dockHeight + 12
+                    : 104,
+            },
+          ]}
         >
-          {isLocating ? (
-            <ActivityIndicator size="small" color="#4a6b46" />
-          ) : (
-            <Ionicons name="locate" size={21} color="#1c1917" />
-          )}
-        </GlassSurface>
-      </Pressable>
+          <GlassSurface
+            isInteractive
+            fallbackColor="rgba(255,255,255,0.94)"
+            style={styles.glassCircleBtn}
+          >
+            {isLocating ? (
+              <ActivityIndicator size="small" color="#4a6b46" />
+            ) : (
+              <Ionicons name="locate" size={21} color="#1c1917" />
+            )}
+          </GlassSurface>
+        </Pressable>
+      )}
 
       {/* Bottom Dock: Preview Player OR Planned Result OR Waypoint Card OR Clean 3-Tier Pre-Plan Sheet */}
       {plannedRoute && isPreviewing ? (
@@ -901,6 +937,7 @@ export default function PlannerScreen() {
         <BottomSheet
           index={0}
           snapPoints={resultSnapPoints}
+          animatedPosition={resultSheetPos}
           detached={true}
           bottomInset={98}
           style={styles.resultSheetOuter}
@@ -1136,7 +1173,10 @@ export default function PlannerScreen() {
         </BottomSheet>
       ) : tappedWaypoint ? (
         /* Tap-on-map Waypoint Card (Komoot Screenshot 6) */
-        <View style={styles.dock}>
+        <View
+          style={styles.dock}
+          onLayout={(e) => setDockHeight(Math.round(e.nativeEvent.layout.height))}
+        >
           <View style={styles.waypointHeader}>
             <View>
               <Text style={styles.waypointTitle}>{t('plannerUi.waypoint')}</Text>
@@ -1207,7 +1247,10 @@ export default function PlannerScreen() {
         </Pressable>
       ) : (
         /* Clean 3-Tier Pre-Plan Sheet: Header (Mode + Sport + Close) -> Single Mode Slot -> Primary CTA */
-        <View style={styles.dock}>
+        <View
+          style={styles.dock}
+          onLayout={(e) => setDockHeight(Math.round(e.nativeEvent.layout.height))}
+        >
           {/* Tier 1: Mode segmented control + compact independent Sport pill + close button */}
           <View style={styles.prePlanHeader}>
             <View style={styles.modeSegWrap}>
@@ -1496,6 +1539,11 @@ const styles = StyleSheet.create({
     zIndex: 15,
   },
   locateFab: {
+    position: 'absolute',
+    right: 14,
+    zIndex: 15,
+  },
+  locateFabTop: {
     position: 'absolute',
     right: 14,
     zIndex: 15,

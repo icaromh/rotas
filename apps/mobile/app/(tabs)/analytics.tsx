@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet';
+import Reanimated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { useRouter, type Href } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -408,6 +410,10 @@ export default function AnalyticsScreen() {
   const cityStreetsGenRef = useRef(0);
   const sheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ['22%', '58%'], []);
+  const sheetPos = useSharedValue(Dimensions.get('window').height * 0.42);
+  const locateAnimStyle = useAnimatedStyle(() => ({
+    top: Math.max(110, sheetPos.value - 58),
+  }));
   const [sortMode, setSortMode] = useState<SortMode>('pct');
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [loadingCityName, setLoadingCityName] = useState<string | null>(null);
@@ -971,8 +977,8 @@ export default function AnalyticsScreen() {
         </View>
       )}
 
-      {/* Thumb-zone Locate Me glass button */}
-      <View style={styles.locateWrap} pointerEvents="box-none">
+      {/* Thumb-zone Locate Me glass button — smoothly glides 12px above the draggable Progress sheet */}
+      <Reanimated.View style={[styles.locateWrap, locateAnimStyle]} pointerEvents="box-none">
         <GlassSurface isInteractive style={styles.locateGlass}>
           <Pressable
             onPress={() => void handleLocateMe()}
@@ -987,12 +993,13 @@ export default function AnalyticsScreen() {
             )}
           </Pressable>
         </GlassSurface>
-      </View>
+      </Reanimated.View>
 
       <BottomSheet
         ref={sheetRef}
         index={1}
         snapPoints={snapPoints}
+        animatedPosition={sheetPos}
         detached={true}
         bottomInset={98}
         style={styles.sheetOuter}
@@ -1676,7 +1683,7 @@ const styles = StyleSheet.create({
   locateWrap: {
     position: 'absolute',
     right: 14,
-    bottom: 215,
+    zIndex: 12,
   },
   locateGlass: {
     width: 46,

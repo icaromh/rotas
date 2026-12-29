@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.43.1] - 2026-12-29
+### Changed
+- **Dynamic Overlap-Free Locate Me Positioning Across All Tabs (`apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/app/(tabs)/live.tsx`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
+  - Replaced hardcoded `bottom` offsets on the GPS Locate button with live `onLayout` dock height tracking (for fixed cards in **Planner** and **Record**) and Reanimated `animatedPosition` tracking (for draggable `BottomSheet`s in **Planner** and **Progress**), so the GPS button always glides 12 px above whatever panel is below without ever overlapping.
+
 ## [2.43.0] - 2026-12-29
 ### Added
 - **Recorded vs. External Activity History & Single-Activity Deletion (`apps/mobile/src/components/LibrarySheet.tsx`, `apps/mobile/src/storage/db.ts`, `apps/mobile/src/api/client.ts`, `worker/activities.ts`, locales)**:

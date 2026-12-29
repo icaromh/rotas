@@ -112,6 +112,7 @@ export default function LiveScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
+  const [cardHeight, setCardHeight] = useState(84);
   const [isExporting, setIsExporting] = useState(false);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [isRecalculating, setIsRecalculating] = useState(false);
@@ -667,12 +668,12 @@ export default function LiveScreen() {
         </GlassStack>
       </SafeAreaView>
 
-      {/* Bottom-right thumb-zone Locate Me button (~12px cleanly above Record card) */}
+      {/* Bottom-right thumb-zone Locate Me button (always 12px cleanly above Record card) */}
       <Pressable
         onPress={handleLocateMe}
         disabled={isLocating}
         accessibilityLabel={t('map.locateMe')}
-        style={[styles.locateFab, { bottom: liveExplore ? 192 : showSportPicker ? 236 : 190 }]}
+        style={[styles.locateFab, { bottom: (liveExplore ? 24 : 98) + cardHeight + 12 }]}
       >
         <GlassSurface
           isInteractive
@@ -688,7 +689,10 @@ export default function LiveScreen() {
       </Pressable>
 
       {/* Komoot-inspired warm cream recording card (drops to bottom: 24 while tab bar is hidden during recording) */}
-      <View style={[styles.card, liveExplore && styles.cardRecording]}>
+      <View
+        style={[styles.card, liveExplore && styles.cardRecording]}
+        onLayout={(e) => setCardHeight(Math.round(e.nativeEvent.layout.height))}
+      >
         {liveExplore ? (
           <>
             <View style={styles.statsHeader}>
