@@ -510,7 +510,8 @@
       "city_mastery": "Conquistador",
       "cities": "Ciudades exploradas",
       "countries": "Viajero mundial",
-      "activities": "Actividades"
+      "activities": "Actividades",
+      "encounters": "Buscador de gatos"
     },
     "streakDays": "Racha de {{count}}d",
     "thisWeek": "{{km}} km esta semana",
@@ -533,6 +534,20 @@
       "world_195": "Completar el mundo",
       "multisport": "Multideporte"
     }
+  },
+  "encounters": {
+    "collectionTitle": "Cappuccino & Limoncello",
+    "dailyBadge": "Encuentro diario",
+    "rareBadge": "Encuentro raro",
+    "foundTitle": "¡Encontraste a {{name}}!",
+    "cappuccinoDesc": "Cappuccino estaba explorando una calle sin visitar cerca y se unió a tu aventura.",
+    "limoncelloDesc": "¡Avistamiento raro! Limoncello salió de la niebla con su mochila amarilla de explorador.",
+    "collectedCount": "{{count}} encuentros coleccionados",
+    "collectBtn": "Coleccionar",
+    "markerHintDaily": "{{name}} se esconde cerca — acércate a 45 m grabando para encontrarlo.",
+    "markerHintRare": "¡{{name}} raro avistado! Acércate a 45 m grabando para coleccionarlo.",
+    "liveBannerDaily": "🐾 ¡Encontraste a {{name}}!",
+    "liveBannerRare": "✨ Encuentro raro: ¡{{name}}!"
   },
   "syncSummary": {
     "singleTitle": "Actividad completada",

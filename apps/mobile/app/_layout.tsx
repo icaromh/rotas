@@ -12,7 +12,12 @@ import {
   refreshAndCacheActivities,
   syncPendingActivitiesToCloud,
 } from '../src/api/client';
-import { loadAllPrefs, loadLocalActivities, loadPendingActivities } from '../src/storage/db';
+import {
+  loadAllPrefs,
+  loadCatEncounters,
+  loadLocalActivities,
+  loadPendingActivities,
+} from '../src/storage/db';
 import { getCurrentFix } from '../src/location/backgroundGps';
 import { useMobileStore } from '../src/store/useMobileStore';
 
@@ -51,6 +56,7 @@ export default function RootLayout() {
   const setUser = useMobileStore((s) => s.setUser);
   const hydratePrefs = useMobileStore((s) => s.hydratePrefs);
   const setActivities = useMobileStore((s) => s.setActivities);
+  const setCatEncounters = useMobileStore((s) => s.setCatEncounters);
   const setPendingSyncCount = useMobileStore((s) => s.setPendingSyncCount);
   const setLivePosition = useMobileStore((s) => s.setLivePosition);
 
@@ -65,11 +71,12 @@ export default function RootLayout() {
       const t0 = Date.now();
 
       // 1. Hydrate local prefs/activities AND lock initial GPS while showing the cat splash
-      const [prefs, cachedUser, local, pending, initialFix] = await Promise.all([
+      const [prefs, cachedUser, local, pending, encounters, initialFix] = await Promise.all([
         loadAllPrefs().catch(() => ({}) as Record<string, string>),
         getCachedUser().catch(() => null),
         loadLocalActivities().catch(() => []),
         loadPendingActivities().catch(() => []),
+        loadCatEncounters().catch(() => []),
         withTimeout(getCurrentFix(), GPS_TIMEOUT_MS, null),
       ]);
       if (cancelled) return;
@@ -82,6 +89,7 @@ export default function RootLayout() {
         setUser(cachedUser);
       }
       setActivities(local);
+      setCatEncounters(encounters);
       setPendingSyncCount(pending.length);
       if (initialFix) {
         setLivePosition(initialFix);
@@ -132,7 +140,15 @@ export default function RootLayout() {
     return () => {
       cancelled = true;
     };
-  }, [setUser, hydratePrefs, setActivities, setPendingSyncCount, setLivePosition, splashOpacity]);
+  }, [
+    setUser,
+    hydratePrefs,
+    setActivities,
+    setCatEncounters,
+    setPendingSyncCount,
+    setLivePosition,
+    splashOpacity,
+  ]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#f4f1ea' }}>

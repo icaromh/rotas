@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -385,6 +386,7 @@ export default function AnalyticsScreen() {
   const router = useRouter();
   const user = useMobileStore((s) => s.user);
   const activities = useMobileStore((s) => s.activities);
+  const catEncounters = useMobileStore((s) => s.catEncounters);
   const livePosition = useMobileStore((s) => s.livePosition);
   const setLivePosition = useMobileStore((s) => s.setLivePosition);
   const lastKnownCenter = useMobileStore((s) => s.lastKnownCenter);
@@ -883,9 +885,19 @@ export default function AnalyticsScreen() {
   }, [countryGroups, selectedCountry]);
 
   const progressStats = useMemo(
-    () => computeProgressStats(activities, cities),
-    [activities, cities],
+    () => computeProgressStats(activities, cities, catEncounters.length),
+    [activities, cities, catEncounters.length],
   );
+
+  const catCounts = useMemo(() => {
+    let cappuccino = 0;
+    let limoncello = 0;
+    for (const e of catEncounters) {
+      if (e.catId === 'limoncello') limoncello++;
+      else cappuccino++;
+    }
+    return { cappuccino, limoncello };
+  }, [catEncounters]);
 
   const currentCity = useMemo(() => {
     if (sortedCities.length === 0) return null;
@@ -1316,6 +1328,36 @@ export default function AnalyticsScreen() {
                     },
                   ]}
                 />
+              </View>
+            </View>
+
+            {/* Cappuccino & Limoncello Street Encounters collection */}
+            <View style={styles.catCollectionCard}>
+              <View style={styles.catCollectionHeader}>
+                <Ionicons name="paw" size={16} color="#d97706" />
+                <Text style={styles.catCollectionTitle}>{t('encounters.collectionTitle')}</Text>
+              </View>
+              <View style={styles.catCollectionRow}>
+                <View style={styles.catTile}>
+                  <Image
+                    source={require('../../assets/mascot/splash-mascot.png')}
+                    style={styles.catTileImg}
+                    resizeMode="contain"
+                  />
+                  <Text style={styles.catTileName}>Cappuccino</Text>
+                  <Text style={styles.catTileCount}>× {catCounts.cappuccino}</Text>
+                </View>
+                <View style={styles.catTile}>
+                  <Image
+                    source={require('../../assets/mascot/limoncello.png')}
+                    style={styles.catTileImg}
+                    resizeMode="contain"
+                  />
+                  <Text style={styles.catTileName}>Limoncello</Text>
+                  <Text style={[styles.catTileCount, { color: '#b45309' }]}>
+                    × {catCounts.limoncello}
+                  </Text>
+                </View>
               </View>
             </View>
 
@@ -1962,5 +2004,53 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 14,
     paddingBottom: 40,
+  },
+  catCollectionCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#eae6dc',
+    gap: 10,
+  },
+  catCollectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  catCollectionTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#1c1917',
+  },
+  catCollectionRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  catTile: {
+    flex: 1,
+    backgroundColor: '#f9f8f4',
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderColor: '#eae6dc',
+  },
+  catTileImg: {
+    width: 54,
+    height: 54,
+  },
+  catTileName: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#1c1917',
+  },
+  catTileCount: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#4a6b46',
+    fontVariant: ['tabular-nums'],
   },
 });

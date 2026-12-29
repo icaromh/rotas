@@ -38,6 +38,7 @@ import { LayersSheet } from '../../src/components/LayersSheet';
 import { LibrarySheet } from '../../src/components/LibrarySheet';
 import { GlassStack, GlassSurface } from '../../src/components/GlassSurface';
 import { savePlannedRoute } from '../../src/storage/db';
+import { generateDailyCatSpawns } from '../../src/utils/catEncounters';
 import { CompassButton } from '../../src/components/CompassButton';
 import { PlaceSearchModal } from '../../src/components/PlaceSearchModal';
 import { SportSegmentedBar, SportTriggerPill } from '../../src/components/SportPickerPill';
@@ -90,6 +91,7 @@ export default function PlannerScreen() {
   const setPlannerSport = useMobileStore((s) => s.setPlannerSport);
   const appendAppNameToStrava = useMobileStore((s) => s.appendAppNameToStrava);
   const activities = useMobileStore((s) => s.activities);
+  const catEncounters = useMobileStore((s) => s.catEncounters);
   const livePosition = useMobileStore((s) => s.livePosition);
   const lastKnownCenter = useMobileStore((s) => s.lastKnownCenter);
   const setLivePosition = useMobileStore((s) => s.setLivePosition);
@@ -751,6 +753,13 @@ export default function PlannerScreen() {
     return haversineMeters(refPt, tappedWaypoint) / 1000;
   }, [tappedWaypoint, livePosition, mapCenter]);
 
+  const discoveredCatIds = useMemo(() => new Set(catEncounters.map((e) => e.id)), [catEncounters]);
+
+  const dailyCatSpawns = useMemo(() => {
+    const anchor = livePosition ? { lat: livePosition.lat, lng: livePosition.lng } : mapCenter;
+    return generateDailyCatSpawns(anchor, activities, discoveredCatIds);
+  }, [livePosition, mapCenter, activities, discoveredCatIds]);
+
   const displayedRoute = plannedRoute?.path || activeLiveRoute?.path || [];
   const activeRouteWaypoints =
     mode === 'navigate' && !isViewingRecorded && waypoints.length > 0
@@ -769,6 +778,17 @@ export default function PlannerScreen() {
         ref={mapRef}
         fogEnabled={fogMode}
         activities={activities}
+        catSpawns={dailyCatSpawns}
+        onCatSpawnPress={(spawn) => {
+          void Haptics.selectionAsync();
+          const name = spawn.catId === 'limoncello' ? 'Limoncello' : 'Cappuccino';
+          showToast(
+            spawn.catId === 'limoncello'
+              ? t('encounters.markerHintRare', { name })
+              : t('encounters.markerHintDaily', { name }),
+            'info',
+          );
+        }}
         livePosition={livePosition}
         deviceHeading={deviceHeading}
         compassMode={compassMode}

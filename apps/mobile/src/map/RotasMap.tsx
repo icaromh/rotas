@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import {
   Map,
@@ -37,6 +38,7 @@ import {
   setTrackTileStyle,
 } from '../../modules/rotas-fog-tiles';
 import { useMobileStore } from '../store/useMobileStore';
+import type { DailyCatSpawn } from '../utils/catEncounters';
 import {
   SkiaFogOverlay,
   type MapPadding,
@@ -101,6 +103,8 @@ interface Props {
   uncoveredStreets?: GeoJSON.FeatureCollection | null;
   cityStreetsTileUrl?: string | null;
   cityStreetsGen?: number;
+  catSpawns?: DailyCatSpawn[];
+  onCatSpawnPress?: (spawn: DailyCatSpawn) => void;
   onMapPress?: (coord: { lat: number; lng: number }) => void;
   onCenterChange?: (coord: { lat: number; lng: number }) => void;
   centerCoord?: [number, number];
@@ -321,6 +325,8 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       uncoveredStreets = null,
       cityStreetsTileUrl = null,
       cityStreetsGen = 0,
+      catSpawns = [],
+      onCatSpawnPress,
       onMapPress,
       onCenterChange,
       centerCoord = [2.1686, 41.3874],
@@ -1585,6 +1591,38 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
               hasActiveRoute={activeRoute.length >= 2}
             />
           )}
+
+          {/* Daily Cappuccino & Limoncello mystery markers — always rendered on top of Fog of War */}
+          {catSpawns
+            .filter((s) => !s.discovered)
+            .map((spawn) => {
+              const isRare = spawn.catId === 'limoncello';
+              return (
+                <Marker key={spawn.id} id={spawn.id} lngLat={[spawn.lng, spawn.lat]}>
+                  <Pressable
+                    onPress={() => onCatSpawnPress?.(spawn)}
+                    style={[
+                      styles.catMarkerOuter,
+                      isRare ? styles.catMarkerOuterRare : styles.catMarkerOuterDaily,
+                    ]}
+                    hitSlop={8}
+                  >
+                    <View
+                      style={[
+                        styles.catMarkerInner,
+                        isRare ? styles.catMarkerInnerRare : styles.catMarkerInnerDaily,
+                      ]}
+                    >
+                      <Ionicons
+                        name={isRare ? 'sparkles' : 'paw'}
+                        size={15}
+                        color={isRare ? '#1c1917' : '#ffffff'}
+                      />
+                    </View>
+                  </Pressable>
+                </Marker>
+              );
+            })}
         </Map>
 
         {!isNativeFogTilesAvailable && (
@@ -1656,5 +1694,38 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 12,
     fontWeight: '800',
+  },
+  catMarkerOuter: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 6,
+  },
+  catMarkerOuterDaily: {
+    backgroundColor: 'rgba(180, 83, 9, 0.28)',
+  },
+  catMarkerOuterRare: {
+    backgroundColor: 'rgba(251, 191, 36, 0.36)',
+  },
+  catMarkerInner: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catMarkerInnerDaily: {
+    backgroundColor: '#b45309',
+  },
+  catMarkerInnerRare: {
+    backgroundColor: '#fbbf24',
   },
 });

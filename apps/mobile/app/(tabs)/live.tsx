@@ -47,8 +47,15 @@ import {
   clearActiveSession,
   loadActiveSession,
   loadPendingActivities,
+  saveCatEncounter,
   saveLocalActivities,
 } from '../../src/storage/db';
+import {
+  findDiscoveredCatSpawns,
+  generateDailyCatSpawns,
+  type CatId,
+} from '../../src/utils/catEncounters';
+import { CatEncounterModal } from '../../src/components/CatEncounterModal';
 import {
   revokeLiveTrackSession,
   syncPendingActivitiesToCloud,
@@ -84,6 +91,8 @@ export default function LiveScreen() {
   const setVoiceGuidance = useMobileStore((s) => s.setVoiceGuidance);
   const activities = useMobileStore((s) => s.activities);
   const prependActivity = useMobileStore((s) => s.prependActivity);
+  const catEncounters = useMobileStore((s) => s.catEncounters);
+  const addCatEncounter = useMobileStore((s) => s.addCatEncounter);
   const setPendingSyncCount = useMobileStore((s) => s.setPendingSyncCount);
 
   const liveExplore = useMobileStore((s) => s.liveExplore);
@@ -119,6 +128,8 @@ export default function LiveScreen() {
   const [isLayersOpen, setIsLayersOpen] = useState(false);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [syncSummary, setSyncSummary] = useState<ActivitySyncSummary | null>(null);
+  const [foundCatModal, setFoundCatModal] = useState<CatId | null>(null);
+  const [liveEncounterBanner, setLiveEncounterBanner] = useState<string>('');
   const [showSportPicker, setShowSportPicker] = useState(false);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [compassMode, setCompassMode] = useState<'north' | 'heading'>('north');
@@ -271,6 +282,61 @@ export default function LiveScreen() {
     return status;
   }, [activeLiveRoute, livePosition, routeCues]);
 
+  const discoveredCatIds = useMemo(() => new Set(catEncounters.map((e) => e.id)), [catEncounters]);
+
+  const dailyCatSpawns = useMemo(() => {
+    const anchor = livePosition
+      ? { lat: livePosition.lat, lng: livePosition.lng }
+      : lastKnownCenter
+        ? { lat: lastKnownCenter[1], lng: lastKnownCenter[0] }
+        : null;
+    if (!anchor) return [];
+    return generateDailyCatSpawns(anchor, activities, discoveredCatIds);
+  }, [livePosition, lastKnownCenter, activities, discoveredCatIds]);
+
+  useEffect(() => {
+    if (!liveExplore || livePaused || !livePosition || dailyCatSpawns.length === 0) return;
+    const hits = findDiscoveredCatSpawns(
+      [{ lat: livePosition.lat, lng: livePosition.lng }],
+      dailyCatSpawns,
+    );
+    if (hits.length === 0) return;
+    const hit = hits[0];
+    const record = {
+      id: hit.id,
+      catId: hit.catId,
+      dateKey: hit.dateKey,
+      lat: hit.lat,
+      lng: hit.lng,
+      discoveredAt: new Date().toISOString(),
+    };
+    addCatEncounter(record);
+    void saveCatEncounter(record).catch(() => {});
+
+    const catName = hit.catId === 'limoncello' ? 'Limoncello' : 'Cappuccino';
+    const banner =
+      hit.catId === 'limoncello'
+        ? t('encounters.liveBannerRare', { name: catName })
+        : t('encounters.liveBannerDaily', { name: catName });
+    setLiveEncounterBanner(banner);
+    setFoundCatModal(hit.catId);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (voiceGuidance) {
+      speakTurnCueNative(t('encounters.foundTitle', { name: catName }), i18n.language || 'en-US');
+    }
+    const timer = setTimeout(() => setLiveEncounterBanner(''), 25000);
+    return () => clearTimeout(timer);
+  }, [
+    liveExplore,
+    livePaused,
+    livePosition,
+    dailyCatSpawns,
+    addCatEncounter,
+    voiceGuidance,
+    i18n.language,
+    t,
+  ]);
+
   useEffect(() => {
     if (!liveExplore) return;
     void updateLiveActivity({
@@ -280,8 +346,18 @@ export default function LiveScreen() {
         ? `${navStatus.nextCue.name} · ${formatCueDistance(navStatus.nextCue.distanceMeters)}`
         : activeLiveRoute?.name || t('activities.liveExplore'),
       isPaused: livePaused,
+      encounterBanner: liveEncounterBanner || undefined,
     });
-  }, [liveExplore, liveDistanceKm, elapsedSec, navStatus, livePaused, activeLiveRoute, t]);
+  }, [
+    liveExplore,
+    liveDistanceKm,
+    elapsedSec,
+    navStatus,
+    livePaused,
+    activeLiveRoute,
+    liveEncounterBanner,
+    t,
+  ]);
 
   // Offline voice + haptic turn guidance (works while iPhone screen is locked)
   useEffect(() => {
@@ -493,6 +569,17 @@ export default function LiveScreen() {
         ref={mapRef}
         fogEnabled={fogMode}
         activities={activities}
+        catSpawns={dailyCatSpawns}
+        onCatSpawnPress={(spawn) => {
+          void Haptics.selectionAsync();
+          const name = spawn.catId === 'limoncello' ? 'Limoncello' : 'Cappuccino';
+          showToast(
+            spawn.catId === 'limoncello'
+              ? t('encounters.markerHintRare', { name })
+              : t('encounters.markerHintDaily', { name }),
+            'info',
+          );
+        }}
         liveTrail={liveTrail}
         livePosition={livePosition}
         deviceHeading={deviceHeading}
@@ -898,6 +985,13 @@ export default function LiveScreen() {
           setSyncSummary(null);
           router.push('/(tabs)/analytics' as Href);
         }}
+      />
+
+      <CatEncounterModal
+        visible={foundCatModal !== null}
+        catId={foundCatModal}
+        totalCount={catEncounters.length}
+        onClose={() => setFoundCatModal(null)}
       />
     </View>
   );

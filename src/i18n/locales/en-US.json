@@ -510,7 +510,8 @@
       "city_mastery": "City conqueror",
       "cities": "Cities explored",
       "countries": "World traveler",
-      "activities": "Sessions"
+      "activities": "Sessions",
+      "encounters": "Cat spotter"
     },
     "streakDays": "{{count}}d streak",
     "thisWeek": "{{km}} km this week",
@@ -533,6 +534,20 @@
       "world_195": "Complete the world",
       "multisport": "All-rounder"
     }
+  },
+  "encounters": {
+    "collectionTitle": "Cappuccino & Limoncello",
+    "dailyBadge": "Daily encounter",
+    "rareBadge": "Rare encounter",
+    "foundTitle": "You found {{name}}!",
+    "cappuccinoDesc": "Cappuccino was exploring an unvisited street nearby and joined your adventure.",
+    "limoncelloDesc": "A rare sighting! Limoncello popped out of the fog with his golden explorer pack.",
+    "collectedCount": "{{count}} encounters collected",
+    "collectBtn": "Collect",
+    "markerHintDaily": "{{name}} is hiding nearby — walk within 45 m while recording to find him.",
+    "markerHintRare": "Rare {{name}} spotted! Walk within 45 m while recording to collect him.",
+    "liveBannerDaily": "🐾 You found {{name}}!",
+    "liveBannerRare": "✨ Rare encounter: {{name}}!"
   },
   "syncSummary": {
     "singleTitle": "Activity complete",

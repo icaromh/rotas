@@ -81,6 +81,14 @@ async function getDb(): Promise<SQLite.SQLiteDatabase> {
           path_json TEXT NOT NULL,
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS cat_encounters (
+          id TEXT PRIMARY KEY NOT NULL,
+          cat_id TEXT NOT NULL,
+          date_key TEXT NOT NULL,
+          lat REAL NOT NULL,
+          lng REAL NOT NULL,
+          discovered_at TEXT NOT NULL
+        );
       `);
       return db;
     })();
@@ -349,4 +357,49 @@ export async function loadSavedPlannedRoutes(): Promise<SavedPlannedRouteRow[]> 
 export async function deleteSavedPlannedRoute(id: string): Promise<void> {
   const db = await getDb();
   await db.runAsync(`DELETE FROM saved_routes WHERE id = ?`, id);
+}
+
+export interface StoredCatEncounterRow {
+  id: string;
+  catId: 'cappuccino' | 'limoncello';
+  dateKey: string;
+  lat: number;
+  lng: number;
+  discoveredAt: string;
+}
+
+export async function loadCatEncounters(): Promise<StoredCatEncounterRow[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{
+    id: string;
+    cat_id: string;
+    date_key: string;
+    lat: number;
+    lng: number;
+    discovered_at: string;
+  }>(
+    'SELECT id, cat_id, date_key, lat, lng, discovered_at FROM cat_encounters ORDER BY discovered_at DESC',
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    catId: r.cat_id === 'limoncello' ? 'limoncello' : 'cappuccino',
+    dateKey: r.date_key,
+    lat: r.lat,
+    lng: r.lng,
+    discoveredAt: r.discovered_at,
+  }));
+}
+
+export async function saveCatEncounter(encounter: StoredCatEncounterRow): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    `INSERT OR IGNORE INTO cat_encounters (id, cat_id, date_key, lat, lng, discovered_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    encounter.id,
+    encounter.catId,
+    encounter.dateKey,
+    encounter.lat,
+    encounter.lng,
+    encounter.discoveredAt,
+  );
 }

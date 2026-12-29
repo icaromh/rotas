@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { haversineMeters, type LocalActivity } from '@rotas/core';
 import type { AuthUser } from '../api/client';
-import { savePref } from '../storage/db';
+import { savePref, type StoredCatEncounterRow } from '../storage/db';
 
 export interface ActiveLiveRoute {
   path: { lat: number; lng: number }[];
@@ -88,6 +88,7 @@ interface MobileStore {
   noveltyPenalty: 2 | 5 | 10;
   language: string | null;
   activities: LocalActivity[];
+  catEncounters: StoredCatEncounterRow[];
   pendingSyncCount: number;
   lastCloudSyncAt: string | null;
   liveExplore: boolean;
@@ -129,6 +130,8 @@ interface MobileStore {
   setActivities: (activities: LocalActivity[]) => void;
   prependActivity: (activity: LocalActivity) => void;
   removeActivity: (id: string) => void;
+  setCatEncounters: (encounters: StoredCatEncounterRow[]) => void;
+  addCatEncounter: (encounter: StoredCatEncounterRow) => void;
   setPendingSyncCount: (count: number) => void;
   setLastCloudSyncAt: (iso: string | null) => void;
   setLiveExplore: (live: boolean) => void;
@@ -177,6 +180,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
   noveltyPenalty: 5,
   language: null,
   activities: [],
+  catEncounters: [],
   pendingSyncCount: 0,
   lastCloudSyncAt: null,
   liveExplore: false,
@@ -358,6 +362,13 @@ export const useMobileStore = create<MobileStore>((set) => ({
   setActivities: (activities) => set({ activities }),
   prependActivity: (activity) => set((s) => ({ activities: [activity, ...s.activities] })),
   removeActivity: (id) => set((s) => ({ activities: s.activities.filter((a) => a.id !== id) })),
+  setCatEncounters: (catEncounters) => set({ catEncounters }),
+  addCatEncounter: (encounter) =>
+    set((s) =>
+      s.catEncounters.some((e) => e.id === encounter.id)
+        ? s
+        : { catEncounters: [encounter, ...s.catEncounters] },
+    ),
   setPendingSyncCount: (pendingSyncCount) => set({ pendingSyncCount }),
   setLastCloudSyncAt: (lastCloudSyncAt) => {
     set({ lastCloudSyncAt });

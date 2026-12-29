@@ -7,7 +7,8 @@ export type MasteryTrackId =
   | 'city_mastery'
   | 'cities'
   | 'countries'
-  | 'activities';
+  | 'activities'
+  | 'encounters';
 
 export type MasteryTier = 'locked' | 'bronze' | 'silver' | 'gold' | 'platinum' | 'legend';
 
@@ -17,7 +18,8 @@ export type MasteryIconName =
   | 'ribbon-outline'
   | 'map-outline'
   | 'globe-outline'
-  | 'trophy-outline';
+  | 'trophy-outline'
+  | 'paw-outline';
 
 export interface MasteryBadge {
   id: MasteryTrackId;
@@ -177,6 +179,12 @@ const MASTERY_TRACKS: MasteryTrackConfig[] = [
     thresholds: [1, 5, 15, 30, 50, 100, 250, 500, 1000, 2000, 3500, 5000],
     formatValue: (v) => `${Math.round(v).toLocaleString()}`,
   },
+  {
+    id: 'encounters',
+    icon: 'paw-outline',
+    thresholds: [1, 3, 5, 10, 15, 25, 40, 60, 100, 150],
+    formatValue: (v) => `${Math.round(v)}`,
+  },
 ];
 
 export function tierForLevel(level: number, maxLevel: number): MasteryTier {
@@ -265,6 +273,7 @@ function activityDistanceKm(coords: [number, number][]): number {
 export function computeProgressStats(
   activities: LocalActivity[],
   cities: CachedCityAnalyticsRow[],
+  encountersCount = 0,
 ): ProgressStats {
   const now = new Date();
   const weekCutoffMs = now.getTime() - 7 * 86_400_000;
@@ -328,6 +337,7 @@ export function computeProgressStats(
     cities: validCities.length,
     countries: countriesCount,
     activities: activities.length,
+    encounters: encountersCount,
   };
 
   const badges = MASTERY_TRACKS.map((cfg) => evaluateTrack(cfg, valuesById[cfg.id]));

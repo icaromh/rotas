@@ -9,6 +9,7 @@ export interface LiveActivityState {
   elapsedSeconds: number;
   nextCue: string;
   isPaused: boolean;
+  encounterBanner?: string;
 }
 
 interface RotasLiveActivityProps {
@@ -18,6 +19,7 @@ interface RotasLiveActivityProps {
   nextCue: string;
   statusLabel: string;
   isPaused: boolean;
+  encounterBanner?: string;
 }
 
 function formatTimer(totalSec: number): string {
@@ -56,11 +58,14 @@ const RotasRecordingActivity = createLiveActivity<RotasLiveActivityProps>(
 
           <HStack alignment="bottom" spacing={12}>
             <VStack alignment="leading" spacing={2}>
-              <Text modifiers={[font({ size: 22, weight: 'bold' })]}>
-                {props.distanceText}
-              </Text>
-              <Text modifiers={[font({ size: 12, weight: 'medium' }), foregroundStyle('#9ca3af')]}>
-                {props.nextCue}
+              <Text modifiers={[font({ size: 22, weight: 'bold' })]}>{props.distanceText}</Text>
+              <Text
+                modifiers={[
+                  font({ size: 12, weight: props.encounterBanner ? 'bold' : 'medium' }),
+                  foregroundStyle(props.encounterBanner ? '#fbbf24' : '#9ca3af'),
+                ]}
+              >
+                {props.encounterBanner || props.nextCue}
               </Text>
             </VStack>
             <Spacer />
@@ -77,13 +82,16 @@ const RotasRecordingActivity = createLiveActivity<RotasLiveActivityProps>(
             color={accent}
             size={13}
           />
-          <Text modifiers={[font({ size: 12, weight: 'bold' })]}>
-            {props.distanceText}
-          </Text>
+          <Text modifiers={[font({ size: 12, weight: 'bold' })]}>{props.distanceText}</Text>
         </HStack>
       ),
       compactTrailing: (
-        <Text modifiers={[font({ size: 12, weight: 'bold', design: 'monospaced' }), foregroundStyle(accent)]}>
+        <Text
+          modifiers={[
+            font({ size: 12, weight: 'bold', design: 'monospaced' }),
+            foregroundStyle(accent),
+          ]}
+        >
           {props.elapsedText}
         </Text>
       ),
@@ -99,9 +107,7 @@ const RotasRecordingActivity = createLiveActivity<RotasLiveActivityProps>(
           <Text modifiers={[font({ size: 11, weight: 'bold' }), foregroundStyle(accent)]}>
             {props.statusLabel}
           </Text>
-          <Text modifiers={[font({ size: 18, weight: 'bold' })]}>
-            {props.distanceText}
-          </Text>
+          <Text modifiers={[font({ size: 18, weight: 'bold' })]}>{props.distanceText}</Text>
         </VStack>
       ),
       expandedTrailing: (
@@ -116,20 +122,30 @@ const RotasRecordingActivity = createLiveActivity<RotasLiveActivityProps>(
       ),
       expandedBottom: (
         <HStack alignment="center" spacing={6} modifiers={[padding({ top: 4 })]}>
-          <Image systemName="map.fill" color="#60a5fa" size={13} />
-          <Text modifiers={[font({ size: 13, weight: 'semibold' })]}>
-            {props.nextCue}
+          <Image
+            systemName={props.encounterBanner ? 'pawprint.fill' : 'map.fill'}
+            color={props.encounterBanner ? '#fbbf24' : '#60a5fa'}
+            size={13}
+          />
+          <Text
+            modifiers={[
+              font({ size: 13, weight: 'semibold' }),
+              foregroundStyle(props.encounterBanner ? '#fbbf24' : '#ffffff'),
+            ]}
+          >
+            {props.encounterBanner || props.nextCue}
           </Text>
         </HStack>
       ),
     };
-  }
+  },
 );
 
 let currentActivity: LiveActivity<RotasLiveActivityProps> | null = null;
 let currentRouteName = 'Live Explore';
 let lastUpdateAt = 0;
 let lastPausedState = false;
+let lastEncounterBanner = '';
 
 export async function startLiveActivity(routeName: string): Promise<void> {
   if (Platform.OS !== 'ios') return;
@@ -150,7 +166,7 @@ export async function startLiveActivity(routeName: string): Promise<void> {
         statusLabel: 'RECORDING',
         isPaused: false,
       },
-      'rotas://live'
+      'rotas://live',
     );
   } catch {
     // Live Activities may be disabled in iOS Settings
@@ -161,9 +177,12 @@ export async function updateLiveActivity(state: LiveActivityState): Promise<void
   if (Platform.OS !== 'ios' || !currentActivity) return;
   const now = Date.now();
   const pauseChanged = state.isPaused !== lastPausedState;
-  if (now - lastUpdateAt < 1800 && !pauseChanged) return;
+  const banner = state.encounterBanner || '';
+  const bannerChanged = banner !== lastEncounterBanner;
+  if (now - lastUpdateAt < 1800 && !pauseChanged && !bannerChanged) return;
   lastUpdateAt = now;
   lastPausedState = state.isPaused;
+  lastEncounterBanner = banner;
 
   try {
     await currentActivity.update({
@@ -173,6 +192,7 @@ export async function updateLiveActivity(state: LiveActivityState): Promise<void
       nextCue: state.nextCue || currentRouteName,
       statusLabel: state.isPaused ? 'PAUSED' : 'RECORDING',
       isPaused: state.isPaused,
+      encounterBanner: banner || undefined,
     });
   } catch {
     // Ignore transient update errors

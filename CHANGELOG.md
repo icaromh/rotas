@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [2.46.0] - 2026-12-29
+### Added
+- **Cappuccino & Limoncello Daily Street Encounters (`apps/mobile/src/utils/catEncounters.ts`, `apps/mobile/src/components/CatEncounterModal.tsx`, `apps/mobile/assets/mascot/limoncello.png`, `apps/mobile/src/native/liveActivity.tsx`, `apps/mobile/src/map/RotasMap.tsx`, `apps/mobile/app/(tabs)/live.tsx`, `apps/mobile/app/(tabs)/planner.tsx`, `apps/mobile/app/(tabs)/analytics.tsx`, `tests/catEncounters.test.ts`, locales)**:
+  - Generated a matching hand-drawn explorer mascot illustration for **Limoncello** (tabby & white with golden eyes and yellow backpack) alongside **Cappuccino** (Siamese).
+  - Deterministic daily spawns place **Cappuccino** (daily) and **Limoncello** (rare) on unvisited streets nearby, rendered as paw/sparkle quest markers on top of the Fog of War in both **Record** and **Planner**.
+  - Walking, running, or riding within 45 m during Live Recording automatically discovers and saves the encounter to SQLite, pushes an instant **Lock Screen & Dynamic Island Live Activity** alert (even while the iPhone is locked), plays a haptic + optional voice cue, and presents a full-screen discovery celebration modal.
+  - Added a **Cappuccino & Limoncello** collection card and a 7th RPG Mastery track (**Cat spotter**) inside the **Progress → Badges** modal.
+
 ## [2.45.1] - 2026-12-29
 ### Added
 - **Choose on Map in Navigation Place Search (`apps/mobile/src/components/PlaceSearchModal.tsx`, `apps/mobile/app/(tabs)/planner.tsx`, locales)**:
