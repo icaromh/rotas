@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [2.46.2] - 2026-12-29
+### Fixed
+- **On-Device Novelty Graph Activity Sampling (`apps/mobile/src/routing/mobilePlanner.ts`)**:
+  - Added ~14 m spatial decimation when clipping local activities and raised the on-device road graph point budget to `35,000` (while keeping the Worker payload capped at `10,000`), preventing dense 1 Hz recordings in large libraries (2,000+ routes) from truncating older visited streets out of novelty avoidance.
+### Added
+- **Route Planner Diagnostics Export (`apps/mobile/src/routing/mobilePlanner.ts`, `apps/mobile/app/(tabs)/settings.tsx`, locales)**:
+  - Captures a structured `RouteDebugSnapshot` on every planned route (waypoints, bbox, novelty penalty, `includeFootways`, visited vs. unvisited graph edge counts, activity point cap status, and new vs. repeat km) and surfaces a **Share route debug JSON** button inside **Settings → About**.
+
 ## [2.46.1] - 2026-12-29
 ### Fixed
 - **Route Preview Locate Me Overlap (`apps/mobile/src/components/RoutePreviewPlayer.tsx`, `apps/mobile/app/(tabs)/planner.tsx`)**:

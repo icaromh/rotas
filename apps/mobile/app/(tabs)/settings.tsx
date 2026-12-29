@@ -7,6 +7,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
@@ -38,6 +39,7 @@ import {
 } from '../../src/api/client';
 import { clearCachedCities, clearLocalActivities, saveLocalActivities } from '../../src/storage/db';
 import { clearCityStreetsTiles } from '../../modules/rotas-fog-tiles';
+import { getLastRouteDebugSnapshot } from '../../src/routing/mobilePlanner';
 
 function formatSyncTimestamp(iso: string | null, lang: string): string | null {
   if (!iso) return null;
@@ -786,20 +788,65 @@ export default function SettingsScreen() {
             )}
 
             {activeSubpage === 'about' && (
-              <View style={styles.card}>
-                <Text style={styles.bold}>
-                  {t('mobile.aboutVersion', {
-                    version: pkg.version || '2.31.0',
-                  })}
-                </Text>
-                <Text style={styles.muted}>{t('mobile.aboutAttribution')}</Text>
-                <Pressable
-                  onPress={() => void Linking.openURL('https://www.rotas.cc')}
-                  style={[styles.choiceBtn, { flex: 0 }]}
-                >
-                  <Text style={styles.choiceText}>{t('mobile.openWebsite')}</Text>
-                </Pressable>
-              </View>
+              <>
+                <View style={styles.card}>
+                  <Text style={styles.bold}>
+                    {t('mobile.aboutVersion', {
+                      version: pkg.version || '2.31.0',
+                    })}
+                  </Text>
+                  <Text style={styles.muted}>{t('mobile.aboutAttribution')}</Text>
+                  <Pressable
+                    onPress={() => void Linking.openURL('https://www.rotas.cc')}
+                    style={[styles.choiceBtn, { flex: 0 }]}
+                  >
+                    <Text style={styles.choiceText}>{t('mobile.openWebsite')}</Text>
+                  </Pressable>
+                </View>
+
+                <View style={styles.card}>
+                  <Text style={styles.section}>{t('mobile.routeDebugTitle')}</Text>
+                  {(() => {
+                    const snap = getLastRouteDebugSnapshot();
+                    if (!snap) {
+                      return <Text style={styles.muted}>{t('mobile.routeDebugEmpty')}</Text>;
+                    }
+                    return (
+                      <>
+                        <Text style={styles.muted}>
+                          {snap.source} · {snap.sport} · penalty {snap.noveltyPenalty}x · footways{' '}
+                          {snap.includeFootways ? 'on' : 'off'}
+                        </Text>
+                        {snap.result ? (
+                          <Text style={styles.muted}>
+                            {snap.result.distanceKm.toFixed(2)} km ({snap.result.newKm.toFixed(2)}{' '}
+                            new / {snap.result.repeatKm.toFixed(2)} repeat)
+                          </Text>
+                        ) : null}
+                        {snap.graphStats ? (
+                          <Text style={styles.muted}>
+                            edges: {snap.graphStats.completedEdges}/{snap.graphStats.totalEdges}{' '}
+                            visited · pts: {snap.graphStats.clippedActivityPoints}
+                            {snap.graphStats.hitActivityPointCap ? ' (cap hit)' : ''}
+                          </Text>
+                        ) : null}
+                        <Pressable
+                          onPress={() => {
+                            void Haptics.selectionAsync();
+                            void Share.share({
+                              title: 'Rotas Route Debug',
+                              message: JSON.stringify(snap, null, 2),
+                            });
+                          }}
+                          style={styles.secondaryBtn}
+                        >
+                          <Text style={styles.secondaryText}>{t('mobile.shareRouteDebug')}</Text>
+                        </Pressable>
+                      </>
+                    );
+                  })()}
+                </View>
+              </>
             )}
           </ScrollView>
         </SafeAreaView>

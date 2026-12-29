@@ -23,15 +23,57 @@ export interface PlannedRouteResult {
   usedFootwayFallback?: boolean;
 }
 
+export interface RouteDebugSnapshot {
+  timestamp: string;
+  source: 'local_graph' | 'worker_plan';
+  sport: 'walk' | 'run' | 'bike';
+  mode: 'walk' | 'bike';
+  safety: 'any' | 'safe' | 'strict';
+  includeFootways: boolean;
+  usedFootwayFallback: boolean;
+  noveltyPenalty: number;
+  avoidCompleted: boolean;
+  waypoints: LatLngPoint[];
+  bbox?: [number, number, number, number];
+  graphStats?: {
+    totalNodes: number;
+    totalEdges: number;
+    completedEdges: number;
+    uncompletedEdges: number;
+    clippedActivitySegments: number;
+    clippedActivityPoints: number;
+    hitActivityPointCap: boolean;
+    totalLocalActivities: number;
+  };
+  result?: {
+    distanceKm: number;
+    newKm: number;
+    repeatKm: number;
+    estimatedMinutes: number;
+    pathPoints: number;
+  };
+}
+
+let lastRouteDebugSnapshot: RouteDebugSnapshot | null = null;
+
+export function getLastRouteDebugSnapshot(): RouteDebugSnapshot | null {
+  return lastRouteDebugSnapshot;
+}
+
 export const MAX_PLAN_DISTANCE_KM = 20;
 
 const MAX_CLIENT_ACTIVITY_POINTS = 10_000;
+const MAX_LOCAL_GRAPH_ACTIVITY_POINTS = 35_000;
 
 interface CachedLocalNavGraph {
   key: string;
   bbox: [number, number, number, number]; // [minLat, minLng, maxLat, maxLng]
   graph: NoveltyRoadGraph;
   usedFootwayFallback: boolean;
+  completedEdges: number;
+  clippedActivitySegments: number;
+  clippedActivityPoints: number;
+  hitActivityPointCap: boolean;
 }
 
 let cachedLocalNavGraph: CachedLocalNavGraph | null = null;
@@ -135,15 +177,35 @@ async function trySolveWaypointsLocally(
       return null;
     }
 
-    // Clip local activities to fetchBbox and convert [lng, lat] -> [lat, lng] for buildActivitySegmentGrid
-    const clippedLngLat = clipActivitiesForBbox(prefs.activities, fetchBbox);
-    const clippedLatLng: [number, number][][] = clippedLngLat.map((line) =>
+    // Clip & spatially decimate local activities so all 2,000+ routes fit accurately into the on-device graph
+    const clipped = clipActivitiesForBboxDetailed(
+      prefs.activities,
+      fetchBbox,
+      MAX_LOCAL_GRAPH_ACTIVITY_POINTS,
+    );
+    const clippedLatLng: [number, number][][] = clipped.segments.map((line) =>
       line.map(([lng, lat]) => [lat, lng] as [number, number]),
     );
     const graph = buildNoveltyRoadGraph(roadData, mode, clippedLatLng);
     if (graph.edgeCount === 0) return null;
 
-    entry = { key: cacheKey, bbox: fetchBbox, graph, usedFootwayFallback };
+    let completedEdges = 0;
+    for (const edges of graph.adj.values()) {
+      for (const e of edges) {
+        if (e.completed) completedEdges++;
+      }
+    }
+
+    entry = {
+      key: cacheKey,
+      bbox: fetchBbox,
+      graph,
+      usedFootwayFallback,
+      completedEdges,
+      clippedActivitySegments: clipped.segments.length,
+      clippedActivityPoints: clipped.pointCount,
+      hitActivityPointCap: clipped.hitCap,
+    };
     cachedLocalNavGraph = entry;
   }
 
@@ -176,7 +238,7 @@ async function trySolveWaypointsLocally(
 
     if (stitchedPath.length < 2) return null;
     const speedKmh = sport === 'bike' ? 16 : sport === 'run' ? 10 : 5;
-    return {
+    const result: PlannedRouteResult = {
       name: 'Novelty navigation',
       path: stitchedPath,
       distanceKm: totalKm,
@@ -185,10 +247,107 @@ async function trySolveWaypointsLocally(
       estimatedMinutes: Math.max(1, Math.round((totalKm / speedKmh) * 60)),
       usedFootwayFallback: entry.usedFootwayFallback,
     };
+    lastRouteDebugSnapshot = {
+      timestamp: new Date().toISOString(),
+      source: 'local_graph',
+      sport,
+      mode,
+      safety,
+      includeFootways: prefs.includeFootways,
+      usedFootwayFallback: entry.usedFootwayFallback,
+      noveltyPenalty: prefs.noveltyPenalty,
+      avoidCompleted: prefs.avoidCompleted,
+      waypoints: points,
+      bbox: entry.bbox,
+      graphStats: {
+        totalNodes: entry.graph.nodes.size,
+        totalEdges: entry.graph.edgeCount,
+        completedEdges: entry.completedEdges,
+        uncompletedEdges: Math.max(0, entry.graph.edgeCount - entry.completedEdges),
+        clippedActivitySegments: entry.clippedActivitySegments,
+        clippedActivityPoints: entry.clippedActivityPoints,
+        hitActivityPointCap: entry.hitActivityPointCap,
+        totalLocalActivities: prefs.activities.length,
+      },
+      result: {
+        distanceKm: Number(totalKm.toFixed(3)),
+        newKm: Number(newKm.toFixed(3)),
+        repeatKm: Number(repeatKm.toFixed(3)),
+        estimatedMinutes: result.estimatedMinutes,
+        pathPoints: stitchedPath.length,
+      },
+    };
+    return result;
   } catch {
     // Disconnected or edge-case leg — let /api/plan fallback handle it cleanly
     return null;
   }
+}
+
+function clipActivitiesForBboxDetailed(
+  activities: LocalActivity[],
+  bbox: [number, number, number, number],
+  maxPoints = MAX_CLIENT_ACTIVITY_POINTS,
+): { segments: [number, number][][]; pointCount: number; hitCap: boolean } {
+  const pad = 0.004;
+  const minLat = bbox[0] - pad;
+  const minLng = bbox[1] - pad;
+  const maxLat = bbox[2] + pad;
+  const maxLng = bbox[3] + pad;
+
+  const out: [number, number][][] = [];
+  let remaining = maxPoints;
+  let pointCount = 0;
+  let hitCap = false;
+  // ~14m spatial decimation so dense 1Hz GPS recordings don't exhaust the point budget on 15 activities
+  const minStepDeg = 0.00013;
+
+  for (const act of activities) {
+    if (remaining < 2) {
+      hitCap = true;
+      break;
+    }
+    const coords = act.coordinates;
+    if (!Array.isArray(coords) || coords.length < 2) continue;
+
+    let cur: [number, number][] = [];
+    for (let i = 0; i < coords.length; i++) {
+      if (remaining <= 0) {
+        hitCap = true;
+        break;
+      }
+      const pt = coords[i];
+      const lng = pt[0];
+      const lat = pt[1];
+      const inside = lat >= minLat && lat <= maxLat && lng >= minLng && lng <= maxLng;
+      if (inside) {
+        if (cur.length === 0 && i > 0) {
+          cur.push(coords[i - 1]);
+          remaining--;
+          pointCount++;
+        }
+        const prev = cur[cur.length - 1];
+        if (
+          !prev ||
+          i === coords.length - 1 ||
+          Math.abs(pt[0] - prev[0]) >= minStepDeg ||
+          Math.abs(pt[1] - prev[1]) >= minStepDeg
+        ) {
+          cur.push(pt);
+          remaining--;
+          pointCount++;
+        }
+      } else if (cur.length > 0) {
+        cur.push(pt);
+        remaining--;
+        pointCount++;
+        if (cur.length >= 2) out.push(cur);
+        cur = [];
+      }
+    }
+    if (cur.length >= 2) out.push(cur);
+  }
+  return { segments: out, pointCount, hitCap };
 }
 
 /**
@@ -199,43 +358,7 @@ function clipActivitiesForBbox(
   activities: LocalActivity[],
   bbox: [number, number, number, number],
 ): [number, number][][] {
-  const pad = 0.004;
-  const minLat = bbox[0] - pad;
-  const minLng = bbox[1] - pad;
-  const maxLat = bbox[2] + pad;
-  const maxLng = bbox[3] + pad;
-
-  const out: [number, number][][] = [];
-  let remaining = MAX_CLIENT_ACTIVITY_POINTS;
-
-  for (const act of activities) {
-    if (remaining < 2) break;
-    const coords = act.coordinates;
-    if (!Array.isArray(coords) || coords.length < 2) continue;
-
-    let cur: [number, number][] = [];
-    for (let i = 0; i < coords.length && remaining > 0; i++) {
-      const pt = coords[i];
-      const lng = pt[0];
-      const lat = pt[1];
-      const inside = lat >= minLat && lat <= maxLat && lng >= minLng && lng <= maxLng;
-      if (inside) {
-        if (cur.length === 0 && i > 0) {
-          cur.push(coords[i - 1]);
-          remaining--;
-        }
-        cur.push(pt);
-        remaining--;
-      } else if (cur.length > 0) {
-        cur.push(pt);
-        remaining--;
-        if (cur.length >= 2) out.push(cur);
-        cur = [];
-      }
-    }
-    if (cur.length >= 2) out.push(cur);
-  }
-  return out;
+  return clipActivitiesForBboxDetailed(activities, bbox, MAX_CLIENT_ACTIVITY_POINTS).segments;
 }
 
 export class PlanCancelledError extends Error {
