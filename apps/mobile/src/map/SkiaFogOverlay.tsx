@@ -187,11 +187,11 @@ export const SkiaFogOverlay = forwardRef<SkiaFogOverlayRef, Props>(
     // Bake static cloud mist once whenever viewport dimensions change
     useEffect(() => {
       if (!visible || width <= 0 || height <= 0) {
-        setCloudImage(null);
+        queueMicrotask(() => setCloudImage(null));
         return;
       }
       const img = bakeCloudMistImage(width, height);
-      setCloudImage(img);
+      queueMicrotask(() => setCloudImage(img));
       return () => {
         img?.dispose();
       };

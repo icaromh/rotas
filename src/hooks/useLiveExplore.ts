@@ -24,8 +24,11 @@ export function useLiveExplore(enabled: boolean, driveGps = false) {
   const [error, setError] = useState<string | null>(null);
   const wakeLockRef = useRef<any>(null);
   const pausedRef = useRef(livePaused);
-  pausedRef.current = livePaused;
   const lastCheckpointedLenRef = useRef(0);
+
+  useEffect(() => {
+    pausedRef.current = livePaused;
+  }, [livePaused]);
 
   // Auto-checkpoint recorded GPS trail to IndexedDB every few points
   useEffect(() => {
@@ -49,7 +52,6 @@ export function useLiveExplore(enabled: boolean, driveGps = false) {
     if (!driveGps) return;
 
     if (!enabled) {
-      setError(null);
       if (wakeLockRef.current) {
         wakeLockRef.current.release?.().catch(() => {});
         wakeLockRef.current = null;
@@ -58,7 +60,7 @@ export function useLiveExplore(enabled: boolean, driveGps = false) {
     }
 
     if (!navigator.geolocation) {
-      setError('Geolocation is not supported in this browser.');
+      queueMicrotask(() => setError('Geolocation is not supported in this browser.'));
       return;
     }
 
@@ -114,7 +116,7 @@ export function useLiveExplore(enabled: boolean, driveGps = false) {
         enableHighAccuracy: true,
         maximumAge: 3000,
         timeout: 15000,
-      }
+      },
     );
 
     return () => {

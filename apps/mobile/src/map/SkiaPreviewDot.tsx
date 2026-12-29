@@ -1,4 +1,4 @@
-import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import type { MapPadding, MapViewState } from './SkiaFogOverlay';
 
@@ -70,10 +70,12 @@ export const SkiaPreviewDot = forwardRef<SkiaPreviewDotRef, Props>(
     const viewStateRef = useRef<MapViewState>(initialViewState);
     const posRef = useRef<{ lat: number; lng: number } | null>(null);
     const layoutRef = useRef({ width, height, padding });
-    layoutRef.current = { width, height, padding };
+    useEffect(() => {
+      layoutRef.current = { width, height, padding };
+    }, [width, height, padding]);
 
-    const translateX = useRef(new Animated.Value(-100)).current;
-    const translateY = useRef(new Animated.Value(-100)).current;
+    const [translateX] = useState(() => new Animated.Value(-100));
+    const [translateY] = useState(() => new Animated.Value(-100));
     const visibleRef = useRef(false);
 
     const syncTransform = () => {

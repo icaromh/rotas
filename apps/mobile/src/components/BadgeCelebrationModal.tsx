@@ -85,13 +85,21 @@ export const BadgeCelebrationModal: React.FC<BadgeCelebrationModalProps> = ({
   const { t } = useTranslation();
   const listRef = useRef<FlatList<CelebrationSlide>>(null);
   const [activeIndex, setActiveIndex] = useState(initialIndex);
-  const scaleAnim = useRef(new Animated.Value(0.84)).current;
-  const glowAnim = useRef(new Animated.Value(0.7)).current;
+  const [prevOpenKey, setPrevOpenKey] = useState(`${visible}:${initialIndex}:${slides.length}`);
+  const [scaleAnim] = useState(() => new Animated.Value(0.84));
+  const [glowAnim] = useState(() => new Animated.Value(0.7));
+
+  const openKey = `${visible}:${initialIndex}:${slides.length}`;
+  if (prevOpenKey !== openKey) {
+    setPrevOpenKey(openKey);
+    if (visible) {
+      setActiveIndex(Math.max(0, Math.min(slides.length - 1, initialIndex)));
+    }
+  }
 
   useEffect(() => {
     if (!visible) return;
     const clamped = Math.max(0, Math.min(slides.length - 1, initialIndex));
-    setActiveIndex(clamped);
     scaleAnim.setValue(0.84);
     glowAnim.setValue(0.6);
 

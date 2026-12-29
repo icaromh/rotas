@@ -424,7 +424,9 @@ export default function AnalyticsScreen() {
   const hasAutoFocusedRef = useRef(false);
   const mountedRef = useRef(true);
   const activitiesRef = useRef(activities);
-  activitiesRef.current = activities;
+  useEffect(() => {
+    activitiesRef.current = activities;
+  }, [activities]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -689,7 +691,9 @@ export default function AnalyticsScreen() {
   }, [user, discoverCitiesFromActivities]);
 
   useEffect(() => {
-    void hydrate();
+    queueMicrotask(() => {
+      void hydrate();
+    });
   }, [hydrate]);
 
   const handleSelectCity = async (city: CachedCityAnalyticsRow) => {

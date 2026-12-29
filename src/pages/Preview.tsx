@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../store/useAppStore';
 import { TopNav } from '../components/TopNav';
@@ -36,15 +36,35 @@ export const Preview: React.FC = () => {
     return `rotas://preview?${out.toString()}`;
   }, [route, r, name, mode, distance]);
 
-  const [routeData, setRouteData] = useState<{
-    path: { lat: number; lng: number }[];
-    distanceKm: number;
-    neighborhoodName: string | null;
-  }>({
-    path: [],
-    distanceKm: 0,
-    neighborhoodName: null,
-  });
+  const routeData = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    const rawRouteParam = params.get('route') || params.get('r') || route || r;
+    if (!rawRouteParam) {
+      return {
+        path: [] as { lat: number; lng: number }[],
+        distanceKm: 0,
+        neighborhoodName: null as string | null,
+      };
+    }
+    try {
+      const decodedPoints = decodeRoute(rawRouteParam);
+      if (decodedPoints.length > 0) {
+        return {
+          path: decodedPoints,
+          distanceKm: parseFloat(distance || '0'),
+          neighborhoodName: name || null,
+        };
+      }
+    } catch (err) {
+      console.error('Failed to decode shared route', err);
+      posthog.captureException(err);
+    }
+    return {
+      path: [] as { lat: number; lng: number }[],
+      distanceKm: 0,
+      neighborhoodName: null as string | null,
+    };
+  }, [route, r, name, distance, posthog]);
 
   const timeline = useRouteTimeline(routeData.path);
 
@@ -59,35 +79,17 @@ export const Preview: React.FC = () => {
   }, [isIosBrowser, appDeepLink]);
 
   useEffect(() => {
-    // TanStack Router might aggressively decode URI components, so we extract the raw param directly
-    const params = new URLSearchParams(window.location.search);
-    const rawRouteParam = params.get('route') || params.get('r') || route || r;
-
-    if (rawRouteParam) {
-      try {
-        const decodedPoints = decodeRoute(rawRouteParam);
-        if (decodedPoints.length > 0) {
-          setRouteData({
-            path: decodedPoints,
-            distanceKm: parseFloat(distance || '0'),
-            neighborhoodName: name || null,
-          });
-          if (mode === 'bike' || mode === 'walk') {
-            setSportMode(mode);
-          }
-          posthog.capture('shared_route_viewed', {
-            sport_mode: mode,
-            distance_km: parseFloat(distance || '0'),
-            neighborhood_name: name || null,
-            waypoint_count: decodedPoints.length,
-          });
-        }
-      } catch (err) {
-        console.error('Failed to decode shared route', err);
-        posthog.captureException(err);
-      }
+    if (routeData.path.length === 0) return;
+    if (mode === 'bike' || mode === 'walk') {
+      setSportMode(mode);
     }
-  }, [route, r, name, mode, distance, posthog, setSportMode]);
+    posthog.capture('shared_route_viewed', {
+      sport_mode: mode,
+      distance_km: routeData.distanceKm,
+      neighborhood_name: routeData.neighborhoodName,
+      waypoint_count: routeData.path.length,
+    });
+  }, [routeData, mode, posthog, setSportMode]);
 
   return (
     <>

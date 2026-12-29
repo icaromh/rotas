@@ -57,9 +57,12 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
 
   const setPendingSyncCount = useAppStore((state) => state.setPendingSyncCount);
   const onPathsFetchedRef = useRef(onPathsFetched);
-  onPathsFetchedRef.current = onPathsFetched;
   const setShowPathsRef = useRef(setShowPaths);
-  setShowPathsRef.current = setShowPaths;
+
+  useEffect(() => {
+    onPathsFetchedRef.current = onPathsFetched;
+    setShowPathsRef.current = setShowPaths;
+  }, [onPathsFetched, setShowPaths]);
 
   // Automatically load synced or local activities and flush any offline pending uploads
   useEffect(() => {
@@ -75,7 +78,7 @@ export const ActivityOverlayMenu: React.FC<Props> = ({
             if (!cancelled) setPendingSyncCount(remainingCount);
           } else if (local.length > 0) {
             await uploadCloudActivities(local).catch((err) =>
-              console.warn('Failed to migrate local activities to cloud:', err)
+              console.warn('Failed to migrate local activities to cloud:', err),
             );
           }
           const cloud = await fetchCloudActivities().catch(() => local);

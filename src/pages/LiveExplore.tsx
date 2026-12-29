@@ -7,11 +7,7 @@ import { BikeIcon, DownloadIcon, WalkIcon, XIcon } from '../components/icons';
 import { useAppStore } from '../store/useAppStore';
 import { useLiveExplore } from '../hooks/useLiveExplore';
 import { exportRecordedGpx, extractTurnWaypoints } from '../utils/gpxExport';
-import {
-  computeLiveNavStatus,
-  formatCueDistance,
-  speakTurnCue,
-} from '../utils/liveNavigation';
+import { computeLiveNavStatus, formatCueDistance, speakTurnCue } from '../utils/liveNavigation';
 import {
   activitiesToFeatureCollection,
   simplifyCoordinates,
@@ -85,7 +81,7 @@ export const LiveExplore: React.FC = () => {
 
   const stravaPaths = useMemo(
     () => (activitiesList.length > 0 ? activitiesToFeatureCollection(activitiesList) : null),
-    [activitiesList]
+    [activitiesList],
   );
 
   // Reset monotonic progress when active route changes
@@ -165,22 +161,22 @@ export const LiveExplore: React.FC = () => {
 
   const routeCues = useMemo(
     () => (activeLiveRoute ? extractTurnWaypoints(activeLiveRoute.path) : []),
-    [activeLiveRoute]
+    [activeLiveRoute],
   );
+
+  const [lastProgressIdx, setLastProgressIdx] = useState(0);
 
   const navStatus = useMemo(() => {
     if (!activeLiveRoute || !livePosition) return null;
-    const status = computeLiveNavStatus(
-      livePosition,
-      activeLiveRoute.path,
-      routeCues,
-      lastProgressIdxRef.current
-    );
-    if (status) {
-      lastProgressIdxRef.current = status.snappedIdx;
+    return computeLiveNavStatus(livePosition, activeLiveRoute.path, routeCues, lastProgressIdx);
+  }, [activeLiveRoute, livePosition, routeCues, lastProgressIdx]);
+
+  useEffect(() => {
+    if (navStatus && navStatus.snappedIdx !== lastProgressIdx) {
+      lastProgressIdxRef.current = navStatus.snappedIdx;
+      queueMicrotask(() => setLastProgressIdx(navStatus.snappedIdx));
     }
-    return status;
-  }, [activeLiveRoute, livePosition, routeCues]);
+  }, [navStatus, lastProgressIdx]);
 
   // Offline voice & haptic turn-by-turn announcements
   useEffect(() => {
@@ -202,7 +198,7 @@ export const LiveExplore: React.FC = () => {
             distance: formatCueDistance(distanceMeters),
             cue: name,
           }),
-          i18n.language || 'en-US'
+          i18n.language || 'en-US',
         );
       }
     }
@@ -308,7 +304,7 @@ export const LiveExplore: React.FC = () => {
       const kmh = liveDistanceKm / (elapsedSec / 3600);
       return `${kmh.toFixed(1)} km/h`;
     }
-    const minPerKm = (elapsedSec / 60) / liveDistanceKm;
+    const minPerKm = elapsedSec / 60 / liveDistanceKm;
     const mins = Math.floor(minPerKm);
     const secs = Math.round((minPerKm - mins) * 60);
     return `${mins}:${String(secs).padStart(2, '0')} /km`;
@@ -606,7 +602,9 @@ export const LiveExplore: React.FC = () => {
                   void exportRecordedGpx(liveTrail, {
                     name:
                       saveTitle.trim() ||
-                      t('live.defaultActivityName', { date: new Date().toISOString().slice(0, 10) }),
+                      t('live.defaultActivityName', {
+                        date: new Date().toISOString().slice(0, 10),
+                      }),
                     sport: saveSport,
                     startedAt: liveStartedAt || undefined,
                   })

@@ -93,13 +93,19 @@ export function PlaceSearchModal({
   const [locating, setLocating] = useState(false);
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
-  useEffect(() => {
+  const [prevVisible, setPrevVisible] = useState(visible);
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
     if (!visible) {
       setQuery('');
       setResults([]);
       setEditingHome(false);
-      return;
+      setIsSearching(false);
     }
+  }
+
+  useEffect(() => {
+    if (!visible) return;
     const timer = setTimeout(() => {
       inputRef.current?.focus();
     }, 120);
@@ -107,18 +113,18 @@ export function PlaceSearchModal({
   }, [visible]);
 
   const biasRef = useRef(biasCenter);
-  biasRef.current = biasCenter;
+  useEffect(() => {
+    biasRef.current = biasCenter;
+  }, [biasCenter]);
 
   useEffect(() => {
     const q = query.trim();
     if (!visible || q.length < 2) {
-      setResults([]);
-      setIsSearching(false);
       return;
     }
     let cancelled = false;
-    setIsSearching(true);
     const timer = setTimeout(() => {
+      setIsSearching(true);
       const c = biasRef.current;
       void (async () => {
         try {

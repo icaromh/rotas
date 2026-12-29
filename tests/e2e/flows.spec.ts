@@ -1,17 +1,17 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('App E2E Flows', () => {
-  test.beforeEach(async ({ page, context }) => {
+  test.beforeEach(async ({ context }) => {
     try {
       await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    } catch (e) {
+    } catch {
       // WebKit doesn't support clipboard permissions this way, ignore
     }
   });
 
   test('Flow 1: Cycling path generation and share', async ({ page }) => {
-    page.on('console', msg => console.log('PAGE LOG:', msg.text()));
-    page.on('pageerror', err => console.log('PAGE ERROR:', err.message));
+    page.on('console', (msg) => console.log('PAGE LOG:', msg.text()));
+    page.on('pageerror', (err) => console.log('PAGE ERROR:', err.message));
 
     await page.goto('/');
 
@@ -24,7 +24,7 @@ test.describe('App E2E Flows', () => {
       const latlngs = [
         [41.387, 2.168],
         [41.387, 2.169],
-        [41.388, 2.169]
+        [41.388, 2.169],
       ];
       const layer = (window as any).L.polygon(latlngs);
       (window as any).map.fire('draw:created', { layerType: 'polygon', layer });
@@ -36,7 +36,7 @@ test.describe('App E2E Flows', () => {
     } else {
       await page.locator('#generate-btn').click();
     }
-    
+
     // Wait for the results panel to appear and distance to be calculated
     const resultsPanel = page.locator('#results-panel');
     await expect(resultsPanel).toBeVisible({ timeout: 30000 });
@@ -45,7 +45,7 @@ test.describe('App E2E Flows', () => {
 
     // 4. Click share, get the url
     let dialogMessage = '';
-    page.on('dialog', dialog => {
+    page.on('dialog', (dialog) => {
       dialogMessage = dialog.message();
       console.log('Dialog:', dialogMessage);
       dialog.accept();
@@ -57,15 +57,17 @@ test.describe('App E2E Flows', () => {
       (window as any).__mockClipboard = '';
       Object.defineProperty(navigator, 'clipboard', {
         value: {
-          writeText: async (text: string) => { (window as any).__mockClipboard = text; },
-          readText: async () => (window as any).__mockClipboard
+          writeText: async (text: string) => {
+            (window as any).__mockClipboard = text;
+          },
+          readText: async () => (window as any).__mockClipboard,
         },
-        configurable: true
+        configurable: true,
       });
     });
-    
+
     await page.locator('#share-btn').click();
-    
+
     // Wait for clipboard alert
     await expect.poll(() => dialogMessage).toBe('Route link copied to clipboard!');
 
@@ -87,7 +89,7 @@ test.describe('App E2E Flows', () => {
       const latlngs = [
         [41.387, 2.168],
         [41.387, 2.169],
-        [41.388, 2.169]
+        [41.388, 2.169],
       ];
       const layer = (window as any).L.polygon(latlngs);
       (window as any).map.fire('draw:created', { layerType: 'polygon', layer });
@@ -99,14 +101,14 @@ test.describe('App E2E Flows', () => {
     } else {
       await page.locator('#generate-btn').click();
     }
-    
+
     // Wait for the results
     const resultsPanel = page.locator('#results-panel');
     await expect(resultsPanel).toBeVisible({ timeout: 30000 });
-    
+
     // 4. Share and get the URL
     let dialogMessage = '';
-    page.on('dialog', dialog => {
+    page.on('dialog', (dialog) => {
       dialogMessage = dialog.message();
       console.log('Dialog:', dialogMessage);
       dialog.accept();
@@ -118,10 +120,12 @@ test.describe('App E2E Flows', () => {
       (window as any).__mockClipboard = '';
       Object.defineProperty(navigator, 'clipboard', {
         value: {
-          writeText: async (text: string) => { (window as any).__mockClipboard = text; },
-          readText: async () => (window as any).__mockClipboard
+          writeText: async (text: string) => {
+            (window as any).__mockClipboard = text;
+          },
+          readText: async () => (window as any).__mockClipboard,
         },
-        configurable: true
+        configurable: true,
       });
     });
 
@@ -138,7 +142,7 @@ test.describe('App E2E Flows', () => {
     await expect(page.locator('#shared-notice')).toBeVisible();
     await expect(page.locator('#results-panel')).toBeVisible();
     await expect(page.locator('#sport-tag')).toHaveText('Walk');
-    
+
     // The share button should be hidden in shared view
     await expect(page.locator('#share-btn')).toBeHidden();
   });

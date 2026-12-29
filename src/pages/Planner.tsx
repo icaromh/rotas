@@ -15,9 +15,9 @@ import { fetchRoadNetwork } from '../api/overpass';
 import { usePostHog } from 'posthog-js/react';
 
 export const Planner: React.FC = () => {
-  const sportMode = useAppStore(state => state.sportMode);
-  const setSportMode = useAppStore(state => state.setSportMode);
-  const closeLoop = useAppStore(state => state.closeLoop);
+  const sportMode = useAppStore((state) => state.sportMode);
+  const setSportMode = useAppStore((state) => state.setSportMode);
+  const closeLoop = useAppStore((state) => state.closeLoop);
   const { t } = useTranslation();
   const posthog = usePostHog();
 
@@ -56,29 +56,36 @@ export const Planner: React.FC = () => {
 
   const timeline = useRouteTimeline(routeData.path);
 
-  const currentPolygonBounds = useRef<{ lat: number, lng: number }[] | null>(null);
+  const currentPolygonBounds = useRef<{ lat: number; lng: number }[] | null>(null);
   const currentNeighborhoodNameRef = useRef<string | null>(null);
   const lastOverpassDataRef = useRef<any>(null);
   const lastFetchKeyRef = useRef<string>('');
-  const lastGapFillRef = useRef<{ startPoint: { lat: number; lng: number }; targetDistanceKm: number } | null>(null);
+  const lastGapFillRef = useRef<{
+    startPoint: { lat: number; lng: number };
+    targetDistanceKm: number;
+  } | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const tRef = useRef(t);
-  tRef.current = t;
   const posthogRef = useRef(posthog);
-  posthogRef.current = posthog;
+
+  useEffect(() => {
+    tRef.current = t;
+    posthogRef.current = posthog;
+  }, [t, posthog]);
 
   const roadNetworkMutation = useMutation({
     mutationFn: ({ polygon, mode, bufferMeters, safety }: any) =>
-      fetchRoadNetwork(polygon, mode, bufferMeters, safety)
+      fetchRoadNetwork(polygon, mode, bufferMeters, safety),
   });
 
-
-
   useEffect(() => {
-    workerRef.current = new Worker(new URL('../workers/optimizer.worker.ts', import.meta.url), { type: 'module' });
+    workerRef.current = new Worker(new URL('../workers/optimizer.worker.ts', import.meta.url), {
+      type: 'module',
+    });
 
     workerRef.current.onmessage = (e) => {
-      const { type, path, distance, newDistance, repeatedDistance, message, code, rawInput } = e.data;
+      const { type, path, distance, newDistance, repeatedDistance, message, code, rawInput } =
+        e.data;
       const activeMode = rawInput?.mode || useAppStore.getState().sportMode;
       if (type === 'success') {
         setRouteData({
@@ -86,7 +93,7 @@ export const Planner: React.FC = () => {
           distanceKm: distance,
           newDistanceKm: rawInput?.avoidCompleted ? newDistance : undefined,
           repeatedDistanceKm: rawInput?.avoidCompleted ? repeatedDistance : undefined,
-          neighborhoodName: currentNeighborhoodNameRef.current
+          neighborhoodName: currentNeighborhoodNameRef.current,
         });
         setLoader({ isLoading: false, title: '', subtitle: '' });
         setPlanningState({ active: false, polygon: null, roads: null });
@@ -102,7 +109,10 @@ export const Planner: React.FC = () => {
         });
       } else if (type === 'error') {
         const state = useAppStore.getState();
-        const displayMsg = code === 'ALL_COMPLETED' ? tRef.current('planner.allCompleted') : (tRef.current('planner.errorGeneration') + ' ' + message);
+        const displayMsg =
+          code === 'ALL_COMPLETED'
+            ? tRef.current('planner.allCompleted')
+            : tRef.current('planner.errorGeneration') + ' ' + message;
         alert(displayMsg);
         setLoader({ isLoading: false, title: '', subtitle: '' });
         setPlanningState({ active: false, polygon: null, roads: null });
@@ -120,7 +130,10 @@ export const Planner: React.FC = () => {
     };
   }, []);
 
-  const handlePolygonDrawn = (bounds: { lat: number, lng: number }[], neighborhoodName: string | null) => {
+  const handlePolygonDrawn = (
+    bounds: { lat: number; lng: number }[],
+    neighborhoodName: string | null,
+  ) => {
     currentPolygonBounds.current = bounds;
     currentNeighborhoodNameRef.current = neighborhoodName;
     setHasDrawnPolygon(true);
@@ -170,7 +183,7 @@ export const Planner: React.FC = () => {
       bufferMeters?: number;
       avoidCompleted?: boolean;
       closeLoop?: boolean;
-    }
+    },
   ) => {
     const effBuffer = overrides?.bufferMeters ?? useAppStore.getState().bufferMeters;
     const effAvoid = overrides?.avoidCompleted ?? useAppStore.getState().avoidCompleted;
@@ -183,7 +196,7 @@ export const Planner: React.FC = () => {
     setLoader({
       isLoading: true,
       title: t('planner.generatingRoute'),
-      subtitle: mode === 'bike' ? t('planner.analyzingBike') : t('planner.analyzingWalk')
+      subtitle: mode === 'bike' ? t('planner.analyzingBike') : t('planner.analyzingWalk'),
     });
     setPlanningState({
       active: true,
@@ -198,7 +211,7 @@ export const Planner: React.FC = () => {
           polygon,
           mode,
           bufferMeters: effBuffer,
-          safety: effSafety
+          safety: effSafety,
         });
         lastOverpassDataRef.current = overpassData;
         lastFetchKeyRef.current = fetchKey;
@@ -219,7 +232,7 @@ export const Planner: React.FC = () => {
           safety: effSafety,
           avoidCompleted: effAvoid,
           closeLoop: effCloseLoop,
-          activityPaths
+          activityPaths,
         });
       } else {
         workerRef.current?.postMessage({
@@ -230,7 +243,7 @@ export const Planner: React.FC = () => {
           safety: effSafety,
           avoidCompleted: effAvoid,
           closeLoop: effCloseLoop,
-          activityPaths
+          activityPaths,
         });
       }
     } catch (err: any) {
@@ -313,7 +326,7 @@ export const Planner: React.FC = () => {
         () => {
           // Keep map center fallback silently
         },
-        { enableHighAccuracy: false, timeout: 5000 }
+        { enableHighAccuracy: false, timeout: 5000 },
       );
     }
   };
@@ -424,7 +437,6 @@ export const Planner: React.FC = () => {
     });
   };
 
-
   return (
     <>
       <TopNav
@@ -434,12 +446,14 @@ export const Planner: React.FC = () => {
         setShowStravaPaths={setShowStravaPaths}
         floatingMobile={true}
       />
-      
+
       <div className="planner-page flex-1 relative w-full h-full bg-gray-200 overflow-hidden">
-        <MapContainer 
+        <MapContainer
           onPolygonDrawn={handlePolygonDrawn}
           onPolygonDeleted={handlePolygonDeleted}
-          setGlobalLoader={(l, t, s) => setLoader({ isLoading: l, title: t || '', subtitle: s || '' })}
+          setGlobalLoader={(l, t, s) =>
+            setLoader({ isLoading: l, title: t || '', subtitle: s || '' })
+          }
           currentPolylineData={routeData.path}
           timelineDistanceKm={timeline.timelineDistanceKm}
           isSharedView={false}
@@ -468,7 +482,7 @@ export const Planner: React.FC = () => {
         />
 
         <div className="absolute inset-0 pointer-events-none p-4 md:p-6 z-[1002] flex items-start gap-4">
-          <Sidebar 
+          <Sidebar
             onPreviewToggle={timeline.togglePreview}
             isPreviewing={timeline.isOpen}
             isSharedView={false}

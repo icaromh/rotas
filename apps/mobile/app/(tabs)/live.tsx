@@ -238,13 +238,15 @@ export default function LiveScreen() {
     livePaused,
     liveTrail,
   });
-  liveTrackStateRef.current = {
-    livePosition,
-    liveDistanceKm,
-    elapsedSec,
-    livePaused,
-    liveTrail,
-  };
+  useEffect(() => {
+    liveTrackStateRef.current = {
+      livePosition,
+      liveDistanceKm,
+      elapsedSec,
+      livePaused,
+      liveTrail,
+    };
+  }, [livePosition, liveDistanceKm, elapsedSec, livePaused, liveTrail]);
 
   useEffect(() => {
     if (!liveTrack) return;
@@ -270,17 +272,19 @@ export default function LiveScreen() {
     [activeLiveRoute],
   );
 
+  const [lastProgressIdx, setLastProgressIdx] = useState(0);
+
   const navStatus = useMemo(() => {
     if (!activeLiveRoute || !livePosition) return null;
-    const status = computeLiveNavStatus(
-      livePosition,
-      activeLiveRoute.path,
-      routeCues,
-      lastProgressIdxRef.current,
-    );
-    if (status) lastProgressIdxRef.current = status.snappedIdx;
-    return status;
-  }, [activeLiveRoute, livePosition, routeCues]);
+    return computeLiveNavStatus(livePosition, activeLiveRoute.path, routeCues, lastProgressIdx);
+  }, [activeLiveRoute, livePosition, routeCues, lastProgressIdx]);
+
+  useEffect(() => {
+    if (navStatus && navStatus.snappedIdx !== lastProgressIdx) {
+      lastProgressIdxRef.current = navStatus.snappedIdx;
+      queueMicrotask(() => setLastProgressIdx(navStatus.snappedIdx));
+    }
+  }, [navStatus, lastProgressIdx]);
 
   const discoveredCatIds = useMemo(() => new Set(catEncounters.map((e) => e.id)), [catEncounters]);
 
@@ -318,8 +322,10 @@ export default function LiveScreen() {
       hit.catId === 'limoncello'
         ? t('encounters.liveBannerRare', { name: catName })
         : t('encounters.liveBannerDaily', { name: catName });
-    setLiveEncounterBanner(banner);
-    setFoundCatModal(hit.catId);
+    queueMicrotask(() => {
+      setLiveEncounterBanner(banner);
+      setFoundCatModal(hit.catId);
+    });
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (voiceGuidance) {
       speakTurnCueNative(t('encounters.foundTitle', { name: catName }), i18n.language || 'en-US');

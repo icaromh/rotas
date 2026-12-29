@@ -59,12 +59,21 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
     setSavedRoutes(rows);
   }, []);
 
+  const [prevVisible, setPrevVisible] = useState(visible);
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
+    if (visible) {
+      setTab(initialTab);
+      setImportedLimit(60);
+    }
+  }
+
   useEffect(() => {
     if (!visible) return;
-    setTab(initialTab);
-    setImportedLimit(60);
-    void reloadSaved();
-  }, [visible, initialTab, reloadSaved]);
+    queueMicrotask(() => {
+      void reloadSaved();
+    });
+  }, [visible, reloadSaved]);
 
   const recordedActivities = useMemo(
     () => activities.filter((a) => a.id.startsWith('live-')),

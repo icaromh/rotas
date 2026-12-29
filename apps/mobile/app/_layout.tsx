@@ -1,5 +1,5 @@
 import i18n from '../src/i18n';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, Image, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -62,7 +62,7 @@ export default function RootLayout() {
 
   const [isReady, setIsReady] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
-  const splashOpacity = useRef(new Animated.Value(1)).current;
+  const [splashOpacity] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     let cancelled = false;

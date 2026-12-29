@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.46.3] - 2026-12-29
+### Changed
+- **Zero-Warning Lint Cleanup Across Web & Mobile (`src/`, `apps/mobile/`, `tests/`)**:
+  - Resolved all 70 `oxlint` warnings across 20 files (3 `no-unused-vars`, 51 `react(refs)` render-phase ref reads/writes, and 16 `react(set-state-in-effect)` synchronous state updates inside effects), bringing the entire monorepo to **0 errors and 0 warnings**.
+
 ## [2.46.2] - 2026-12-29
 ### Fixed
 - **On-Device Novelty Graph Activity Sampling (`apps/mobile/src/routing/mobilePlanner.ts`)**:

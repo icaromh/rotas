@@ -32,23 +32,31 @@ export const RoutePreviewPlayer: React.FC<Props> = ({
 
   const [isPlaying, setIsPlaying] = useState(true);
   const [speedIdx, setSpeedIdx] = useState(2); // default 5x
+  const [prevPath, setPrevPath] = useState(path);
   const [followCamera, setFollowCamera] = useState(false);
   const [distanceKm, setDistanceKm] = useState(0);
   const [barWidth, setBarWidth] = useState(240);
+
+  if (prevPath !== path) {
+    setPrevPath(path);
+    setDistanceKm(0);
+  }
 
   const speed = SPEEDS[speedIdx];
   const lastFrameRef = useRef<number | null>(null);
   const lastUiSyncRef = useRef<number>(0);
   const distanceRef = useRef<number>(0);
   const followCameraRef = useRef<boolean>(followCamera);
-  followCameraRef.current = followCamera;
   const onPositionChangeRef = useRef(onPositionChange);
-  onPositionChangeRef.current = onPositionChange;
+
+  useEffect(() => {
+    followCameraRef.current = followCamera;
+    onPositionChangeRef.current = onPositionChange;
+  }, [followCamera, onPositionChange]);
 
   // Reset playback cleanly if the route path changes
   useEffect(() => {
     distanceRef.current = 0;
-    setDistanceKm(0);
     const startPos = interpolatePositionAtDistance(path, cumulativeKm, 0);
     onPositionChangeRef.current(startPos, followCameraRef.current);
   }, [path, cumulativeKm]);

@@ -162,12 +162,12 @@ const LiveUserLayer = React.memo(function LiveUserLayer({
   useEffect(() => {
     if (!targetWithHeading) {
       currentRef.current = null;
-      setRendered(null);
+      queueMicrotask(() => setRendered(null));
       return;
     }
     if (!currentRef.current) {
       currentRef.current = targetWithHeading;
-      setRendered(targetWithHeading);
+      queueMicrotask(() => setRendered(targetWithHeading));
       return;
     }
 
@@ -367,7 +367,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       zoom: number;
       bearing: number;
     } | null>(null);
-    const initialViewStateRef = useRef(
+    const [stableInitialViewState] = useState(() =>
       sharedMapCamera
         ? {
             center: sharedMapCamera.center,
@@ -1155,7 +1155,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
         >
           <Camera
             ref={cameraRef}
-            initialViewState={initialViewStateRef.current}
+            initialViewState={stableInitialViewState}
             padding={activePadding}
           />
 

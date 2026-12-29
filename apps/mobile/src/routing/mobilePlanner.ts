@@ -113,7 +113,7 @@ async function fetchLocalRoadsForBbox(
     });
     if (!res.ok) return null;
     return (await res.json()) as { elements?: any[] };
-  } catch (err) {
+  } catch {
     if (signal?.aborted) throw new PlanCancelledError();
     return null;
   }

@@ -9,23 +9,26 @@ export function useRouteTimeline(path: Point[]) {
   const cumulativeKm = useMemo(() => buildCumulativeDistances(path), [path]);
   const totalKm = cumulativeKm.length > 0 ? cumulativeKm[cumulativeKm.length - 1] : 0;
 
+  const [prevPath, setPrevPath] = useState(path);
   const [isOpen, setIsOpen] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentKm, setCurrentKm] = useState(0);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
 
-  const speedRef = useRef<PlaybackSpeed>(speed);
-  speedRef.current = speed;
-
-  const currentKmRef = useRef<number>(currentKm);
-  currentKmRef.current = currentKm;
-
-  // Reset timeline whenever the route path changes
-  useEffect(() => {
+  if (prevPath !== path) {
+    setPrevPath(path);
     setIsOpen(false);
     setIsPlaying(false);
     setCurrentKm(0);
-  }, [path]);
+  }
+
+  const speedRef = useRef<PlaybackSpeed>(speed);
+  const currentKmRef = useRef<number>(currentKm);
+
+  useEffect(() => {
+    speedRef.current = speed;
+    currentKmRef.current = currentKm;
+  }, [speed, currentKm]);
 
   // Smooth distance-based playback loop
   useEffect(() => {
@@ -96,7 +99,7 @@ export function useRouteTimeline(path: Point[]) {
       currentKmRef.current = clamped;
       setCurrentKm(clamped);
     },
-    [totalKm]
+    [totalKm],
   );
 
   const cycleSpeed = useCallback(() => {

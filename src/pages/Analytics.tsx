@@ -30,16 +30,8 @@ function getGeometryBounds(geometry: any): maplibregl.LngLatBounds | null {
   extendBoundsFromCoords(bounds, geometry.coordinates);
   return bounds.isEmpty() ? null : bounds;
 }
-import {
-  fetchCitiesForPoints,
-  fetchRoadNetworkBbox,
-  type DiscoveredCity,
-} from '../api/overpass';
-import {
-  fetchCloudCoverage,
-  saveCloudCoverage,
-  type DivisionProgress,
-} from '../api/auth';
+import { fetchCitiesForPoints, fetchRoadNetworkBbox, type DiscoveredCity } from '../api/overpass';
+import { fetchCloudCoverage, saveCloudCoverage, type DivisionProgress } from '../api/auth';
 import { buildActivitySegmentGrid } from '../utils/coverageMatcher';
 import {
   createDivisionCoverageAccumulator,
@@ -71,8 +63,8 @@ function completionColor(pct: number): string {
   if (pct >= COMPLETED_THRESHOLD_PCT) return '#15803d'; // completed deep green
   if (pct >= 50) return '#22c55e'; // green
   if (pct >= 25) return '#84cc16'; // lime
-  if (pct >= 5) return '#f59e0b';  // amber
-  return '#64748b';                // slate gray
+  if (pct >= 5) return '#f59e0b'; // amber
+  return '#64748b'; // slate gray
 }
 
 function getCityPct(item: DivisionProgress): number {
@@ -155,7 +147,12 @@ export const Analytics: React.FC = () => {
           type: 'line',
           source: 'analytics-cities',
           paint: {
-            'line-color': ['case', ['boolean', ['get', 'selected'], false], '#0f172a', ['get', 'color']],
+            'line-color': [
+              'case',
+              ['boolean', ['get', 'selected'], false],
+              '#0f172a',
+              ['get', 'color'],
+            ],
             'line-width': ['case', ['boolean', ['get', 'selected'], false], 3.5, 2],
           },
         });
@@ -213,7 +210,6 @@ export const Analytics: React.FC = () => {
   // Load saved city-only coverage offline-first from IndexedDB (instant polygons & streets), then merge cloud counts
   useEffect(() => {
     let cancelled = false;
-    setHasLoadedSaved(false);
 
     const loadLegacyLocal = (): AnalyzedCity[] => {
       try {
@@ -227,6 +223,7 @@ export const Analytics: React.FC = () => {
     };
 
     const hydrateSaved = async () => {
+      setHasLoadedSaved(false);
       const idbRows = await loadCachedCityAnalytics<AnalyzedCity>().catch(() => []);
       const localRows =
         idbRows.length > 0 ? idbRows.filter((r) => r?.subtype === 'city') : loadLegacyLocal();
@@ -386,7 +383,7 @@ export const Analytics: React.FC = () => {
           cityMarkersRef.current.push(
             new maplibregl.Marker({ element: badge, anchor: 'center' })
               .setLngLat(center)
-              .addTo(map)
+              .addTo(map),
           );
         }
       }
@@ -441,7 +438,7 @@ export const Analytics: React.FC = () => {
 
       covSrc?.setData(allCovered.length > 0 ? toFC(allCovered) : EMPTY_FC);
       uncovSrc?.setData(
-        selected?.uncoveredSegments?.length ? toFC(selected.uncoveredSegments) : EMPTY_FC
+        selected?.uncoveredSegments?.length ? toFC(selected.uncoveredSegments) : EMPTY_FC,
       );
     };
 
@@ -465,7 +462,7 @@ export const Analytics: React.FC = () => {
     void saveCachedCityAnalytics(merged).catch(() => {});
     try {
       const serializable = merged.map(
-        ({ geometry: _g, coveredSegments: _c, uncoveredSegments: _u, ...rest }) => rest
+        ({ geometry: _g, coveredSegments: _c, uncoveredSegments: _u, ...rest }) => rest,
       );
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(serializable));
     } catch {
@@ -478,7 +475,7 @@ export const Analytics: React.FC = () => {
     city: DiscoveredCity,
     activityGrid: ReturnType<typeof buildActivitySegmentGrid>,
     mode: 'bike' | 'walk',
-    onChunkProgress: (done: number, total: number) => void
+    onChunkProgress: (done: number, total: number) => void,
   ): Promise<AnalyzedCity | null> => {
     const chunks = splitBboxIntoRoadChunks(city.bbox, city.geometry, 4);
     if (chunks.length === 0) return null;
@@ -490,8 +487,8 @@ export const Analytics: React.FC = () => {
       const batch = chunks.slice(i, i + ROAD_CHUNK_CONCURRENCY);
       const results = await Promise.all(
         batch.map((chunk) =>
-          fetchRoadNetworkBbox(chunk, mode, 'any', 'overture').catch(() => ({ elements: [] }))
-        )
+          fetchRoadNetworkBbox(chunk, mode, 'any', 'overture').catch(() => ({ elements: [] })),
+        ),
       );
       for (const roadData of results) {
         accumulator.addRoadData(roadData);
@@ -552,7 +549,7 @@ export const Analytics: React.FC = () => {
         const city = cities[i];
 
         setScanStatus(
-          t('coverage.scanningCity', { current: i + 1, total: cities.length, name: city.name })
+          t('coverage.scanningCity', { current: i + 1, total: cities.length, name: city.name }),
         );
 
         try {
@@ -567,7 +564,7 @@ export const Analytics: React.FC = () => {
                   name: city.name,
                   done,
                   chunks: total,
-                })
+                }),
               );
             }
           });
@@ -596,12 +593,14 @@ export const Analytics: React.FC = () => {
         }
 
         if (user) {
-          await fetch('/api/coverage', { method: 'DELETE', credentials: 'include' }).catch(() => {});
+          await fetch('/api/coverage', { method: 'DELETE', credentials: 'include' }).catch(
+            () => {},
+          );
           await saveCloudCoverage(
             computed.map(
               ({ geometry: _g, bbox: _b, coveredSegments: _c, uncoveredSegments: _u, ...rest }) =>
-                rest
-            )
+                rest,
+            ),
           ).catch(() => {});
         }
       }
@@ -668,7 +667,7 @@ export const Analytics: React.FC = () => {
         setScanStatus(null);
       }
     },
-    [isScanning, stravaPaths, mergeAndPersist, t]
+    [isScanning, stravaPaths, mergeAndPersist, t],
   );
 
   const handleFocusCity = (item: AnalyzedCity) => {
@@ -688,7 +687,7 @@ export const Analytics: React.FC = () => {
           [minLng, minLat],
           [maxLng, maxLat],
         ],
-        { padding: 40, maxZoom: 14, duration: 450 }
+        { padding: 40, maxZoom: 14, duration: 450 },
       );
     }
 
@@ -698,8 +697,10 @@ export const Analytics: React.FC = () => {
     }
   };
 
-  sportCitiesRef.current = sportCities;
-  handleFocusCityRef.current = handleFocusCity;
+  useEffect(() => {
+    sportCitiesRef.current = sportCities;
+    handleFocusCityRef.current = handleFocusCity;
+  });
 
   const activityCount = stravaPaths?.features?.length ?? 0;
 
@@ -731,7 +732,7 @@ export const Analytics: React.FC = () => {
             type="button"
             onClick={() =>
               setMobileSheetState((prev) =>
-                prev === 'half' ? 'expanded' : prev === 'expanded' ? 'peek' : 'half'
+                prev === 'half' ? 'expanded' : prev === 'expanded' ? 'peek' : 'half',
               )
             }
             aria-label="Toggle sheet height"
@@ -772,7 +773,11 @@ export const Analytics: React.FC = () => {
                     <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
                     <path d="M21 3v5h-5" />
                   </svg>
-                  <span>{isScanning ? t('coverage.scanning') : t('coverage.refreshCitiesButton').split(' ')[0]}</span>
+                  <span>
+                    {isScanning
+                      ? t('coverage.scanning')
+                      : t('coverage.refreshCitiesButton').split(' ')[0]}
+                  </span>
                 </button>
               )}
             </div>
@@ -958,9 +963,11 @@ export const Analytics: React.FC = () => {
 
                       <div className="flex items-center justify-between text-[11px] text-gray-500 tabular-nums">
                         <span>
-                          {(item.coveredMeters / 1000).toFixed(1)} / {(item.totalMeters / 1000).toFixed(1)} km
+                          {(item.coveredMeters / 1000).toFixed(1)} /{' '}
+                          {(item.totalMeters / 1000).toFixed(1)} km
                         </span>
-                        {isSelected && (item.coveredSegments?.length || item.uncoveredSegments?.length) ? (
+                        {isSelected &&
+                        (item.coveredSegments?.length || item.uncoveredSegments?.length) ? (
                           <span className="flex items-center gap-2 text-[10px]">
                             <span className="flex items-center gap-1">
                               <span className="w-2 h-1 rounded-full bg-[#16a34a]" />

@@ -160,36 +160,38 @@ export default function PlannerScreen() {
   useEffect(() => {
     if (!pendingPreviewRoute) return;
     const r = pendingPreviewRoute;
-    setPendingPreviewRoute(null);
-    setTappedWaypoint(null);
-    setWaypoints([]);
-    setRouteSnapshots([]);
-    setNavCloseLoop(false);
-    setPlannerSport(r.sport);
-    const isRecorded = r.isSavedPlan === false;
-    setIsViewingRecorded(isRecorded);
-    setSavedRouteId(isRecorded ? null : r.id);
-    setPlannedRoute({
-      name: r.name,
-      path: r.path,
-      distanceKm: r.distanceKm,
-      estimatedMinutes: r.estimatedMinutes,
-      newKm: 0,
-      repeatKm: 0,
-    });
-    if (!isRecorded) {
-      setActiveLiveRoute({
+    queueMicrotask(() => {
+      setPendingPreviewRoute(null);
+      setTappedWaypoint(null);
+      setWaypoints([]);
+      setRouteSnapshots([]);
+      setNavCloseLoop(false);
+      setPlannerSport(r.sport);
+      const isRecorded = r.isSavedPlan === false;
+      setIsViewingRecorded(isRecorded);
+      setSavedRouteId(isRecorded ? null : r.id);
+      setPlannedRoute({
         name: r.name,
         path: r.path,
         distanceKm: r.distanceKm,
-        destination: r.path[r.path.length - 1] ?? null,
-        sport: r.sport,
+        estimatedMinutes: r.estimatedMinutes,
+        newKm: 0,
+        repeatKm: 0,
       });
-    }
-    setIsPreviewing(true);
-    setTimeout(() => {
-      mapRef.current?.fitBounds(r.path);
-    }, 120);
+      if (!isRecorded) {
+        setActiveLiveRoute({
+          name: r.name,
+          path: r.path,
+          distanceKm: r.distanceKm,
+          destination: r.path[r.path.length - 1] ?? null,
+          sport: r.sport,
+        });
+      }
+      setIsPreviewing(true);
+      setTimeout(() => {
+        mapRef.current?.fitBounds(r.path);
+      }, 120);
+    });
   }, [pendingPreviewRoute, setPendingPreviewRoute, setActiveLiveRoute, setPlannerSport]);
 
   useEffect(() => {

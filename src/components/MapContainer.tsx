@@ -24,10 +24,7 @@ import {
   createProbeRunners,
   stepProbeRunners,
 } from '../utils/planningAnimation';
-import {
-  computeActivitySignature,
-  resolveCompletedStreets,
-} from '../utils/streetCompletion';
+import { computeActivitySignature, resolveCompletedStreets } from '../utils/streetCompletion';
 
 const MAX_AREA_KM2 = 4;
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -118,7 +115,7 @@ function pointsToLineFC(pts: LatLng[]): GeoJSON.FeatureCollection {
 function buildPolygonFC(
   draft: LatLng[],
   closed: LatLng[] | null,
-  isDrawing: boolean
+  isDrawing: boolean,
 ): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
   const active = closed && closed.length >= 3 ? closed : isDrawing ? draft : [];
@@ -257,11 +254,10 @@ export const MapContainer: React.FC<Props> = ({
   const [isAlertOpen, setIsAlertOpen] = useState(false);
   const [alertMessage, setAlertMessage] = useState('');
   const [is3D, setIs3D] = useState(() =>
-    is3DVectorTheme(getEffectiveMapTheme(useAppStore.getState().mapTheme))
+    is3DVectorTheme(getEffectiveMapTheme(useAppStore.getState().mapTheme)),
   );
   const [isFollowingLive, setIsFollowingLive] = useState(true);
   const isFollowingLiveRef = useRef(true);
-  isFollowingLiveRef.current = isFollowingLive;
   const livePositionRef = useRef<LatLng | null>(null);
 
   const stravaOpacity = useAppStore((state) => state.stravaOpacity);
@@ -276,50 +272,54 @@ export const MapContainer: React.FC<Props> = ({
   // Latest-state refs for event handlers and style.load re-hydration
   const currentThemeRef = useRef(mapTheme);
   const sportModeRef = useRef(sportMode);
-  sportModeRef.current = sportMode;
   const fogModeRef = useRef(fogMode);
-  fogModeRef.current = fogMode;
   const showStravaRef = useRef(Boolean(showStravaPaths));
-  showStravaRef.current = Boolean(showStravaPaths);
   const stravaPathsRef = useRef(stravaPaths);
-  stravaPathsRef.current = stravaPaths;
   const stravaColorRef = useRef(stravaColor);
-  stravaColorRef.current = stravaColor;
   const stravaOpacityRef = useRef(stravaOpacity);
-  stravaOpacityRef.current = stravaOpacity;
   const liveExploreRef = useRef(liveExplore);
-  liveExploreRef.current = liveExplore;
   const liveTrailRef = useRef(liveTrail);
-  liveTrailRef.current = liveTrail;
   const polylineRef = useRef(currentPolylineData);
-  polylineRef.current = currentPolylineData;
   const timelineDistRef = useRef(timelineDistanceKm);
-  timelineDistRef.current = timelineDistanceKm;
   const isSharedRef = useRef(isSharedView);
-  isSharedRef.current = isSharedView;
   const isDoneRef = useRef(isDoneMode);
-  isDoneRef.current = isDoneMode;
   const gapFillCenterRef = useRef(gapFillCenter);
-  gapFillCenterRef.current = gapFillCenter;
   const gapFillRadiusRef = useRef(gapFillRadiusKm);
-  gapFillRadiusRef.current = gapFillRadiusKm;
   const isDrawingRef = useRef(isDrawingPolygon);
-  isDrawingRef.current = isDrawingPolygon;
 
   const onPolygonDrawnRef = useRef(onPolygonDrawn);
-  onPolygonDrawnRef.current = onPolygonDrawn;
   const onPolygonDeletedRef = useRef(onPolygonDeleted);
-  onPolygonDeletedRef.current = onPolygonDeleted;
   const onGapFillCenterChangeRef = useRef(onGapFillCenterChange);
-  onGapFillCenterChangeRef.current = onGapFillCenterChange;
   const onDrawingStateChangeRef = useRef(onDrawingStateChange);
-  onDrawingStateChangeRef.current = onDrawingStateChange;
   const onDraftVertexCountChangeRef = useRef(onDraftVertexCountChange);
-  onDraftVertexCountChangeRef.current = onDraftVertexCountChange;
   const isNavigateActiveRef = useRef(isNavigateActive);
-  isNavigateActiveRef.current = isNavigateActive;
   const onNavigatePointPickedRef = useRef(onNavigatePointPicked);
-  onNavigatePointPickedRef.current = onNavigatePointPicked;
+
+  useEffect(() => {
+    isFollowingLiveRef.current = isFollowingLive;
+    sportModeRef.current = sportMode;
+    fogModeRef.current = fogMode;
+    showStravaRef.current = Boolean(showStravaPaths);
+    stravaPathsRef.current = stravaPaths;
+    stravaColorRef.current = stravaColor;
+    stravaOpacityRef.current = stravaOpacity;
+    liveExploreRef.current = liveExplore;
+    liveTrailRef.current = liveTrail;
+    polylineRef.current = currentPolylineData;
+    timelineDistRef.current = timelineDistanceKm;
+    isSharedRef.current = isSharedView;
+    isDoneRef.current = isDoneMode;
+    gapFillCenterRef.current = gapFillCenter;
+    gapFillRadiusRef.current = gapFillRadiusKm;
+    isDrawingRef.current = isDrawingPolygon;
+    onPolygonDrawnRef.current = onPolygonDrawn;
+    onPolygonDeletedRef.current = onPolygonDeleted;
+    onGapFillCenterChangeRef.current = onGapFillCenterChange;
+    onDrawingStateChangeRef.current = onDrawingStateChange;
+    onDraftVertexCountChangeRef.current = onDraftVertexCountChange;
+    isNavigateActiveRef.current = isNavigateActive;
+    onNavigatePointPickedRef.current = onNavigatePointPicked;
+  });
 
   const draftVerticesRef = useRef<LatLng[]>([]);
   const closedPolygonRef = useRef<LatLng[] | null>(null);
@@ -340,7 +340,7 @@ export const MapContainer: React.FC<Props> = ({
     setGeoJSONSource(
       map,
       'draw-polygon',
-      buildPolygonFC(draftVerticesRef.current, closedPolygonRef.current, isDrawingRef.current)
+      buildPolygonFC(draftVerticesRef.current, closedPolygonRef.current, isDrawingRef.current),
     );
   }, []);
 
@@ -365,7 +365,8 @@ export const MapContainer: React.FC<Props> = ({
   }, []);
 
   const syncStravaLayer = useCallback((map: maplibregl.Map) => {
-    const visible = showStravaRef.current && !fogModeRef.current && stravaPathsRef.current?.features;
+    const visible =
+      showStravaRef.current && !fogModeRef.current && stravaPathsRef.current?.features;
     setGeoJSONSource(map, 'strava-paths', visible ? stravaPathsRef.current : EMPTY_FC);
     if (map.getLayer('strava-paths-line')) {
       const isPreviewingRoute =
@@ -374,7 +375,9 @@ export const MapContainer: React.FC<Props> = ({
       map.setPaintProperty(
         'strava-paths-line',
         'line-opacity',
-        isPreviewingRoute ? Math.min(stravaOpacityRef.current * 0.2, 0.14) : stravaOpacityRef.current
+        isPreviewingRoute
+          ? Math.min(stravaOpacityRef.current * 0.2, 0.14)
+          : stravaOpacityRef.current,
       );
       map.setPaintProperty('strava-paths-line', 'line-width', isPreviewingRoute ? 2 : 3);
       map.setPaintProperty('strava-paths-line', 'line-blur', isPreviewingRoute ? 1.5 : 0);
@@ -419,17 +422,17 @@ export const MapContainer: React.FC<Props> = ({
 
       fogLayerRef.current.setData(
         getHybridFogData(),
-        liveExploreRef.current ? liveTrailRef.current : []
+        liveExploreRef.current ? liveTrailRef.current : [],
       );
 
       if (!map.getLayer('rotas-gpu-fog')) {
         const beforeId = ['water-name', 'road-name', 'place-name', 'draw-polygon-fill'].find((id) =>
-          map.getLayer(id)
+          map.getLayer(id),
         );
         map.addLayer(fogLayerRef.current, beforeId);
       }
     },
-    [getHybridFogData]
+    [getHybridFogData],
   );
 
   const refreshCompletedStreets = useCallback(
@@ -470,7 +473,7 @@ export const MapContainer: React.FC<Props> = ({
         syncFogLayer(map);
       });
     },
-    [syncFogLayer, syncStravaLayer]
+    [syncFogLayer, syncStravaLayer],
   );
 
   const syncRouteAndTimeline = useCallback((map: maplibregl.Map) => {
@@ -509,7 +512,7 @@ export const MapContainer: React.FC<Props> = ({
         routeCueMarkersRef.current.push(
           new maplibregl.Marker({ element: el, anchor: 'center' })
             .setLngLat([cue.lng, cue.lat])
-            .addTo(map)
+            .addTo(map),
         );
       } else if (cue.type === 'Finish') {
         const startPt = pts[0];
@@ -526,7 +529,7 @@ export const MapContainer: React.FC<Props> = ({
           routeCueMarkersRef.current.push(
             new maplibregl.Marker({ element: el, anchor: 'center' })
               .setLngLat([cue.lng, cue.lat])
-              .addTo(map)
+              .addTo(map),
           );
         }
       } else {
@@ -560,7 +563,7 @@ export const MapContainer: React.FC<Props> = ({
       map.setPaintProperty(
         'route-remaining-line',
         'line-color',
-        isLiveNav ? '#16a34a' : theme === 'pixel' ? '#6ee7b7' : '#fb7185'
+        isLiveNav ? '#16a34a' : theme === 'pixel' ? '#6ee7b7' : '#fb7185',
       );
       map.setPaintProperty('route-remaining-line', 'line-width', isLiveNav ? 6 : 4);
       map.setPaintProperty('route-remaining-line', 'line-opacity', isLiveNav ? 0.96 : 0.78);
@@ -570,7 +573,7 @@ export const MapContainer: React.FC<Props> = ({
       map.setPaintProperty(
         'route-traveled-line',
         'line-color',
-        isLiveNav ? '#64748b' : theme === 'pixel' ? '#059669' : '#991b1b'
+        isLiveNav ? '#64748b' : theme === 'pixel' ? '#059669' : '#991b1b',
       );
       map.setPaintProperty('route-traveled-line', 'line-width', isLiveNav ? 4 : 5);
       map.setPaintProperty('route-traveled-line', 'line-opacity', isLiveNav ? 0.45 : 1);
@@ -628,7 +631,7 @@ export const MapContainer: React.FC<Props> = ({
       gapFillMarkersRef.current.push(
         new maplibregl.Marker({ element: badge, anchor: 'center' })
           .setLngLat([center.lng, northLat])
-          .addTo(map)
+          .addTo(map),
       );
     }
 
@@ -649,7 +652,7 @@ export const MapContainer: React.FC<Props> = ({
     gapFillMarkersRef.current.push(
       new maplibregl.Marker({ element: pin, anchor: 'center' })
         .setLngLat([center.lng, center.lat])
-        .addTo(map)
+        .addTo(map),
     );
 
     if (fit) {
@@ -946,7 +949,7 @@ export const MapContainer: React.FC<Props> = ({
       syncGapFillRings,
       syncRouteAndTimeline,
       syncStravaLayer,
-    ]
+    ],
   );
 
   const commitDraftPolygon = useCallback(() => {
@@ -963,7 +966,7 @@ export const MapContainer: React.FC<Props> = ({
       closedPolygonRef.current = null;
       if (map && styleLoadedRef.current) syncDrawSource(map);
       setAlertMessage(
-        t('map.polygonTooLarge', { areaKm2: areaKm2.toFixed(2), maxArea: MAX_AREA_KM2 })
+        t('map.polygonTooLarge', { areaKm2: areaKm2.toFixed(2), maxArea: MAX_AREA_KM2 }),
       );
       setIsAlertOpen(true);
       return;
@@ -1221,7 +1224,7 @@ export const MapContainer: React.FC<Props> = ({
       }
       hasCenteredLiveRef.current = false;
       isFollowingLiveRef.current = true;
-      setIsFollowingLive(true);
+      queueMicrotask(() => setIsFollowingLive(true));
       return;
     }
 
@@ -1308,14 +1311,14 @@ export const MapContainer: React.FC<Props> = ({
       navMarkersRef.current.push(
         new maplibregl.Marker({ element: makeBadge('A', '#4a6b46'), anchor: 'center' })
           .setLngLat([navigateStart.lng, navigateStart.lat])
-          .addTo(map)
+          .addTo(map),
       );
     }
     if (navigateEnd) {
       navMarkersRef.current.push(
         new maplibregl.Marker({ element: makeBadge('B', '#e11d48'), anchor: 'center' })
           .setLngLat([navigateEnd.lng, navigateEnd.lat])
-          .addTo(map)
+          .addTo(map),
       );
     }
   }, [isNavigateActive, navigateStart, navigateEnd]);
@@ -1357,7 +1360,7 @@ export const MapContainer: React.FC<Props> = ({
       setGeoJSONSource(
         map,
         'planning-network',
-        graph && graph.segments.length > 0 ? buildPlanningNetworkFC(graph) : EMPTY_FC
+        graph && graph.segments.length > 0 ? buildPlanningNetworkFC(graph) : EMPTY_FC,
       );
     }
 
