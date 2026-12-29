@@ -17,7 +17,7 @@ import {
   savePref,
   type CachedCityAnalyticsRow,
 } from '../storage/db';
-import { computeProgressStats } from './achievements';
+import { computeProgressStats, diffMasteryLevelUps, type MasteryLevelUp } from './achievements';
 
 export interface CityDelta {
   cityName: string;
@@ -40,6 +40,7 @@ export interface ActivitySyncSummary {
   dateLabel: string;
   cityDeltas: CityDelta[];
   newlyUnlockedBadges: string[];
+  levelUps: MasteryLevelUp[];
 }
 
 export interface RecentActivityImpact {
@@ -240,7 +241,7 @@ async function fetchFallbackCitiesForActivity(
         typeof feat.properties?.country === 'string'
           ? feat.properties.country.toUpperCase()
           : undefined;
-      if (country === 'PT') {
+      if (country === 'PT' || country === 'HR') {
         if (subtype !== 'county') continue;
       } else if (
         subtype &&
@@ -339,6 +340,7 @@ export async function computeNewActivitiesImpact(
       dateLabel: '',
       cityDeltas: [],
       newlyUnlockedBadges: [],
+      levelUps: [],
     };
   }
 
@@ -350,7 +352,6 @@ export async function computeNewActivitiesImpact(
 
   const cachedCities = await loadCachedCities().catch(() => []);
   const beforeStats = computeProgressStats(beforeActivities, cachedCities);
-  const beforeUnlockedIds = new Set(beforeStats.badges.filter((b) => b.unlocked).map((b) => b.id));
 
   const samplePts = samplePointsFromActivities(newActivities);
 
@@ -521,9 +522,8 @@ export async function computeNewActivitiesImpact(
   const updatedAllCities = Array.from(mergedByKey.values());
 
   const afterStats = computeProgressStats(allActivities, updatedAllCities);
-  const newlyUnlockedBadges = afterStats.badges
-    .filter((b) => b.unlocked && !beforeUnlockedIds.has(b.id))
-    .map((b) => b.id);
+  const levelUps = diffMasteryLevelUps(beforeStats, afterStats, dateLabel);
+  const newlyUnlockedBadges = levelUps.map((u) => u.id);
 
   const totalDeltaMeters = cityDeltas.reduce((sum, d) => sum + d.deltaMeters, 0);
   const newKm = totalDeltaMeters / 1000;
@@ -572,5 +572,6 @@ export async function computeNewActivitiesImpact(
     dateLabel,
     cityDeltas,
     newlyUnlockedBadges,
+    levelUps,
   };
 }

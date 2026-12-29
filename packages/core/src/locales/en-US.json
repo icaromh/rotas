@@ -472,6 +472,26 @@
     "planNearby": "Plan nearby",
     "noRecentImpacts": "Import or record an activity to see how much new ground you discovered.",
     "newKmTag": "+{{km}} km new",
+    "explorerLevel": "Explorer Lv.{{level}}",
+    "maxLevel": "Max mastery reached!",
+    "celebrationSubtitle": "You reached {{milestone}} and unlocked {{tier}} Lv.{{level}}!",
+    "inspectNext": "{{current}} / {{target}} to reach Lv.{{nextLevel}}",
+    "tiers": {
+      "locked": "Locked",
+      "bronze": "Bronze",
+      "silver": "Silver",
+      "gold": "Gold",
+      "platinum": "Platinum",
+      "legend": "Legend"
+    },
+    "mastery": {
+      "distance": "Distance",
+      "streak": "Daily streak",
+      "city_mastery": "City conqueror",
+      "cities": "Cities explored",
+      "countries": "World traveler",
+      "activities": "Sessions"
+    },
     "streakDays": "{{count}}d streak",
     "thisWeek": "{{km}} km this week",
     "unlockedCount": "{{unlocked}}/{{total}} badges",

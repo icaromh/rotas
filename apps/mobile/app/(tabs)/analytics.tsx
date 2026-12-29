@@ -34,7 +34,11 @@ import {
 import { fetchCloudCoverage, saveCloudCoverage } from '../../src/api/client';
 import { API_BASE } from '../../src/api/config';
 import { useMobileStore } from '../../src/store/useMobileStore';
-import { computeProgressStats } from '../../src/utils/achievements';
+import { computeProgressStats, getTierVisuals } from '../../src/utils/achievements';
+import {
+  BadgeCelebrationModal,
+  masteryBadgesToSlides,
+} from '../../src/components/BadgeCelebrationModal';
 import {
   loadRecentActivityImpacts,
   type RecentActivityImpact,
@@ -385,6 +389,7 @@ export default function AnalyticsScreen() {
 
   const [cities, setCities] = useState<CachedCityAnalyticsRow[]>([]);
   const [activeTab, setActiveTab] = useState<'cities' | 'recent' | 'badges'>('cities');
+  const [celebrationIndex, setCelebrationIndex] = useState<number | null>(null);
   const [recentImpacts, setRecentImpacts] = useState<RecentActivityImpact[]>([]);
   const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
   const [isLocating, setIsLocating] = useState(false);
@@ -1301,50 +1306,122 @@ export default function AnalyticsScreen() {
               )}
             </View>
           ) : (
-            <View style={styles.badgeGrid}>
-              {progressStats.badges.map((b) => (
-                <View key={b.id} style={[styles.badgeCard, !b.unlocked && styles.badgeCardLocked]}>
-                  <View style={styles.badgeTopRow}>
-                    <View
-                      style={[
-                        styles.badgeIconCircle,
-                        { backgroundColor: b.unlocked ? b.color : '#e7e5e4' },
-                      ]}
-                    >
-                      <Ionicons
-                        name={b.icon}
-                        size={18}
-                        color={b.unlocked ? '#ffffff' : '#78716c'}
-                      />
-                    </View>
-                    {b.unlocked && <Ionicons name="checkmark-circle" size={16} color="#4a6b46" />}
+            <View style={{ gap: 12 }}>
+              <View style={styles.explorerBanner}>
+                <View style={styles.explorerBannerTop}>
+                  <View style={styles.explorerCrest}>
+                    <Ionicons name="shield-checkmark" size={18} color="#fbbf24" />
+                    <Text style={styles.explorerLevelText}>
+                      {t('progress.explorerLevel', { level: progressStats.explorerLevel })}
+                    </Text>
                   </View>
-                  <Text
-                    style={[styles.badgeName, !b.unlocked && styles.badgeNameLocked]}
-                    numberOfLines={1}
-                  >
-                    {t(`progress.badges.${b.id}`)}
-                  </Text>
-                  <View style={styles.badgeBarBg}>
-                    <View
-                      style={[
-                        styles.badgeBarFill,
-                        {
-                          width: `${Math.round(b.progress * 100)}%`,
-                          backgroundColor: b.unlocked ? b.color : '#a8a29e',
-                        },
-                      ]}
-                    />
-                  </View>
-                  <Text style={styles.badgeMeta}>
-                    {b.currentText} / {b.targetText}
+                  <Text style={styles.explorerSubCount}>
+                    {progressStats.explorerLevel}/{progressStats.maxExplorerLevel}
                   </Text>
                 </View>
-              ))}
+                <View style={styles.explorerBarTrack}>
+                  <View
+                    style={[
+                      styles.explorerBarFill,
+                      {
+                        width: `${Math.round(
+                          (progressStats.explorerLevel /
+                            Math.max(1, progressStats.maxExplorerLevel)) *
+                            100,
+                        )}%`,
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.badgeGrid}>
+                {progressStats.badges.map((b, idx) => {
+                  const visuals = getTierVisuals(b.tier);
+                  return (
+                    <Pressable
+                      key={b.id}
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        setCelebrationIndex(idx);
+                      }}
+                      style={[
+                        styles.badgeCard,
+                        b.unlocked
+                          ? { borderColor: visuals.border, borderWidth: 1.5 }
+                          : styles.badgeCardLocked,
+                      ]}
+                    >
+                      <View style={styles.badgeTopRow}>
+                        <View
+                          style={[
+                            styles.badgeIconCircle,
+                            {
+                              backgroundColor: b.unlocked ? visuals.bg : '#e7e5e4',
+                              borderWidth: b.unlocked ? 1.5 : 0,
+                              borderColor: visuals.border,
+                            },
+                          ]}
+                        >
+                          <Ionicons
+                            name={b.icon}
+                            size={18}
+                            color={b.unlocked ? visuals.text : '#78716c'}
+                          />
+                        </View>
+                        <View
+                          style={[
+                            styles.badgeLvPill,
+                            {
+                              backgroundColor: b.unlocked
+                                ? 'rgba(28, 25, 23, 0.08)'
+                                : 'rgba(120, 113, 108, 0.12)',
+                            },
+                          ]}
+                        >
+                          <Text style={styles.badgeLvText}>Lv.{b.level}</Text>
+                        </View>
+                      </View>
+                      <Text
+                        style={[styles.badgeName, !b.unlocked && styles.badgeNameLocked]}
+                        numberOfLines={1}
+                      >
+                        {t(`progress.mastery.${b.id}`)}
+                      </Text>
+                      <Text style={styles.badgeTierLabel} numberOfLines={1}>
+                        {t(`progress.tiers.${b.tier}`)}
+                      </Text>
+                      <View style={styles.badgeBarBg}>
+                        <View
+                          style={[
+                            styles.badgeBarFill,
+                            {
+                              width: `${Math.round(b.progress * 100)}%`,
+                              backgroundColor: b.unlocked ? visuals.bgInner : '#a8a29e',
+                            },
+                          ]}
+                        />
+                      </View>
+                      <Text style={styles.badgeMeta}>
+                        {b.nextThreshold === null
+                          ? t('progress.maxLevel')
+                          : `${b.currentText} / ${b.targetText}`}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           )}
         </BottomSheetScrollView>
       </BottomSheet>
+
+      <BadgeCelebrationModal
+        visible={celebrationIndex !== null}
+        slides={masteryBadgesToSlides(progressStats.badges)}
+        initialIndex={celebrationIndex ?? 0}
+        onClose={() => setCelebrationIndex(null)}
+      />
     </View>
   );
 }
@@ -1753,5 +1830,60 @@ const styles = StyleSheet.create({
     padding: 20,
     alignItems: 'center',
     gap: 8,
+  },
+  badgeLvPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  badgeLvText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#1c1917',
+    fontVariant: ['tabular-nums'],
+  },
+  badgeTierLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#78716c',
+    marginTop: -2,
+  },
+  explorerBanner: {
+    backgroundColor: '#1c1917',
+    borderRadius: 16,
+    padding: 14,
+    gap: 10,
+  },
+  explorerBannerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  explorerCrest: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  explorerLevelText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  explorerSubCount: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#a8a29e',
+    fontVariant: ['tabular-nums'],
+  },
+  explorerBarTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    overflow: 'hidden',
+  },
+  explorerBarFill: {
+    height: '100%',
+    borderRadius: 3,
+    backgroundColor: '#fbbf24',
   },
 });

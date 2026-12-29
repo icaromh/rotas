@@ -472,6 +472,26 @@
     "planNearby": "Explorar cerca",
     "noRecentImpacts": "Importa o graba una actividad para ver cuánto terreno nuevo descubriste.",
     "newKmTag": "+{{km}} km nuevos",
+    "explorerLevel": "Explorador Nv.{{level}}",
+    "maxLevel": "¡Maestría máxima alcanzada!",
+    "celebrationSubtitle": "¡Alcanzaste {{milestone}} y desbloqueaste {{tier}} Nv.{{level}}!",
+    "inspectNext": "{{current}} / {{target}} para el Nv.{{nextLevel}}",
+    "tiers": {
+      "locked": "Bloqueado",
+      "bronze": "Bronce",
+      "silver": "Plata",
+      "gold": "Oro",
+      "platinum": "Platino",
+      "legend": "Leyenda"
+    },
+    "mastery": {
+      "distance": "Distancia",
+      "streak": "Racha diaria",
+      "city_mastery": "Conquistador",
+      "cities": "Ciudades exploradas",
+      "countries": "Viajero mundial",
+      "activities": "Actividades"
+    },
     "streakDays": "Racha de {{count}}d",
     "thisWeek": "{{km}} km esta semana",
     "unlockedCount": "{{unlocked}}/{{total}} logros",

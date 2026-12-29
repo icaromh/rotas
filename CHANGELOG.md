@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.42.0] - 2026-12-29
+### Added
+- **RPG Tiered Mastery System & Full-Screen Celebration Showcase (`apps/mobile/src/utils/achievements.ts`, `apps/mobile/src/components/BadgeCelebrationModal.tsx`, `apps/mobile/src/components/SyncSummaryModal.tsx`, `apps/mobile/app/(tabs)/analytics.tsx`, `tests/achievements.test.ts`, locales)**:
+  - Upgraded Badges into 6 evolving RPG Mastery tracks (**Distance**, **Daily streak**, **City conqueror**, **Cities explored**, **World traveler**, **Sessions**) that level up continuously across **Bronze → Silver → Gold → Platinum → Legend** tiers with an overall **Explorer Level** banner.
+  - Added a full-screen Zepp-style dark celebration carousel (`BadgeCelebrationModal`) with radial sunburst glow, metallic tier emblems, `Lv.X` crests, `<` / `>` swipe navigation, and pagination dots—accessible both from newly leveled-up chips in `SyncSummaryModal` and by tapping any mastery card in **Progress → Badges**.
+
 ## [2.41.0] - 2026-12-29
 ### Added
 - **Post-Upload & Recording Discovery Summary (`apps/mobile/src/utils/cityProgressUpdater.ts`, `apps/mobile/src/components/SyncSummaryModal.tsx`, `apps/mobile/app/(tabs)/live.tsx`, `apps/mobile/app/(tabs)/settings.tsx`)**:

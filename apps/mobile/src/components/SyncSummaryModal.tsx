@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import type { ActivitySyncSummary, CityDelta } from '../utils/cityProgressUpdater';
+import { getTierVisuals } from '../utils/achievements';
+import { BadgeCelebrationModal, levelUpsToSlides } from './BadgeCelebrationModal';
 
 export interface SyncSummaryModalProps {
   visible: boolean;
@@ -96,6 +98,7 @@ export function SyncSummaryModal({
   onViewProgress,
 }: SyncSummaryModalProps) {
   const { t } = useTranslation();
+  const [celebrationIdx, setCelebrationIdx] = useState<number | null>(null);
 
   if (!summary) return null;
 
@@ -176,21 +179,37 @@ export function SyncSummaryModal({
             </View>
           )}
 
-          {/* Newly unlocked badges */}
-          {summary.newlyUnlockedBadges.length > 0 && (
+          {/* Newly leveled-up RPG mastery badges */}
+          {(summary.levelUps?.length ?? 0) > 0 && (
             <View style={styles.section}>
               <Text style={styles.sectionLabel}>{t('syncSummary.badgesUnlocked')}</Text>
               <View style={styles.badgeWrap}>
-                {summary.newlyUnlockedBadges.map((badgeId) => (
-                  <View key={badgeId} style={styles.badgeChip}>
-                    <Ionicons name="trophy-outline" size={16} color="#ea580c" />
-                    <Text style={styles.badgeChipText}>{t(`progress.badges.${badgeId}`)}</Text>
-                  </View>
-                ))}
+                {summary.levelUps.map((u, idx) => {
+                  const visuals = getTierVisuals(u.tier);
+                  return (
+                    <Pressable
+                      key={`${u.id}-${u.level}`}
+                      onPress={() => setCelebrationIdx(idx)}
+                      style={[styles.badgeChip, { borderColor: visuals.border }]}
+                    >
+                      <Ionicons name={u.icon} size={16} color={visuals.bg} />
+                      <Text style={styles.badgeChipText}>
+                        {t(`progress.mastery.${u.id}`)} · Lv.{u.level}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
           )}
         </ScrollView>
+
+        <BadgeCelebrationModal
+          visible={celebrationIdx !== null && (summary.levelUps?.length ?? 0) > 0}
+          slides={levelUpsToSlides(summary.levelUps ?? [])}
+          initialIndex={celebrationIdx ?? 0}
+          onClose={() => setCelebrationIdx(null)}
+        />
 
         {/* Bottom actions */}
         <View style={styles.footer}>
