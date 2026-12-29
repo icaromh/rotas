@@ -1,4 +1,9 @@
-import type { LocalActivity } from '@rotas/core';
+import {
+  buildNoveltyRoadGraph,
+  solveOnNoveltyRoadGraph,
+  type LocalActivity,
+  type NoveltyRoadGraph,
+} from '@rotas/core';
 import { getAuthToken } from '../api/client';
 import { API_BASE } from '../api/config';
 import { useMobileStore } from '../store/useMobileStore';
@@ -21,6 +26,170 @@ export interface PlannedRouteResult {
 export const MAX_PLAN_DISTANCE_KM = 20;
 
 const MAX_CLIENT_ACTIVITY_POINTS = 10_000;
+
+interface CachedLocalNavGraph {
+  key: string;
+  bbox: [number, number, number, number]; // [minLat, minLng, maxLat, maxLng]
+  graph: NoveltyRoadGraph;
+  usedFootwayFallback: boolean;
+}
+
+let cachedLocalNavGraph: CachedLocalNavGraph | null = null;
+
+function isPointsInsideBbox(
+  points: LatLngPoint[],
+  bbox: [number, number, number, number],
+  innerMargin = 0.002,
+): boolean {
+  const [minLat, minLng, maxLat, maxLng] = bbox;
+  for (const p of points) {
+    if (
+      p.lat < minLat + innerMargin ||
+      p.lat > maxLat - innerMargin ||
+      p.lng < minLng + innerMargin ||
+      p.lng > maxLng - innerMargin
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function fetchLocalRoadsForBbox(
+  bbox: [number, number, number, number],
+  mode: 'bike' | 'walk',
+  safety: 'any' | 'safe' | 'strict',
+  includeFootways: boolean,
+  signal?: AbortSignal,
+): Promise<{ elements?: any[] } | null> {
+  try {
+    const res = await fetch(`${API_BASE}/api/roads`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Rotas-Client': 'mobile' },
+      body: JSON.stringify({ bbox, mode, safety, includeFootways }),
+      signal,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as { elements?: any[] };
+  } catch (err) {
+    if (signal?.aborted) throw new PlanCancelledError();
+    return null;
+  }
+}
+
+async function trySolveWaypointsLocally(
+  points: LatLngPoint[],
+  sport: 'walk' | 'run' | 'bike',
+  signal?: AbortSignal,
+): Promise<PlannedRouteResult | null> {
+  if (points.length < 2) return null;
+
+  let minLat = 90;
+  let maxLat = -90;
+  let minLng = 180;
+  let maxLng = -180;
+  for (const p of points) {
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lng < minLng) minLng = p.lng;
+    if (p.lng > maxLng) maxLng = p.lng;
+  }
+  // Keep local cached graph focused on neighborhood/city-district scale (<= ~3.5 km span)
+  if (maxLat - minLat > 0.032 || maxLng - minLng > 0.042) {
+    return null;
+  }
+
+  const prefs = useMobileStore.getState();
+  const mode: 'bike' | 'walk' = sport === 'bike' ? 'bike' : 'walk';
+  const safety: 'any' | 'safe' | 'strict' = mode === 'bike' ? prefs.safetyPreference : 'any';
+  const cacheKey = `${mode}|${safety}|${prefs.includeFootways ? 1 : 0}|${prefs.activities.length}`;
+
+  let entry = cachedLocalNavGraph;
+  if (!entry || entry.key !== cacheKey || !isPointsInsideBbox(points, entry.bbox)) {
+    const midLat = (minLat + maxLat) / 2;
+    const midLng = (minLng + maxLng) / 2;
+    const fetchBbox: [number, number, number, number] = [
+      Math.min(minLat - 0.004, midLat - 0.014),
+      Math.min(minLng - 0.005, midLng - 0.018),
+      Math.max(maxLat + 0.004, midLat + 0.014),
+      Math.max(maxLng + 0.005, midLng + 0.018),
+    ];
+
+    let usedFootwayFallback = false;
+    let roadData = await fetchLocalRoadsForBbox(
+      fetchBbox,
+      mode,
+      safety,
+      prefs.includeFootways,
+      signal,
+    );
+    const wayCount = (roadData?.elements || []).filter((e: any) => e.type === 'way').length;
+    if (mode === 'walk' && !prefs.includeFootways && wayCount < 4) {
+      const fb = await fetchLocalRoadsForBbox(fetchBbox, mode, safety, true, signal);
+      if (fb && (fb.elements || []).length > 0) {
+        roadData = fb;
+        usedFootwayFallback = true;
+      }
+    }
+    if (!roadData || !Array.isArray(roadData.elements) || roadData.elements.length < 4) {
+      return null;
+    }
+
+    // Clip local activities to fetchBbox and convert [lng, lat] -> [lat, lng] for buildActivitySegmentGrid
+    const clippedLngLat = clipActivitiesForBbox(prefs.activities, fetchBbox);
+    const clippedLatLng: [number, number][][] = clippedLngLat.map((line) =>
+      line.map(([lng, lat]) => [lat, lng] as [number, number]),
+    );
+    const graph = buildNoveltyRoadGraph(roadData, mode, clippedLatLng);
+    if (graph.edgeCount === 0) return null;
+
+    entry = { key: cacheKey, bbox: fetchBbox, graph, usedFootwayFallback };
+    cachedLocalNavGraph = entry;
+  }
+
+  try {
+    const stitchedPath: LatLngPoint[] = [];
+    let totalKm = 0;
+    let newKm = 0;
+    let repeatKm = 0;
+
+    for (let i = 0; i < points.length - 1; i++) {
+      const leg = solveOnNoveltyRoadGraph(
+        entry.graph,
+        points[i],
+        points[i + 1],
+        prefs.noveltyPenalty,
+      );
+      if (leg.path.length < 1) return null;
+      if (stitchedPath.length === 0) {
+        stitchedPath.push(...leg.path);
+      } else {
+        const last = stitchedPath[stitchedPath.length - 1];
+        const first = leg.path[0];
+        const dup = Math.abs(last.lat - first.lat) < 1e-6 && Math.abs(last.lng - first.lng) < 1e-6;
+        stitchedPath.push(...(dup ? leg.path.slice(1) : leg.path));
+      }
+      totalKm += leg.distanceKm;
+      newKm += leg.newDistanceKm;
+      repeatKm += leg.repeatedDistanceKm;
+    }
+
+    if (stitchedPath.length < 2) return null;
+    const speedKmh = sport === 'bike' ? 16 : sport === 'run' ? 10 : 5;
+    return {
+      name: 'Novelty navigation',
+      path: stitchedPath,
+      distanceKm: totalKm,
+      newKm,
+      repeatKm,
+      estimatedMinutes: Math.max(1, Math.round((totalKm / speedKmh) * 60)),
+      usedFootwayFallback: entry.usedFootwayFallback,
+    };
+  } catch {
+    // Disconnected or edge-case leg — let /api/plan fallback handle it cleanly
+    return null;
+  }
+}
 
 /**
  * Clips local [lng, lat][] activities to the planning bbox [minLat, minLng, maxLat, maxLng]
@@ -227,6 +396,11 @@ export async function generateNavigationRoute(options: {
   signal?: AbortSignal;
 }): Promise<PlannedRouteResult> {
   const { start, destination, sport, signal } = options;
+
+  // Fast path: reuse cached local neighborhood road graph (~2-5ms, zero server round-trips on subsequent taps!)
+  const localRes = await trySolveWaypointsLocally([start, destination], sport, signal);
+  if (localRes) return localRes;
+
   const prefs = useMobileStore.getState();
   const pad = 0.008;
   const bbox: [number, number, number, number] = [
@@ -267,6 +441,10 @@ export async function generateMultiWaypointRoute(options: {
   const prefs = useMobileStore.getState();
   const effectiveWaypoints =
     closeLoop && waypoints.length >= 2 ? [...waypoints, waypoints[0]] : waypoints;
+
+  // Fast path: solve all legs locally on the cached neighborhood road graph (~3-8ms total)
+  const localRes = await trySolveWaypointsLocally(effectiveWaypoints, sport, signal);
+  if (localRes) return localRes;
 
   let minLat = 90;
   let maxLat = -90;

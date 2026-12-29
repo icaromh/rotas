@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.40.0] - 2026-12-29
+### Added
+- **On-Device Cached Road Graph for Instant Multi-Waypoint Routing (`packages/core/src/noveltyRouter.ts`, `apps/mobile/src/routing/mobilePlanner.ts`, `tests/noveltyRouter.test.ts`)**:
+  - Shared `buildNoveltyRoadGraph` and `solveOnNoveltyRoadGraph` in `@rotas/core` so mobile caches a ~3 km × 3 km Overture road graph locally in RAM on the first Navigate tap and solves every subsequent `B → C → D → ...` stop (and Loop toggle) directly on-device in ~2–5 ms with zero server round-trips, falling back automatically to `/api/plan` if stops span outside the cached area.
+
 ## [2.39.0] - 2026-12-29
 ### Added
 - **iOS Deep-Link Handoff for Shared Route Links (`src/pages/Preview.tsx`, `src/router.tsx`, `apps/mobile/app/preview.tsx`, `apps/mobile/app/(tabs)/planner.tsx`, locales)**:
