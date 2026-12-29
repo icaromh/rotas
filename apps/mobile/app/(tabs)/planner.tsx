@@ -130,6 +130,7 @@ export default function PlannerScreen() {
   const [navCloseLoop, setNavCloseLoop] = useState<boolean>(false);
   const [tappedWaypoint, setTappedWaypoint] = useState<LatLngPoint | null>(null);
   const [searchModalTarget, setSearchModalTarget] = useState<'start' | 'destination' | null>(null);
+  const [pickingMapTarget, setPickingMapTarget] = useState<'start' | 'destination' | null>(null);
 
   const [planError, setPlanError] = useState<RouteErrorState | null>(null);
   const [mapCenter, setMapCenter] = useState<LatLngPoint>(initialLatLng);
@@ -752,7 +753,11 @@ export default function PlannerScreen() {
 
   const displayedRoute = plannedRoute?.path || activeLiveRoute?.path || [];
   const activeRouteWaypoints =
-    mode === 'navigate' && !isViewingRecorded && waypoints.length > 0 ? waypoints : [];
+    mode === 'navigate' && !isViewingRecorded && waypoints.length > 0
+      ? waypoints
+      : mode === 'navigate' && !isViewingRecorded && customStart
+        ? [{ lat: customStart.lat, lng: customStart.lng }]
+        : [];
   const pinPoint =
     mode === 'navigate' && activeRouteWaypoints.length >= 2
       ? tappedWaypoint
@@ -782,6 +787,26 @@ export default function PlannerScreen() {
         initialZoom={14}
         onCenterChange={setMapCenter}
         onMapPress={(pt) => {
+          if (pickingMapTarget) {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            const target = pickingMapTarget;
+            setPickingMapTarget(null);
+            setIsPlanningSheetOpen(true);
+            setMode('navigate');
+            if (target === 'start') {
+              setCustomStart({
+                label: t('plannerUi.droppedPin'),
+                lat: pt.lat,
+                lng: pt.lng,
+              });
+              setWaypoints((prev) => (prev.length > 0 ? [pt, ...prev.slice(1)] : [pt]));
+            } else {
+              setDestination(pt);
+              setDestinationLabel(t('plannerUi.droppedPin'));
+              void appendWaypointAndRoute(pt);
+            }
+            return;
+          }
           if (!isPlanningSheetOpen && !plannedRoute) return;
           if (mode === 'navigate' && !isPreviewing && !isViewingRecorded) {
             void appendWaypointAndRoute(pt);
@@ -1485,7 +1510,40 @@ export default function PlannerScreen() {
         biasCenter={livePosition ?? mapCenter}
         onClose={() => setSearchModalTarget(null)}
         onSelectPlace={handleSelectPlace}
+        onPickOnMap={() => {
+          const pickedTarget = searchModalTarget ?? 'destination';
+          setMode('navigate');
+          setIsPlanningSheetOpen(true);
+          setPickingMapTarget(pickedTarget);
+        }}
       />
+
+      {pickingMapTarget && (
+        <SafeAreaView style={styles.pickBannerWrap} edges={['top']} pointerEvents="box-none">
+          <View style={styles.pickBanner}>
+            <Ionicons
+              name="pin"
+              size={16}
+              color={pickingMapTarget === 'start' ? '#4a6b46' : '#ea580c'}
+            />
+            <Text style={styles.pickBannerText} numberOfLines={1}>
+              {pickingMapTarget === 'start'
+                ? t('plannerUi.tapMapForStart')
+                : t('plannerUi.tapMapForDestination')}
+            </Text>
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setPickingMapTarget(null);
+              }}
+              hitSlop={8}
+              style={styles.pickBannerClose}
+            >
+              <Ionicons name="close" size={16} color="#1c1917" />
+            </Pressable>
+          </View>
+        </SafeAreaView>
+      )}
 
       <PlanningOverlay
         visible={isPlanning}
@@ -1915,5 +1973,42 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: '#78716c',
     paddingLeft: 4,
+  },
+  pickBannerWrap: {
+    position: 'absolute',
+    top: 8,
+    left: 68,
+    right: 68,
+    alignItems: 'center',
+    zIndex: 25,
+  },
+  pickBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(246, 244, 238, 0.96)',
+    borderRadius: 999,
+    paddingLeft: 14,
+    paddingRight: 8,
+    paddingVertical: 9,
+    shadowColor: '#000',
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 6,
+  },
+  pickBannerText: {
+    flexShrink: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1c1917',
+  },
+  pickBannerClose: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#eae6dc',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

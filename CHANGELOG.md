@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.45.1] - 2026-12-29
+### Added
+- **Choose on Map in Navigation Place Search (`apps/mobile/src/components/PlaceSearchModal.tsx`, `apps/mobile/app/(tabs)/planner.tsx`, locales)**:
+  - Added a **Choose on map** option to the navigation place search modal for both Starting point (**A**) and Destination (**B**), allowing users to drop a starting pin or destination directly by tapping the map, with a live top prompt banner and instant **A** pin preview.
+
 ## [2.45.0] - 2026-12-29
 ### Added
 - **Cloud Sync Status Indicator & Clear Device Cache (`apps/mobile/app/(tabs)/settings.tsx`, `apps/mobile/src/store/useMobileStore.ts`, `apps/mobile/src/api/client.ts`, `apps/mobile/app/_layout.tsx`, `apps/mobile/app/(tabs)/live.tsx`, locales)**:

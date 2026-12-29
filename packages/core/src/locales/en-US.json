@@ -431,6 +431,10 @@
   "plannerUi": {
     "tapOrSearchPrompt": "Tap the map or search a place to start planning",
     "currentLocation": "Current location",
+    "chooseOnMap": "Choose on map",
+    "tapMapForStart": "Tap on the map to set starting point",
+    "tapMapForDestination": "Tap on the map to set destination",
+    "droppedPin": "Dropped pin",
     "enterDestination": "Enter destination",
     "searchStartPlaceholder": "Search start location",
     "searchHomePlaceholder": "Search your home address",

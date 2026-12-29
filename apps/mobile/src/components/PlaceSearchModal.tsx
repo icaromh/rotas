@@ -65,6 +65,7 @@ interface PlaceSearchModalProps {
   biasCenter: { lat: number; lng: number };
   onClose: () => void;
   onSelectPlace: (place: SavedPlace | 'current_location') => void;
+  onPickOnMap?: () => void;
 }
 
 export function PlaceSearchModal({
@@ -73,6 +74,7 @@ export function PlaceSearchModal({
   biasCenter,
   onClose,
   onSelectPlace,
+  onPickOnMap,
 }: PlaceSearchModalProps) {
   const { t } = useTranslation();
   const homePlace = useMobileStore((s) => s.homePlace);
@@ -301,6 +303,26 @@ export function PlaceSearchModal({
                 <Text style={styles.rowTitle}>{t('plannerUi.currentLocation')}</Text>
               </View>
             </Pressable>
+
+            {/* Choose on map row */}
+            {onPickOnMap && !editingHome && (
+              <Pressable
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  Keyboard.dismiss();
+                  onClose();
+                  onPickOnMap();
+                }}
+                style={styles.row}
+              >
+                <View style={[styles.iconTile, { backgroundColor: '#ffedd5' }]}>
+                  <Ionicons name="pin" size={19} color="#ea580c" />
+                </View>
+                <View style={styles.rowTextWrap}>
+                  <Text style={styles.rowTitle}>{t('plannerUi.chooseOnMap')}</Text>
+                </View>
+              </Pressable>
+            )}
 
             {/* Recent searches */}
             {recentSearches.length > 0 && !editingHome && (
