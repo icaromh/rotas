@@ -127,6 +127,7 @@ interface MobileStore {
   hydratePrefs: (prefs: Record<string, string>) => void;
   setActivities: (activities: LocalActivity[]) => void;
   prependActivity: (activity: LocalActivity) => void;
+  removeActivity: (id: string) => void;
   setPendingSyncCount: (count: number) => void;
   setLiveExplore: (live: boolean) => void;
   setLivePaused: (paused: boolean) => void;
@@ -352,6 +353,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
     })),
   setActivities: (activities) => set({ activities }),
   prependActivity: (activity) => set((s) => ({ activities: [activity, ...s.activities] })),
+  removeActivity: (id) => set((s) => ({ activities: s.activities.filter((a) => a.id !== id) })),
   setPendingSyncCount: (pendingSyncCount) => set({ pendingSyncCount }),
   setLiveExplore: (liveExplore) =>
     set((s) => ({

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.43.0] - 2026-12-29
+### Added
+- **Recorded vs. External Activity History & Single-Activity Deletion (`apps/mobile/src/components/LibrarySheet.tsx`, `apps/mobile/src/storage/db.ts`, `apps/mobile/src/api/client.ts`, `worker/activities.ts`, locales)**:
+  - Expanded **My routes** (`LibrarySheet`) into **Recorded**, **Imported**, and **Saved plans** tabs with a source summary strip (`Rotas` vs `External` activity counts and km), per-activity source pills, and 60-item pagination for large imported libraries.
+  - Added single-activity delete (`DELETE /api/activities?id=<id>` + local SQLite + store removal) on both recorded and imported activities for easy management and debugging.
+
 ## [2.42.0] - 2026-12-29
 ### Added
 - **RPG Tiered Mastery System & Full-Screen Celebration Showcase (`apps/mobile/src/utils/achievements.ts`, `apps/mobile/src/components/BadgeCelebrationModal.tsx`, `apps/mobile/src/components/SyncSummaryModal.tsx`, `apps/mobile/app/(tabs)/analytics.tsx`, `tests/achievements.test.ts`, locales)**:

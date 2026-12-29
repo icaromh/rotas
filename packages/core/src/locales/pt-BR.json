@@ -462,7 +462,15 @@
     "savePromptBody": "Escolha um nome para esta rota planejada.",
     "routeSaved": "Rota salva localmente.",
     "deleteTitle": "Excluir rota salva?",
-    "view": "Visualizar"
+    "view": "Visualizar",
+    "imported": "Importadas",
+    "noImported": "Atividades importadas do Strava ou arquivos GPX aparecerão aqui.",
+    "sourceRotas": "Rotas",
+    "sourceExternal": "Externa",
+    "deleteActivityTitle": "Excluir atividade?",
+    "deleteActivityConfirm": "Remover \"{{name}}\" deste dispositivo e da sua conta na nuvem?",
+    "activityDeleted": "Atividade excluída.",
+    "showMore": "Mostrar mais ({{count}} restantes)"
   },
   "progress": {
     "citiesTab": "Cidades",

@@ -154,6 +154,11 @@ export async function markActivitiesSynced(ids: string[]): Promise<void> {
   );
 }
 
+export async function deleteLocalActivity(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM activities WHERE id = ?', id);
+}
+
 export async function clearLocalActivities(): Promise<void> {
   const db = await getDb();
   await db.runAsync('DELETE FROM activities');

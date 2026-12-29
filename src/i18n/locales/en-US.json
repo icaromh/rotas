@@ -462,7 +462,15 @@
     "savePromptBody": "Choose a name for this planned route.",
     "routeSaved": "Route saved locally.",
     "deleteTitle": "Delete saved route?",
-    "view": "View"
+    "view": "View",
+    "imported": "Imported",
+    "noImported": "Activities imported from Strava or GPX files will appear here.",
+    "sourceRotas": "Rotas",
+    "sourceExternal": "External",
+    "deleteActivityTitle": "Delete activity?",
+    "deleteActivityConfirm": "Remove \"{{name}}\" from this device and your cloud account?",
+    "activityDeleted": "Activity deleted.",
+    "showMore": "Show more ({{count}} remaining)"
   },
   "progress": {
     "citiesTab": "Cities",

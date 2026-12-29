@@ -239,6 +239,15 @@ export async function handleActivitiesRequest(
   }
 
   if (request.method === 'DELETE') {
+    const url = new URL(request.url);
+    const singleId = url.searchParams.get('id');
+    if (singleId && singleId.trim().length > 0) {
+      await db
+        .prepare('DELETE FROM activities WHERE user_id = ? AND id = ?')
+        .bind(user.id, singleId.trim())
+        .run();
+      return Response.json({ ok: true, deletedId: singleId.trim() });
+    }
     await db.prepare('DELETE FROM activities WHERE user_id = ?').bind(user.id).run();
     return Response.json({ ok: true });
   }

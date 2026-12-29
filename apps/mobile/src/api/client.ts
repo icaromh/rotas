@@ -325,3 +325,11 @@ export async function revokeLiveTrackSession(token: string): Promise<void> {
     method: 'DELETE',
   }).catch(() => {});
 }
+
+export async function deleteCloudActivity(id: string): Promise<void> {
+  const token = await getAuthToken();
+  if (!token || !id) return;
+  await apiFetch(`/api/activities?id=${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  }).catch(() => {});
+}
