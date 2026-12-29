@@ -1,5 +1,6 @@
 import {
   buildNoveltyRoadGraph,
+  clipAndDedupeActivitiesForBbox,
   solveOnNoveltyRoadGraph,
   type LocalActivity,
   type NoveltyRoadGraph,
@@ -63,7 +64,7 @@ export function getLastRouteDebugSnapshot(): RouteDebugSnapshot | null {
 export const MAX_PLAN_DISTANCE_KM = 20;
 
 const MAX_CLIENT_ACTIVITY_POINTS = 10_000;
-const MAX_LOCAL_GRAPH_ACTIVITY_POINTS = 35_000;
+const MAX_LOCAL_GRAPH_ACTIVITY_POINTS = 120_000;
 
 interface CachedLocalNavGraph {
   key: string;
@@ -177,8 +178,9 @@ async function trySolveWaypointsLocally(
       return null;
     }
 
-    // Clip & spatially decimate local activities so all 2,000+ routes fit accurately into the on-device graph
-    const clipped = clipActivitiesForBboxDetailed(
+    // Clip, decimate, and deduplicate repeated commute streets so ALL 2,000+ activities
+    // fit into the on-device novelty graph without truncating older visited streets
+    const clipped = clipAndDedupeActivitiesForBbox(
       prefs.activities,
       fetchBbox,
       MAX_LOCAL_GRAPH_ACTIVITY_POINTS,
@@ -284,81 +286,15 @@ async function trySolveWaypointsLocally(
   }
 }
 
-function clipActivitiesForBboxDetailed(
-  activities: LocalActivity[],
-  bbox: [number, number, number, number],
-  maxPoints = MAX_CLIENT_ACTIVITY_POINTS,
-): { segments: [number, number][][]; pointCount: number; hitCap: boolean } {
-  const pad = 0.004;
-  const minLat = bbox[0] - pad;
-  const minLng = bbox[1] - pad;
-  const maxLat = bbox[2] + pad;
-  const maxLng = bbox[3] + pad;
-
-  const out: [number, number][][] = [];
-  let remaining = maxPoints;
-  let pointCount = 0;
-  let hitCap = false;
-  // ~14m spatial decimation so dense 1Hz GPS recordings don't exhaust the point budget on 15 activities
-  const minStepDeg = 0.00013;
-
-  for (const act of activities) {
-    if (remaining < 2) {
-      hitCap = true;
-      break;
-    }
-    const coords = act.coordinates;
-    if (!Array.isArray(coords) || coords.length < 2) continue;
-
-    let cur: [number, number][] = [];
-    for (let i = 0; i < coords.length; i++) {
-      if (remaining <= 0) {
-        hitCap = true;
-        break;
-      }
-      const pt = coords[i];
-      const lng = pt[0];
-      const lat = pt[1];
-      const inside = lat >= minLat && lat <= maxLat && lng >= minLng && lng <= maxLng;
-      if (inside) {
-        if (cur.length === 0 && i > 0) {
-          cur.push(coords[i - 1]);
-          remaining--;
-          pointCount++;
-        }
-        const prev = cur[cur.length - 1];
-        if (
-          !prev ||
-          i === coords.length - 1 ||
-          Math.abs(pt[0] - prev[0]) >= minStepDeg ||
-          Math.abs(pt[1] - prev[1]) >= minStepDeg
-        ) {
-          cur.push(pt);
-          remaining--;
-          pointCount++;
-        }
-      } else if (cur.length > 0) {
-        cur.push(pt);
-        remaining--;
-        pointCount++;
-        if (cur.length >= 2) out.push(cur);
-        cur = [];
-      }
-    }
-    if (cur.length >= 2) out.push(cur);
-  }
-  return { segments: out, pointCount, hitCap };
-}
-
 /**
- * Clips local [lng, lat][] activities to the planning bbox [minLat, minLng, maxLat, maxLng]
- * on-device so POST /api/plan sends only tiny local segments and skips D1 scanning completely.
+ * Clips & deduplicates local [lng, lat][] activities to the planning bbox [minLat, minLng, maxLat, maxLng]
+ * on-device so POST /api/plan sends only unique local segments and skips D1 scanning completely.
  */
 function clipActivitiesForBbox(
   activities: LocalActivity[],
   bbox: [number, number, number, number],
 ): [number, number][][] {
-  return clipActivitiesForBboxDetailed(activities, bbox, MAX_CLIENT_ACTIVITY_POINTS).segments;
+  return clipAndDedupeActivitiesForBbox(activities, bbox, MAX_CLIENT_ACTIVITY_POINTS).segments;
 }
 
 export class PlanCancelledError extends Error {

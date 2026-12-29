@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.46.4] - 2026-12-29
+### Fixed
+- **Novelty Routing Street Deduplication for Large Libraries (`packages/core/src/noveltyRouter.ts`, `apps/mobile/src/routing/mobilePlanner.ts`, `tests/noveltyRouter.test.ts`)**:
+  - Replaced raw activity point capping with `clipAndDedupeActivitiesForBbox`, which deduplicates repeated street traversals using ~12 m undirected spatial cell pairs and raises the on-device budget to `120,000` unique points.
+  - Prevents hundreds of repeated commute tracks (e.g., 2,276 activities in Barcelona) from exhausting the point cap and evicting older explored streets out of the novelty graph.
+
 ## [2.46.3] - 2026-12-29
 ### Changed
 - **Zero-Warning Lint Cleanup Across Web & Mobile (`src/`, `apps/mobile/`, `tests/`)**:

@@ -1,6 +1,131 @@
 import { haversineMeters } from './routeTimeline';
 import { buildActivitySegmentGrid, isSegmentCompleted } from './coverageMatcher';
 
+export interface ClippedActivitiesResult {
+  segments: [number, number][][];
+  pointCount: number;
+  hitCap: boolean;
+}
+
+/**
+ * Clips `[lng, lat][]` activities to a `[minLat, minLng, maxLat, maxLng]` bbox,
+ * spatially decimates dense GPS points (~14 m), and deduplicates repeated street
+ * traversals (~12 m undirected cell pairs) so hundreds of repeated commute tracks
+ * never evict older explored streets from the novelty graph.
+ */
+export function clipAndDedupeActivitiesForBbox(
+  activities: { coordinates: [number, number][] }[],
+  bbox: [number, number, number, number],
+  maxPoints = 120_000,
+): ClippedActivitiesResult {
+  const pad = 0.004;
+  const minLat = bbox[0] - pad;
+  const minLng = bbox[1] - pad;
+  const maxLat = bbox[2] + pad;
+  const maxLng = bbox[3] + pad;
+
+  const out: [number, number][][] = [];
+  const seenEdges = new Set<string>();
+  let remaining = maxPoints;
+  let pointCount = 0;
+  let hitCap = false;
+  const minStepDeg = 0.00013; // ~14m
+
+  const edgeKey = (a: [number, number], b: [number, number]): string => {
+    const aLat = Math.round(a[1] * 9000);
+    const aLng = Math.round(a[0] * 7000);
+    const bLat = Math.round(b[1] * 9000);
+    const bLng = Math.round(b[0] * 7000);
+    if (aLat < bLat || (aLat === bLat && aLng <= bLng)) {
+      return `${aLat}:${aLng}|${bLat}:${bLng}`;
+    }
+    return `${bLat}:${bLng}|${aLat}:${aLng}`;
+  };
+
+  for (const act of activities) {
+    if (remaining < 2) {
+      hitCap = true;
+      break;
+    }
+    const coords = act.coordinates;
+    if (!Array.isArray(coords) || coords.length < 2) continue;
+
+    let cur: [number, number][] = [];
+    let lastKept: [number, number] | null = null;
+
+    const flush = () => {
+      if (cur.length >= 2) out.push(cur);
+      cur = [];
+    };
+
+    for (let i = 0; i < coords.length; i++) {
+      if (remaining <= 0) {
+        hitCap = true;
+        break;
+      }
+      const pt = coords[i];
+      const lng = pt[0];
+      const lat = pt[1];
+      const inside = lat >= minLat && lat <= maxLat && lng >= minLng && lng <= maxLng;
+
+      if (!inside) {
+        if (lastKept) {
+          const k = edgeKey(lastKept, pt);
+          if (!seenEdges.has(k)) {
+            seenEdges.add(k);
+            if (cur.length === 0) {
+              cur.push(lastKept);
+              remaining--;
+              pointCount++;
+            }
+            cur.push(pt);
+            remaining--;
+            pointCount++;
+          }
+          flush();
+          lastKept = null;
+        }
+        continue;
+      }
+
+      if (!lastKept) {
+        const entry = i > 0 ? coords[i - 1] : pt;
+        lastKept = entry;
+        if (entry === pt) continue;
+      }
+
+      const isLast = i === coords.length - 1;
+      if (
+        !isLast &&
+        Math.abs(pt[0] - lastKept[0]) < minStepDeg &&
+        Math.abs(pt[1] - lastKept[1]) < minStepDeg
+      ) {
+        continue;
+      }
+
+      const k = edgeKey(lastKept, pt);
+      if (seenEdges.has(k)) {
+        flush();
+      } else {
+        seenEdges.add(k);
+        if (cur.length === 0) {
+          cur.push(lastKept);
+          remaining--;
+          pointCount++;
+        }
+        cur.push(pt);
+        remaining--;
+        pointCount++;
+      }
+      lastKept = pt;
+    }
+
+    flush();
+  }
+
+  return { segments: out, pointCount, hitCap };
+}
+
 export interface NoveltyLatLng {
   lat: number;
   lng: number;

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildNoveltyRoadGraph,
+  clipAndDedupeActivitiesForBbox,
   solveNoveltyNavigation,
   solveOnNoveltyRoadGraph,
-} from '../src/workers/noveltyRouter';
+} from '../packages/core/src/noveltyRouter';
 
 describe('solveNoveltyNavigation', () => {
   const mockGraph = {
@@ -79,5 +80,31 @@ describe('solveNoveltyNavigation', () => {
     expect(leg1.path.length).toBeGreaterThanOrEqual(2);
     expect(leg2.path.length).toBeGreaterThanOrEqual(2);
     expect(leg1.distanceKm + leg2.distanceKm).toBeGreaterThan(0.25);
+  });
+
+  it('deduplicates repeated commute tracks so older visited streets are never evicted by point cap', () => {
+    // 250 identical commutes along Street A (would burn 10,000+ raw points without deduping)
+    const commuteCoords: [number, number][] = Array.from({ length: 40 }, (_, i) => [
+      2.17 + i * 0.0002,
+      41.39,
+    ]);
+    const olderStreetB: [number, number][] = [
+      [2.17, 41.391],
+      [2.1712, 41.391],
+      [2.1724, 41.391],
+    ];
+    const activities = [
+      ...Array.from({ length: 250 }, () => ({ coordinates: commuteCoords })),
+      { coordinates: olderStreetB },
+    ];
+
+    const clipped = clipAndDedupeActivitiesForBbox(activities, [41.385, 2.165, 41.395, 2.185], 500);
+    expect(clipped.hitCap).toBe(false);
+    expect(clipped.pointCount).toBeLessThan(120);
+    // Verify the older Street B track survived and was NOT truncated
+    const hasStreetB = clipped.segments.some((seg) =>
+      seg.some(([, lat]) => Math.abs(lat - 41.391) < 0.0002),
+    );
+    expect(hasStreetB).toBe(true);
   });
 });
