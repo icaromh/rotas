@@ -109,10 +109,10 @@ export function projectCityShareArtwork(input: CityShareGeometryInput): Projecte
     if (pts.length >= 3) boundaryRings.push(pts);
   }
 
-  // 2. Unvisited streets (full city road grid in crisp subtle gray)
+  // 2. Unvisited streets (full city road grid in crisp subtle gray — never drop whole chunks)
   const uncoveredLines: Array<Array<[number, number]>> = [];
   if (input.uncoveredSegments && input.uncoveredSegments.length > 0) {
-    const cap = 18_000;
+    const cap = 45_000;
     const step =
       input.uncoveredSegments.length > cap ? Math.ceil(input.uncoveredSegments.length / cap) : 1;
     for (let i = 0; i < input.uncoveredSegments.length; i += step) {
@@ -221,6 +221,9 @@ export async function fetchCityStreetGridForShare(
   const chunks = splitBboxIntoRoadChunks([s, w, n, e], polyGeom, 4).slice(0, 16);
   const segments: [[number, number], [number, number]][] = [];
   const seenEdge = new Set<string>();
+  // Simplify tiny curved vertices (< ~18 m apart) so every single chunk across the entire
+  // city is included without ever hitting a cap or leaving rectangular holes.
+  const MIN_STEP_DEG = 0.00018;
 
   for (let i = 0; i < chunks.length; i += 4) {
     const batch = chunks.slice(i, i + 4);
@@ -247,22 +250,33 @@ export async function fetchCityStreetGridForShare(
       }
       for (const el of elements) {
         if (el?.type !== 'way' || !Array.isArray(el.nodes) || el.nodes.length < 2) continue;
-        for (let k = 1; k < el.nodes.length; k++) {
-          const idA = el.nodes[k - 1];
-          const idB = el.nodes[k];
-          const key = idA < idB ? `${idA}:${idB}` : `${idB}:${idA}`;
-          if (seenEdge.has(key)) continue;
-          const a = nodes.get(idA);
-          const b = nodes.get(idB);
-          if (!a || !b) continue;
-          const midLat = (a[0] + b[0]) * 0.5;
-          const midLng = (a[1] + b[1]) * 0.5;
-          if (polyGeom && !pointInGeometry(midLat, midLng, polyGeom)) continue;
-          seenEdge.add(key);
-          segments.push([a, b]);
-          if (segments.length >= 22_000) break;
+        let prevPt = nodes.get(el.nodes[0]);
+        let prevId = el.nodes[0];
+        if (!prevPt) continue;
+        const lastIdx = el.nodes.length - 1;
+        for (let k = 1; k <= lastIdx; k++) {
+          const curId = el.nodes[k];
+          const curPt = nodes.get(curId);
+          if (!curPt) continue;
+          if (
+            k < lastIdx &&
+            Math.abs(curPt[0] - prevPt[0]) < MIN_STEP_DEG &&
+            Math.abs(curPt[1] - prevPt[1]) < MIN_STEP_DEG
+          ) {
+            continue;
+          }
+          const key = prevId < curId ? `${prevId}:${curId}` : `${curId}:${prevId}`;
+          if (!seenEdge.has(key)) {
+            const midLat = (prevPt[0] + curPt[0]) * 0.5;
+            const midLng = (prevPt[1] + curPt[1]) * 0.5;
+            if (!polyGeom || pointInGeometry(midLat, midLng, polyGeom)) {
+              seenEdge.add(key);
+              segments.push([prevPt, curPt]);
+            }
+          }
+          prevPt = curPt;
+          prevId = curId;
         }
-        if (segments.length >= 22_000) break;
       }
     }
   }

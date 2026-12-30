@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.54.2] - 2026-12-30
+### Fixed
+- **Full-City Street Grid Coverage on 9:16 Share Card (`apps/mobile/src/utils/cityShareGeometry.ts`, `apps/mobile/src/components/CityShareModal.tsx`)**:
+  - Removed the early `22,000`-segment cutoff that dropped road chunks after the southwest corner of large cities like Barcelona, simplified sub-18 m curve micro-vertices so all 16 chunks load cleanly across the entire city, and clipped explored/unvisited streets to the city boundary polygon via Skia `<Group clip={boundaryPath}>`.
+
 ## [2.54.1] - 2026-12-30
 ### Changed
 - **City Share Card Street Grid (`apps/mobile/src/utils/cityShareGeometry.ts`, `apps/mobile/src/components/CityShareModal.tsx`)**:

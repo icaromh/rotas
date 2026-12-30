@@ -11,7 +11,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Canvas, ImageFormat, makeImageFromView, Path, Skia } from '@shopify/react-native-skia';
+import {
+  Canvas,
+  Group,
+  ImageFormat,
+  makeImageFromView,
+  Path,
+  Skia,
+} from '@shopify/react-native-skia';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as Haptics from 'expo-haptics';
@@ -279,21 +286,23 @@ export const CityShareModal: React.FC<CityShareModalProps> = ({
             >
               {artwork && (
                 <Canvas style={{ width: CANVAS_W, height: CANVAS_H }}>
-                  <Path
-                    path={artwork.uncoveredPath}
-                    color={uncoveredColor}
-                    style="stroke"
-                    strokeWidth={0.95}
-                    strokeCap="round"
-                  />
-                  <Path
-                    path={artwork.exploredPath}
-                    color={exploredColor}
-                    style="stroke"
-                    strokeWidth={2.2}
-                    strokeCap="round"
-                    strokeJoin="round"
-                  />
+                  <Group clip={artwork.hasBoundary ? artwork.boundaryPath : undefined}>
+                    <Path
+                      path={artwork.uncoveredPath}
+                      color={uncoveredColor}
+                      style="stroke"
+                      strokeWidth={0.85}
+                      strokeCap="round"
+                    />
+                    <Path
+                      path={artwork.exploredPath}
+                      color={exploredColor}
+                      style="stroke"
+                      strokeWidth={2.2}
+                      strokeCap="round"
+                      strokeJoin="round"
+                    />
+                  </Group>
                   {artwork.hasBoundary && (
                     <Path
                       path={artwork.boundaryPath}
