@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.54.1] - 2026-12-30
+### Changed
+- **City Share Card Street Grid (`apps/mobile/src/utils/cityShareGeometry.ts`, `apps/mobile/src/components/CityShareModal.tsx`)**:
+  - Removed the solid gray polygon fill inside the city boundary and automatically fetch + render the city's actual unvisited street network in delicate gray (clipped to the city boundary and cached in-memory) beneath the lush green explored streets.
+
 ## [2.54.0] - 2026-12-30
 ### Added
 - **9:16 City Progress Share Card for Instagram Stories (`apps/mobile/src/components/CityShareModal.tsx`, `apps/mobile/src/utils/cityShareGeometry.ts`, `apps/mobile/app/(tabs)/analytics.tsx`, `tests/cityShareGeometry.test.ts`, locales)**:

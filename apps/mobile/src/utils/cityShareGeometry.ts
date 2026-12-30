@@ -1,4 +1,10 @@
-import type { LocalActivity } from '@rotas/core';
+import {
+  pointInGeometry,
+  splitBboxIntoRoadChunks,
+  type LocalActivity,
+  type PolygonGeometry,
+} from '@rotas/core';
+import { API_BASE } from '../api/config';
 
 export interface CityShareGeometryInput {
   geometry?: { type: string; coordinates: any } | null;
@@ -103,10 +109,10 @@ export function projectCityShareArtwork(input: CityShareGeometryInput): Projecte
     if (pts.length >= 3) boundaryRings.push(pts);
   }
 
-  // 2. Unvisited streets (if preloaded for the selected city)
+  // 2. Unvisited streets (full city road grid in crisp subtle gray)
   const uncoveredLines: Array<Array<[number, number]>> = [];
   if (input.uncoveredSegments && input.uncoveredSegments.length > 0) {
-    const cap = 6000;
+    const cap = 18_000;
     const step =
       input.uncoveredSegments.length > cap ? Math.ceil(input.uncoveredSegments.length / cap) : 1;
     for (let i = 0; i < input.uncoveredSegments.length; i += step) {
@@ -188,4 +194,85 @@ export function projectCityShareArtwork(input: CityShareGeometryInput): Projecte
     exploredLines,
     hasBoundary: boundaryRings.length > 0,
   };
+}
+
+const roadGridCache = new Map<string, [[number, number], [number, number]][]>();
+
+/**
+ * Fetches the city's street network from our Overture Maps `/api/roads` Worker
+ * (in parallel batches of 4 chunks) and clips segments to the city polygon so the
+ * 9:16 Share Card renders every real unvisited street in delicate gray underneath
+ * the green explored tracks.
+ */
+export async function fetchCityStreetGridForShare(
+  cityKey: string,
+  geometry: { type: string; coordinates: any } | null | undefined,
+  bbox: [number, number, number, number] | null | undefined,
+): Promise<[[number, number], [number, number]][]> {
+  if (!bbox || bbox.length !== 4) return [];
+  const cached = roadGridCache.get(cityKey);
+  if (cached) return cached;
+
+  const polyGeom: PolygonGeometry | undefined =
+    geometry && (geometry.type === 'Polygon' || geometry.type === 'MultiPolygon')
+      ? (geometry as PolygonGeometry)
+      : undefined;
+  const [w, s, e, n] = bbox;
+  const chunks = splitBboxIntoRoadChunks([s, w, n, e], polyGeom, 4).slice(0, 16);
+  const segments: [[number, number], [number, number]][] = [];
+  const seenEdge = new Set<string>();
+
+  for (let i = 0; i < chunks.length; i += 4) {
+    const batch = chunks.slice(i, i + 4);
+    const responses = await Promise.all(
+      batch.map((chunk) =>
+        fetch(`${API_BASE}/api/roads`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bbox: chunk, mode: 'walk', safety: 'any' }),
+        })
+          .then((r) => (r.ok ? (r.json() as Promise<{ elements?: any[] }>) : null))
+          .catch(() => null),
+      ),
+    );
+
+    for (const json of responses) {
+      const elements = json?.elements;
+      if (!Array.isArray(elements)) continue;
+      const nodes = new Map<number, [number, number]>();
+      for (const el of elements) {
+        if (el?.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
+          nodes.set(el.id, [el.lat, el.lon]);
+        }
+      }
+      for (const el of elements) {
+        if (el?.type !== 'way' || !Array.isArray(el.nodes) || el.nodes.length < 2) continue;
+        for (let k = 1; k < el.nodes.length; k++) {
+          const idA = el.nodes[k - 1];
+          const idB = el.nodes[k];
+          const key = idA < idB ? `${idA}:${idB}` : `${idB}:${idA}`;
+          if (seenEdge.has(key)) continue;
+          const a = nodes.get(idA);
+          const b = nodes.get(idB);
+          if (!a || !b) continue;
+          const midLat = (a[0] + b[0]) * 0.5;
+          const midLng = (a[1] + b[1]) * 0.5;
+          if (polyGeom && !pointInGeometry(midLat, midLng, polyGeom)) continue;
+          seenEdge.add(key);
+          segments.push([a, b]);
+          if (segments.length >= 22_000) break;
+        }
+        if (segments.length >= 22_000) break;
+      }
+    }
+  }
+
+  if (segments.length > 0) {
+    if (roadGridCache.size >= 6) {
+      const oldest = roadGridCache.keys().next().value;
+      if (oldest) roadGridCache.delete(oldest);
+    }
+    roadGridCache.set(cityKey, segments);
+  }
+  return segments;
 }

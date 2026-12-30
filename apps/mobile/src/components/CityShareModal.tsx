@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -18,7 +18,7 @@ import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import type { LocalActivity } from '@rotas/core';
 import type { CachedCityAnalyticsRow } from '../storage/db';
-import { projectCityShareArtwork } from '../utils/cityShareGeometry';
+import { fetchCityStreetGridForShare, projectCityShareArtwork } from '../utils/cityShareGeometry';
 import { COLORS, RADIUS } from '../theme/tokens';
 
 type ShareTheme = 'paper' | 'dark';
@@ -69,7 +69,42 @@ export const CityShareModal: React.FC<CityShareModalProps> = ({
   const { t } = useTranslation();
   const [theme, setTheme] = useState<ShareTheme>('paper');
   const [sharing, setSharing] = useState(false);
+  const [fetchedGrid, setFetchedGrid] = useState<{
+    cityKey: string;
+    segments: [[number, number], [number, number]][];
+  } | null>(null);
+  const [loadingGrid, setLoadingGrid] = useState(false);
   const cardRef = useRef<any>(null);
+
+  const cityKey = city ? (city.divisionName || city.divisionId).toLowerCase().trim() : '';
+
+  useEffect(() => {
+    if (!visible || !city || !city.bbox) return;
+    if (uncoveredSegments && uncoveredSegments.length > 0) return;
+    let active = true;
+    const kickOff = setTimeout(() => {
+      if (active) setLoadingGrid(true);
+      void fetchCityStreetGridForShare(cityKey, city.geometry, city.bbox)
+        .then((segs) => {
+          if (active) setFetchedGrid({ cityKey, segments: segs });
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoadingGrid(false);
+        });
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(kickOff);
+    };
+  }, [visible, city, cityKey, uncoveredSegments]);
+
+  const effectiveUncovered =
+    uncoveredSegments && uncoveredSegments.length > 0
+      ? uncoveredSegments
+      : fetchedGrid?.cityKey === cityKey
+        ? fetchedGrid.segments
+        : undefined;
 
   const artwork = useMemo(() => {
     if (!visible || !city) return null;
@@ -78,7 +113,7 @@ export const CityShareModal: React.FC<CityShareModalProps> = ({
       bbox: city.bbox,
       activities,
       coveredSegments,
-      uncoveredSegments,
+      uncoveredSegments: effectiveUncovered,
       width: CANVAS_W,
       height: CANVAS_H,
       padding: 14,
@@ -89,7 +124,7 @@ export const CityShareModal: React.FC<CityShareModalProps> = ({
       exploredPath: buildSkiaPathFromLines(projected.exploredLines, false),
       hasBoundary: projected.hasBoundary,
     };
-  }, [visible, city, activities, coveredSegments, uncoveredSegments]);
+  }, [visible, city, activities, coveredSegments, effectiveUncovered]);
 
   if (!visible || !city) return null;
 
@@ -105,9 +140,8 @@ export const CityShareModal: React.FC<CityShareModalProps> = ({
   const accentPct = isDark ? '#4ade80' : COLORS.brandPrimary;
   const barTrack = isDark ? 'rgba(255,255,255,0.14)' : COLORS.bgSurfaceMuted;
   const mapBg = isDark ? '#141311' : '#FFFFFF';
-  const polyFill = isDark ? 'rgba(255,255,255,0.05)' : '#F2EFE8';
   const polyStroke = COLORS.rewardGold;
-  const uncoveredColor = isDark ? 'rgba(255,255,255,0.13)' : 'rgba(154,148,138,0.34)';
+  const uncoveredColor = isDark ? 'rgba(255,255,255,0.22)' : 'rgba(120,113,108,0.34)';
   const exploredColor = isDark ? '#22c55e' : '#16a34a';
 
   const handleShareImage = async () => {
@@ -245,14 +279,11 @@ export const CityShareModal: React.FC<CityShareModalProps> = ({
             >
               {artwork && (
                 <Canvas style={{ width: CANVAS_W, height: CANVAS_H }}>
-                  {artwork.hasBoundary && (
-                    <Path path={artwork.boundaryPath} color={polyFill} style="fill" />
-                  )}
                   <Path
                     path={artwork.uncoveredPath}
                     color={uncoveredColor}
                     style="stroke"
-                    strokeWidth={1.1}
+                    strokeWidth={0.95}
                     strokeCap="round"
                   />
                   <Path
@@ -268,11 +299,16 @@ export const CityShareModal: React.FC<CityShareModalProps> = ({
                       path={artwork.boundaryPath}
                       color={polyStroke}
                       style="stroke"
-                      strokeWidth={1.8}
+                      strokeWidth={1.6}
                       strokeJoin="round"
                     />
                   )}
                 </Canvas>
+              )}
+              {loadingGrid && (
+                <View style={styles.gridLoadingBadge}>
+                  <ActivityIndicator size="small" color={COLORS.brandPrimary} />
+                </View>
               )}
             </View>
 
@@ -449,6 +485,17 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     overflow: 'hidden',
+  },
+  gridLoadingBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(247, 244, 238, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardFooter: {
     gap: 10,
