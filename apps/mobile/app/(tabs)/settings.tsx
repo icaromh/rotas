@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Keyboard,
   Linking,
   Modal,
@@ -30,12 +31,16 @@ import {
 } from '../../src/utils/cityProgressUpdater';
 import { SyncSummaryModal } from '../../src/components/SyncSummaryModal';
 import {
+  disconnectStrava,
+  fetchStravaConnectUrl,
+  fetchStravaStatus,
   loginWithEmail,
   logoutMobile,
   refreshAndCacheActivities,
   registerWithEmail,
   syncPendingActivitiesToCloud,
   uploadActivities,
+  type StravaStatus,
 } from '../../src/api/client';
 import { clearCachedCities, clearLocalActivities, saveLocalActivities } from '../../src/storage/db';
 import { clearCityStreetsTiles } from '../../modules/rotas-fog-tiles';
@@ -124,8 +129,81 @@ export default function SettingsScreen() {
   const [clearCacheBusy, setClearCacheBusy] = useState(false);
   const [activeSubpage, setActiveSubpage] = useState<SettingsSubpage | null>(null);
   const [syncSummary, setSyncSummary] = useState<ActivitySyncSummary | null>(null);
+  const [stravaStatus, setStravaStatus] = useState<StravaStatus | null>(null);
+  const [stravaBusy, setStravaBusy] = useState(false);
 
   const passwordRef = useRef<any>(null);
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+    let active = true;
+    const refresh = () => {
+      void fetchStravaStatus()
+        .then((st) => {
+          if (active) setStravaStatus(st);
+        })
+        .catch(() => {});
+    };
+    refresh();
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    const urlSub = Linking.addEventListener('url', ({ url }) => {
+      if (url.toLowerCase().includes('strava=connected')) {
+        refresh();
+        showToast(t('mobile.stravaConnectedToast'), 'success');
+      }
+    });
+    return () => {
+      active = false;
+      appSub.remove();
+      urlSub.remove();
+    };
+  }, [user, showToast, t]);
+
+  const handleConnectStrava = async () => {
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setStravaBusy(true);
+    try {
+      const authUrl = await fetchStravaConnectUrl();
+      await Linking.openURL(authUrl);
+    } catch (err) {
+      Alert.alert(
+        t('mobile.stravaTitle'),
+        err instanceof Error ? err.message : t('mobile.stravaConnectError'),
+      );
+    } finally {
+      setStravaBusy(false);
+    }
+  };
+
+  const handleDisconnectStrava = () => {
+    Alert.alert(t('mobile.stravaDisconnectTitle'), t('mobile.stravaDisconnectBody'), [
+      { text: t('draw.cancel'), style: 'cancel' },
+      {
+        text: t('mobile.stravaDisconnectBtn'),
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            setStravaBusy(true);
+            try {
+              await disconnectStrava();
+              setStravaStatus((prev) =>
+                prev ? { ...prev, connected: false, athleteId: null, connectedAt: null } : null,
+              );
+              showToast(t('mobile.stravaDisconnectedToast'), 'info');
+            } catch {
+              showToast(t('mobile.stravaConnectError'), 'error');
+            } finally {
+              setStravaBusy(false);
+            }
+          })();
+        },
+      },
+    ]);
+  };
 
   const handleAuthSubmit = async () => {
     Keyboard.dismiss();
@@ -374,12 +452,52 @@ export default function SettingsScreen() {
                   style={[styles.dangerBtn, { flex: 1 }, logoutBusy && { opacity: 0.7 }]}
                 >
                   {logoutBusy ? (
-                    <ActivityIndicator size="small" color="#b91c1c" />
+                    <ActivityIndicator size="small" color={COLORS.danger} />
                   ) : (
                     <Text style={styles.dangerText}>{t('auth.signOut')}</Text>
                   )}
                 </Pressable>
               </View>
+              {stravaStatus?.configured ? (
+                <>
+                  <View style={styles.divider} />
+                  <View style={styles.switchRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.fieldLabel}>{t('mobile.stravaTitle')}</Text>
+                      <Text style={styles.helpText}>
+                        {stravaStatus.connected
+                          ? t('mobile.stravaConnectedSub')
+                          : t('mobile.stravaDisconnectedSub')}
+                      </Text>
+                    </View>
+                    {stravaStatus.connected ? (
+                      <Pressable
+                        onPress={handleDisconnectStrava}
+                        disabled={stravaBusy}
+                        style={[styles.stravaDisconnectBtn, stravaBusy && { opacity: 0.7 }]}
+                      >
+                        {stravaBusy ? (
+                          <ActivityIndicator size="small" color={COLORS.danger} />
+                        ) : (
+                          <Text style={styles.dangerText}>{t('mobile.stravaDisconnectBtn')}</Text>
+                        )}
+                      </Pressable>
+                    ) : (
+                      <Pressable
+                        onPress={() => void handleConnectStrava()}
+                        disabled={stravaBusy}
+                        style={[styles.stravaConnectBtn, stravaBusy && { opacity: 0.7 }]}
+                      >
+                        {stravaBusy ? (
+                          <ActivityIndicator size="small" color={COLORS.textInverse} />
+                        ) : (
+                          <Text style={styles.primaryText}>{t('mobile.stravaConnectBtn')}</Text>
+                        )}
+                      </Pressable>
+                    )}
+                  </View>
+                </>
+              ) : null}
             </>
           ) : (
             <>
@@ -1071,5 +1189,21 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: COLORS.textPrimary,
+  },
+  stravaConnectBtn: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.brandPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stravaDisconnectBtn: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.dangerSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

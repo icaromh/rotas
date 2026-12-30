@@ -330,6 +330,10 @@ export async function handleStravaAuthRequest(
     authUrl.searchParams.set('scope', 'activity:read_all');
     authUrl.searchParams.set('state', state);
 
+    if (url.searchParams.get('format') === 'json') {
+      return Response.json({ url: authUrl.toString() });
+    }
+
     return Response.redirect(authUrl.toString(), 302);
   }
 

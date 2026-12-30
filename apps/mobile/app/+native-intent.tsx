@@ -27,5 +27,9 @@ export function redirectSystemPath({ path }: { path: string; initial: boolean })
     return '/(tabs)/live';
   }
 
+  if (lower.includes('settings') && lower.includes('strava=connected')) {
+    return '/(tabs)/settings?strava=connected';
+  }
+
   return path;
 }

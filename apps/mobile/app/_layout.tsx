@@ -1,6 +1,6 @@
 import i18n from '../src/i18n';
-import React, { useEffect, useState } from 'react';
-import { Alert, Animated, Image, Linking, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Animated, AppState, Image, Linking, StyleSheet, View } from 'react-native';
 import { Stack, useRouter, type Href } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { File } from 'expo-file-system';
@@ -79,6 +79,47 @@ export default function RootLayout() {
   const [splashDone, setSplashDone] = useState(false);
   const [sharedImportSummary, setSharedImportSummary] = useState<ActivitySyncSummary | null>(null);
   const [splashOpacity] = useState(() => new Animated.Value(1));
+  const lastForegroundSyncRef = useRef<number>(0);
+
+  const syncCloudAndSummarize = useCallback(
+    async (previousLocal: LocalActivity[]) => {
+      const prevIds = new Set(previousLocal.map((a) => a.id));
+      await syncPendingActivitiesToCloud().catch(() => {});
+      let syncedCloud = false;
+      const cloud = await refreshAndCacheActivities()
+        .then((rows) => {
+          syncedCloud = true;
+          return rows;
+        })
+        .catch(() => previousLocal);
+      const stillPending = await loadPendingActivities().catch(() => []);
+      const merged = cloud.length > 0 ? cloud : previousLocal;
+      setActivities(merged);
+      setPendingSyncCount(stillPending.length);
+      if (syncedCloud) {
+        useMobileStore.getState().setLastCloudSyncAt(new Date().toISOString());
+        lastForegroundSyncRef.current = Date.now();
+      }
+
+      // If new activities arrived from the cloud while the app was closed/backgrounded
+      // (e.g. via the Strava webhook), compute their discovery impact and show SyncSummaryModal.
+      if (syncedCloud && previousLocal.length > 0) {
+        const newlySynced = cloud.filter((a) => !prevIds.has(a.id));
+        if (newlySynced.length > 0 && newlySynced.length <= 50) {
+          const summary = await computeNewActivitiesImpact(newlySynced, merged).catch(() => null);
+          if (summary) {
+            if (summary.discoveredCats.length > 0) {
+              const refreshedEncounters = await loadCatEncounters().catch(() => null);
+              if (refreshedEncounters) setCatEncounters(refreshedEncounters);
+            }
+            await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            setSharedImportSummary(summary);
+          }
+        }
+      }
+    },
+    [setActivities, setPendingSyncCount, setCatEncounters],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -134,22 +175,7 @@ export default function RootLayout() {
       setUser(user);
       if (!user) return;
 
-      await syncPendingActivitiesToCloud().catch(() => {});
-      let syncedCloud = false;
-      const cloud = await refreshAndCacheActivities()
-        .then((rows) => {
-          syncedCloud = true;
-          return rows;
-        })
-        .catch(() => local);
-      const stillPending = await loadPendingActivities().catch(() => []);
-      if (!cancelled) {
-        setActivities(cloud.length > 0 ? cloud : local);
-        setPendingSyncCount(stillPending.length);
-        if (syncedCloud) {
-          useMobileStore.getState().setLastCloudSyncAt(new Date().toISOString());
-        }
-      }
+      await syncCloudAndSummarize(local);
     };
 
     void bootstrap();
@@ -164,7 +190,22 @@ export default function RootLayout() {
     setPendingSyncCount,
     setLivePosition,
     splashOpacity,
+    syncCloudAndSummarize,
   ]);
+
+  // Re-sync cloud activities whenever the app returns to foreground (e.g. after Strava webhook)
+  useEffect(() => {
+    if (!isReady) return;
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') return;
+      const state = useMobileStore.getState();
+      if (!state.user || state.liveExplore) return;
+      if (Date.now() - lastForegroundSyncRef.current < 25_000) return;
+      lastForegroundSyncRef.current = Date.now();
+      void syncCloudAndSummarize(state.activities);
+    });
+    return () => sub.remove();
+  }, [isReady, syncCloudAndSummarize]);
 
   // Handle incoming .gpx / .tcx files shared via iOS Share Sheet ("Open in Rotas")
   useEffect(() => {

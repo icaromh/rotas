@@ -337,3 +337,40 @@ export async function deleteCloudActivity(id: string): Promise<void> {
     method: 'DELETE',
   }).catch(() => {});
 }
+
+export interface StravaStatus {
+  configured: boolean;
+  connected: boolean;
+  athleteId: number | null;
+  connectedAt: string | null;
+}
+
+export async function fetchStravaStatus(): Promise<StravaStatus> {
+  const res = await apiFetch('/api/strava/status');
+  if (!res.ok) {
+    return { configured: false, connected: false, athleteId: null, connectedAt: null };
+  }
+  const data = (await res.json()) as Partial<StravaStatus>;
+  return {
+    configured: Boolean(data.configured),
+    connected: Boolean(data.connected),
+    athleteId: typeof data.athleteId === 'number' ? data.athleteId : null,
+    connectedAt: typeof data.connectedAt === 'string' ? data.connectedAt : null,
+  };
+}
+
+export async function fetchStravaConnectUrl(): Promise<string> {
+  const res = await apiFetch('/api/strava/connect?platform=mobile&format=json');
+  const data = (await res.json()) as { url?: string; error?: string };
+  if (!res.ok || !data.url) {
+    throw new Error(data.error || 'Could not start Strava connection.');
+  }
+  return data.url;
+}
+
+export async function disconnectStrava(): Promise<void> {
+  const res = await apiFetch('/api/strava/disconnect', { method: 'POST' });
+  if (!res.ok) {
+    throw new Error('Could not disconnect Strava.');
+  }
+}

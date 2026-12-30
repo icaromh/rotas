@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [2.51.0] - 2026-12-30
+### Added
+- **Live Strava Webhook & Mobile Auto-Sync Summary (`worker/strava.ts`, `apps/mobile/src/api/client.ts`, `apps/mobile/app/(tabs)/settings.tsx`, `apps/mobile/app/_layout.tsx`, `apps/mobile/app/+native-intent.tsx`, locales)**:
+  - Activated Cloudflare Worker Strava secrets (`STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `STRAVA_WEBHOOK_VERIFY_TOKEN`, `STRAVA_WEBHOOK_SUBSCRIPTION_ID`) and registered the live Strava Push Subscription (`#406355`) against `https://www.rotas.cc/api/webhooks/strava`.
+  - Added `format=json` OAuth URL support to `GET /api/strava/connect` and added **Strava auto-sync** Connect/Disconnect controls in **Settings → Account**.
+  - Added automatic foreground & startup cloud-sync detection in `_layout.tsx`: whenever new activities arrive in the background (e.g., from Strava's webhook), Rotas automatically calculates new streets discovered, city progress delta, new badge level-ups, and Cappuccino/Limoncello encounters, presenting `SyncSummaryModal` as soon as you open the app.
+
 ## [2.50.0] - 2026-12-30
 ### Changed
 - **Cartógrafo de Bolso (Pocket Cartographer) Design System (`apps/mobile/src/theme/tokens.ts`, `QuestsAndBadgesModal.tsx`, `GlassSurface.tsx`, `analytics.tsx`, `settings.tsx`, `_layout.tsx`, `achievements.ts`, locales)**:
