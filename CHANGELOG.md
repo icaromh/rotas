@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- **Explorer Ranks Progression List (`apps/mobile/src/components/QuestsAndBadgesModal.tsx`, locales)**:
+  - Added an **Explorer ranks** card inside the Explorer rank & XP sheet displaying all 8 ranks from `Lv. 1–4` to `Lv. 50+`, with checkmarks for unlocked ranks, a highlighted **Current** row and tag for the active rank, and level ranges plus cumulative XP milestones for upcoming ranks.
 
 ## [2.55.6] - 2026-12-30
 ### Fixed
