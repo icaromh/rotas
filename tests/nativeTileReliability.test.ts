@@ -219,9 +219,12 @@ describe('Native iOS Tile Server Reliability (Issue #64)', () => {
     expect(swiftSrc).toContain('AsyncFunction("ensureServerHealthy")');
     expect(swiftSrc).toContain('requiredInterfaceType = .loopback');
 
-    // Connection hardening & bounded concurrent rendering
+    // Connection hardening & bounded concurrent rendering (graceful FIN drain, no premature TCP RST)
     expect(swiftSrc).toContain('renderSemaphore');
-    expect(swiftSrc).toContain('connection.cancel()');
+    expect(swiftSrc).toContain('contentContext: .finalMessage');
+    expect(swiftSrc).toContain(
+      'connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { _, _, _, _ in',
+    );
     expect(swiftSrc).toContain('if pathOnly == "/health"');
     expect(swiftSrc).toContain('let headerEnd = Data([13, 10, 13, 10])');
 

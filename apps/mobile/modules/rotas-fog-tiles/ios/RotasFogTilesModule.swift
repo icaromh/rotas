@@ -1007,12 +1007,22 @@ private final class FogTileEngine {
       contentContext: .finalMessage,
       isComplete: true,
       completion: .contentProcessed { [weak self] sendErr in
-        if trackError && sendErr != nil {
-          self?.lock.lock()
-          self?.statSendErrors += 1
-          self?.lock.unlock()
+        if let sendErr = sendErr {
+          if trackError {
+            self?.lock.lock()
+            self?.statSendErrors += 1
+            self?.lock.unlock()
+          }
+          let _ = sendErr
+          connection.cancel()
+          return
         }
-        connection.cancel()
+        // NEVER call connection.cancel() immediately after .contentProcessed — that emits a TCP RST
+        // before NSURLSession drains the loopback receive buffer and drops tiles as blank squares.
+        // Wait for the client's graceful FIN/EOF after .finalMessage, then release the connection.
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { _, _, _, _ in
+          connection.cancel()
+        }
       }
     )
   }
