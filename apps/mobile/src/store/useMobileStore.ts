@@ -65,6 +65,15 @@ export interface CurrentCityBoundary {
   geometry: { type: 'Polygon' | 'MultiPolygon'; coordinates: any };
 }
 
+export interface StravaBackfillState {
+  running: boolean;
+  page: number;
+  importedCount: number;
+  fetchedCount: number;
+  done: boolean;
+  error: string | null;
+}
+
 export type SportMode = 'walk' | 'run' | 'bike';
 
 interface MobileStore {
@@ -93,6 +102,7 @@ interface MobileStore {
   claimedQuests: Record<string, string[]>;
   pendingSyncCount: number;
   lastCloudSyncAt: string | null;
+  stravaBackfill: StravaBackfillState;
   liveExplore: boolean;
   livePaused: boolean;
   livePosition: LivePosition | null;
@@ -138,6 +148,7 @@ interface MobileStore {
   claimQuests: (periodKey: string, items: Array<{ id: string; rewardXp: number }>) => void;
   setPendingSyncCount: (count: number) => void;
   setLastCloudSyncAt: (iso: string | null) => void;
+  setStravaBackfill: (patch: Partial<StravaBackfillState>) => void;
   setLiveExplore: (live: boolean) => void;
   setLivePaused: (paused: boolean) => void;
   setLivePosition: (pos: LivePosition | null) => void;
@@ -190,6 +201,14 @@ export const useMobileStore = create<MobileStore>((set) => ({
   claimedQuests: {},
   pendingSyncCount: 0,
   lastCloudSyncAt: null,
+  stravaBackfill: {
+    running: false,
+    page: 0,
+    importedCount: 0,
+    fetchedCount: 0,
+    done: false,
+    error: null,
+  },
   liveExplore: false,
   livePaused: false,
   livePosition: null,
@@ -419,6 +438,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
     set({ lastCloudSyncAt });
     void savePref('lastCloudSyncAt', lastCloudSyncAt ?? '').catch(() => {});
   },
+  setStravaBackfill: (patch) => set((s) => ({ stravaBackfill: { ...s.stravaBackfill, ...patch } })),
   setLiveExplore: (liveExplore) =>
     set((s) => ({
       liveExplore,

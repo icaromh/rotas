@@ -20,6 +20,7 @@
     "deploy:dry-run": "pnpm run build && wrangler deploy --dry-run",
     "ops:report": "node scripts/ops-report.mjs",
     "ops:dashboard": "node scripts/ops-report.mjs --dashboard",
+    "strava:backup": "node scripts/backup-strava.mjs",
     "test": "vitest",
     "test:run": "vitest run --project unit --project components",
     "test:i18n": "vitest run --project unit tests/i18n.test.ts",

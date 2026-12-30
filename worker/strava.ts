@@ -37,6 +37,40 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+export function decodePolyline(encoded: string): [number, number][] {
+  const coords: [number, number][] = [];
+  let index = 0;
+  let lat = 0;
+  let lng = 0;
+
+  while (index < encoded.length) {
+    let shift = 0;
+    let result = 0;
+    let byte: number;
+    do {
+      byte = encoded.charCodeAt(index++) - 63;
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20 && index < encoded.length);
+    const dlat = result & 1 ? ~(result >> 1) : result >> 1;
+    lat += dlat;
+
+    shift = 0;
+    result = 0;
+    do {
+      byte = encoded.charCodeAt(index++) - 63;
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20 && index < encoded.length);
+    const dlng = result & 1 ? ~(result >> 1) : result >> 1;
+    lng += dlng;
+
+    // GeoJSON [lng, lat]
+    coords.push([lng / 1e5, lat / 1e5]);
+  }
+  return coords;
+}
+
 export function mapStravaSport(sportType?: string | null): 'bike' | 'run' | 'walk' {
   const s = (sportType || '').toLowerCase();
   if (
@@ -415,6 +449,136 @@ export async function handleStravaAuthRequest(
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
     await env.DB.prepare(`DELETE FROM strava_connections WHERE user_id = ?`).bind(user.id).run();
     return Response.json({ disconnected: true });
+  }
+
+  /**
+   * Batched historical Strava backfill (100 activities per 1 Strava API read call using
+   * `map.summary_polyline`, so 2,000-3,000 activities take only 20-30 API reads instead of
+   * exhausting Strava's 1,000/day read limit).
+   */
+  if (pathname === '/api/strava/backfill' && request.method === 'POST') {
+    if (!configured || !env.STRAVA_CLIENT_ID || !env.STRAVA_CLIENT_SECRET) {
+      return Response.json({ error: 'Strava OAuth is not configured.' }, { status: 503 });
+    }
+    const user = await getAuthenticatedUser(request, env.DB);
+    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+
+    let body: { page?: number; perPage?: number } = {};
+    try {
+      body = (await request.json()) as { page?: number; perPage?: number };
+    } catch {
+      body = {};
+    }
+    const page = Math.max(1, Math.min(200, Math.floor(Number(body.page) || 1)));
+    const perPage = Math.max(10, Math.min(200, Math.floor(Number(body.perPage) || 100)));
+
+    const conn = await env.DB.prepare(
+      `SELECT user_id, athlete_id, access_token, refresh_token, expires_at, scope, connected_at
+       FROM strava_connections
+       WHERE user_id = ?`,
+    )
+      .bind(user.id)
+      .first<StravaConnectionRow>();
+    if (!conn) {
+      return Response.json({ error: 'Strava account is not connected.' }, { status: 400 });
+    }
+
+    const accessToken = await ensureFreshAccessToken(env, conn);
+    if (!accessToken) {
+      return Response.json({ error: 'Failed to refresh Strava access token.' }, { status: 502 });
+    }
+
+    const listRes = await fetch(
+      `https://www.strava.com/api/v3/athlete/activities?page=${page}&per_page=${perPage}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+
+    if (listRes.status === 429) {
+      const retryAfterSec = Number(listRes.headers.get('Retry-After')) || 900;
+      return Response.json(
+        {
+          rateLimited: true,
+          retryAfterSec,
+          error: 'Strava rate limit reached. Pause and resume shortly.',
+        },
+        { status: 429 },
+      );
+    }
+    if (!listRes.ok) {
+      return Response.json({ error: `Strava API returned ${listRes.status}.` }, { status: 502 });
+    }
+
+    const rawActivities = (await listRes.json()) as Array<{
+      id: number;
+      name?: string;
+      sport_type?: string;
+      type?: string;
+      start_date?: string;
+      map?: { summary_polyline?: string | null };
+    }>;
+
+    const stmts: D1PreparedStatement[] = [];
+    let skippedNoGps = 0;
+
+    for (const act of rawActivities) {
+      const poly = act.map?.summary_polyline;
+      if (!poly || poly.length < 2) {
+        skippedNoGps += 1;
+        continue;
+      }
+      const coordinates = decodePolyline(poly);
+      if (coordinates.length < 2) {
+        skippedNoGps += 1;
+        continue;
+      }
+      const bbox = computeBbox(coordinates);
+      const sport = mapStravaSport(act.sport_type || act.type);
+      const name = (act.name || `Strava ${act.id}`).slice(0, 200);
+      const startedAt = act.start_date || new Date().toISOString();
+      const activityId = `strava-${act.id}`;
+
+      stmts.push(
+        env.DB.prepare(
+          `INSERT INTO activities (id, user_id, name, sport, started_at, coordinates_json, min_lat, max_lat, min_lng, max_lng)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, id) DO UPDATE SET
+             name = excluded.name,
+             sport = excluded.sport,
+             started_at = excluded.started_at,
+             coordinates_json = excluded.coordinates_json,
+             min_lat = excluded.min_lat,
+             max_lat = excluded.max_lat,
+             min_lng = excluded.min_lng,
+             max_lng = excluded.max_lng`,
+        ).bind(
+          activityId,
+          user.id,
+          name,
+          sport,
+          startedAt,
+          JSON.stringify(coordinates),
+          bbox?.minLat ?? null,
+          bbox?.maxLat ?? null,
+          bbox?.minLng ?? null,
+          bbox?.maxLng ?? null,
+        ),
+      );
+    }
+
+    // D1 batch limit is generous, chunk by 25 for safe SQLite parameter counts
+    for (let i = 0; i < stmts.length; i += 25) {
+      await env.DB.batch(stmts.slice(i, i + 25));
+    }
+
+    return Response.json({
+      page,
+      fetched: rawActivities.length,
+      imported: stmts.length,
+      skippedNoGps,
+      hasMore: rawActivities.length >= perPage,
+      rateLimitUsage: listRes.headers.get('X-ReadRateLimit-Usage') || null,
+      rateLimitLimit: listRes.headers.get('X-ReadRateLimit-Limit') || null,
+    });
   }
 
   return Response.json({ error: 'Not found' }, { status: 404 });

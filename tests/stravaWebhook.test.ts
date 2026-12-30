@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { handleStravaWebhookRequest, mapStravaSport } from '../worker/strava';
+import { decodePolyline, handleStravaWebhookRequest, mapStravaSport } from '../worker/strava';
 
 describe('Strava webhook & sport mapping', () => {
   it('maps Strava sport types to bike / run / walk', () => {
@@ -67,5 +67,15 @@ describe('Strava webhook & sport mapping', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ received: true });
     expect(waitUntil).toHaveBeenCalledTimes(1);
+  });
+
+  it('decodes Google encoded polylines into GeoJSON [lng, lat] pairs', () => {
+    // Classic Google polyline example: (38.5, -120.2), (40.7, -120.95), (43.252, -126.453)
+    const pts = decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
+    expect(pts).toHaveLength(3);
+    expect(pts[0][0]).toBeCloseTo(-120.2, 4);
+    expect(pts[0][1]).toBeCloseTo(38.5, 4);
+    expect(pts[2][0]).toBeCloseTo(-126.453, 3);
+    expect(pts[2][1]).toBeCloseTo(43.252, 3);
   });
 });

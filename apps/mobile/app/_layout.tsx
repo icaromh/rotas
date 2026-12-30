@@ -199,7 +199,7 @@ export default function RootLayout() {
     const sub = AppState.addEventListener('change', (nextState) => {
       if (nextState !== 'active') return;
       const state = useMobileStore.getState();
-      if (!state.user || state.liveExplore) return;
+      if (!state.user || state.liveExplore || state.stravaBackfill.running) return;
       if (Date.now() - lastForegroundSyncRef.current < 25_000) return;
       lastForegroundSyncRef.current = Date.now();
       void syncCloudAndSummarize(state.activities);

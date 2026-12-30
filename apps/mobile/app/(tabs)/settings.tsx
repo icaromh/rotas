@@ -45,6 +45,7 @@ import {
 import { clearCachedCities, clearLocalActivities, saveLocalActivities } from '../../src/storage/db';
 import { clearCityStreetsTiles } from '../../modules/rotas-fog-tiles';
 import { getLastRouteDebugSnapshot } from '../../src/routing/mobilePlanner';
+import { startStravaBackfill, stopStravaBackfill } from '../../src/api/stravaBackfill';
 import { COLORS, RADIUS } from '../../src/theme/tokens';
 
 function formatSyncTimestamp(iso: string | null, lang: string): string | null {
@@ -113,6 +114,7 @@ export default function SettingsScreen() {
   const setPendingSyncCount = useMobileStore((s) => s.setPendingSyncCount);
   const lastCloudSyncAt = useMobileStore((s) => s.lastCloudSyncAt);
   const setLastCloudSyncAt = useMobileStore((s) => s.setLastCloudSyncAt);
+  const stravaBackfill = useMobileStore((s) => s.stravaBackfill);
   const clearRecentSearches = useMobileStore((s) => s.clearRecentSearches);
   const setCurrentCityBoundary = useMobileStore((s) => s.setCurrentCityBoundary);
   const showToast = useMobileStore((s) => s.showToast);
@@ -496,6 +498,50 @@ export default function SettingsScreen() {
                       </Pressable>
                     )}
                   </View>
+                  {stravaStatus.connected ? (
+                    stravaBackfill.running ? (
+                      <View style={styles.backfillCard}>
+                        <View style={styles.switchRow}>
+                          <View style={styles.loadingRow}>
+                            <ActivityIndicator size="small" color={COLORS.brandPrimary} />
+                            <Text style={styles.syncStatusPrimary}>
+                              {t('mobile.stravaBackfillRunning')}
+                            </Text>
+                          </View>
+                          <Pressable
+                            onPress={() => {
+                              void Haptics.selectionAsync();
+                              stopStravaBackfill();
+                            }}
+                            style={styles.backfillStopBtn}
+                          >
+                            <Text style={styles.backfillStopText}>{t('draw.cancel')}</Text>
+                          </Pressable>
+                        </View>
+                        <Text style={styles.syncStatusSub}>
+                          {t('mobile.stravaBackfillProgress', {
+                            imported: stravaBackfill.importedCount,
+                            batch: stravaBackfill.page,
+                          })}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={{ gap: 6 }}>
+                        <Pressable
+                          onPress={() => {
+                            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                            void startStravaBackfill();
+                          }}
+                          style={styles.secondaryBtn}
+                        >
+                          <Text style={styles.secondaryText}>{t('mobile.stravaBackfillBtn')}</Text>
+                        </Pressable>
+                        {stravaBackfill.error ? (
+                          <Text style={styles.dangerText}>{stravaBackfill.error}</Text>
+                        ) : null}
+                      </View>
+                    )
+                  ) : null}
                 </>
               ) : null}
             </>
@@ -1205,5 +1251,25 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.dangerSoft,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backfillCard: {
+    backgroundColor: COLORS.bgCanvas,
+    borderRadius: RADIUS.input,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 6,
+  },
+  backfillStopBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgSurfaceMuted,
+  },
+  backfillStopText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
   },
 });

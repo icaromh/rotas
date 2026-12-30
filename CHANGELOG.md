@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [2.52.0] - 2026-12-30
+### Added
+- **Gradual Strava Historical Backfill & Local Backup CLI (`worker/strava.ts`, `apps/mobile/src/api/stravaBackfill.ts`, `apps/mobile/app/(tabs)/settings.tsx`, `scripts/backup-strava.mjs`, `tests/stravaWebhook.test.ts`, locales)**:
+  - Added `POST /api/strava/backfill` using `summary_polyline` decoding (100 activities per 1 Strava read call, bulk-upserted into D1 with `429` rate-limit protection) so importing 2,000–3,000 historical activities uses only ~20–30 API reads.
+  - Added background **Import Strava history** runner with live batch/activity progress UI and Pause/Cancel control in **Settings → Account**, suppressing achievement/summary popups until the bulk import finishes.
+  - Added `pnpm run strava:backup` (`scripts/backup-strava.mjs`, supporting `STRAVA_ACCESS_TOKEN` or `--from-d1`) to save raw Strava payloads and Rotas-ready GeoJSON tracks to gitignored `.backups/strava/`.
+
 ## [2.51.0] - 2026-12-30
 ### Added
 - **Live Strava Webhook & Mobile Auto-Sync Summary (`worker/strava.ts`, `apps/mobile/src/api/client.ts`, `apps/mobile/app/(tabs)/settings.tsx`, `apps/mobile/app/_layout.tsx`, `apps/mobile/app/+native-intent.tsx`, locales)**:

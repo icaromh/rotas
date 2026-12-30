@@ -374,3 +374,52 @@ export async function disconnectStrava(): Promise<void> {
     throw new Error('Could not disconnect Strava.');
   }
 }
+
+export interface StravaBackfillPageResult {
+  page: number;
+  fetched: number;
+  imported: number;
+  skippedNoGps: number;
+  hasMore: boolean;
+  rateLimited?: boolean;
+  retryAfterSec?: number;
+  rateLimitUsage?: string | null;
+  rateLimitLimit?: string | null;
+  error?: string;
+}
+
+export async function runStravaBackfillPage(
+  page: number,
+  perPage = 100,
+): Promise<StravaBackfillPageResult> {
+  const res = await apiFetch('/api/strava/backfill', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ page, perPage }),
+  });
+  const data = (await res.json()) as Partial<StravaBackfillPageResult>;
+  if (res.status === 429) {
+    return {
+      page,
+      fetched: 0,
+      imported: 0,
+      skippedNoGps: 0,
+      hasMore: true,
+      rateLimited: true,
+      retryAfterSec: data.retryAfterSec ?? 900,
+      error: data.error || 'Strava rate limit reached.',
+    };
+  }
+  if (!res.ok) {
+    throw new Error(data.error || `Backfill failed (${res.status})`);
+  }
+  return {
+    page: data.page ?? page,
+    fetched: data.fetched ?? 0,
+    imported: data.imported ?? 0,
+    skippedNoGps: data.skippedNoGps ?? 0,
+    hasMore: Boolean(data.hasMore),
+    rateLimitUsage: data.rateLimitUsage ?? null,
+    rateLimitLimit: data.rateLimitLimit ?? null,
+  };
+}
