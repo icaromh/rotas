@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { ActivityOverlayMenu } from './ActivityOverlayMenu';
 import { AuthModal } from './AuthModal';
+import { LibraryModal } from './LibraryModal';
 import { MobileBottomNav } from './MobileBottomNav';
 import { useAppStore } from '../store/useAppStore';
 import { logoutUser } from '../api/auth';
@@ -32,6 +33,7 @@ export const TopNav: React.FC<Props> = ({
   const user = useAppStore((state) => state.user);
   const setUser = useAppStore((state) => state.setUser);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
@@ -105,6 +107,15 @@ export const TopNav: React.FC<Props> = ({
         </div>
 
         <div className="flex items-center gap-2 md:gap-3 shrink-0">
+          <button
+            type="button"
+            id="nav-library-btn"
+            onClick={() => setIsLibraryOpen(true)}
+            className="hidden md:inline-flex items-center gap-1.5 text-xs font-semibold text-ink hover:text-brand bg-surface hover:bg-surface-muted border border-border-subtle px-3 py-1.5 rounded-full transition-colors cursor-pointer"
+          >
+            {t('library.title')}
+          </button>
+
           <div className={hideLayersButton ? 'hidden' : undefined}>
             <ActivityOverlayMenu
               onPathsFetched={onStravaPathsFetched}
@@ -148,6 +159,16 @@ export const TopNav: React.FC<Props> = ({
                       {user.email}
                     </span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsUserMenuOpen(false);
+                      setIsLibraryOpen(true);
+                    }}
+                    className="text-left text-xs font-semibold text-ink hover:text-brand hover:bg-canvas px-2.5 py-2 rounded-lg transition-colors cursor-pointer"
+                  >
+                    {t('library.title')}
+                  </button>
                   <Link
                     to="/settings"
                     onClick={() => setIsUserMenuOpen(false)}
@@ -248,6 +269,7 @@ export const TopNav: React.FC<Props> = ({
 
       <MobileBottomNav />
       <AuthModal isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} />
+      {isLibraryOpen && <LibraryModal onClose={() => setIsLibraryOpen(false)} />}
     </>
   );
 };

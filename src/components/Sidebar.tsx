@@ -13,6 +13,7 @@ import {
 import { Button } from './ui/Button';
 import { ExportGpxButton } from './ExportGpxButton';
 import { encodeRoute } from '../utils/routeSharing';
+import { savePlannedRoute } from '../utils/savedRoutesStorage';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { usePostHog } from 'posthog-js/react';
@@ -61,6 +62,7 @@ export const Sidebar: React.FC<Props> = ({
   const setLiveExplore = useAppStore((state) => state.setLiveExplore);
   const [isTuneOpen, setIsTuneOpen] = useState(false);
   const [isMobileExpanded, setIsMobileExpanded] = useState(false);
+  const [savedPathSignature, setSavedPathSignature] = useState<string | null>(null);
   const { t } = useTranslation();
   const posthog = usePostHog();
   const navigate = useNavigate();
@@ -490,13 +492,42 @@ export const Sidebar: React.FC<Props> = ({
           </Button>
         </div>
 
-        {/* Matching Secondary Row: GPX + Share (expanded on mobile, always on desktop) */}
-        <div className={`${isMobileExpanded ? 'grid' : 'hidden md:grid'} grid-cols-2 gap-2`}>
+        {/* Matching Secondary Row: GPX + Save + Share (expanded on mobile, always on desktop) */}
+        <div
+          className={`${isMobileExpanded ? 'grid' : 'hidden md:grid'} ${
+            isSharedView ? 'grid-cols-1' : 'grid-cols-3'
+          } gap-2`}
+        >
           <ExportGpxButton
             path={currentPathData}
             variant="outline"
-            className="col-span-1 h-11 rounded-xl bg-white hover:bg-gray-50 border border-gray-200 text-gray-800 text-sm font-bold justify-center shadow-none"
+            className="col-span-1 h-11 rounded-xl bg-surface hover:bg-canvas border border-border-subtle text-ink text-xs font-bold justify-center shadow-none"
           />
+
+          {!isSharedView && (
+            <Button
+              id="save-route-btn"
+              onClick={() => {
+                if (currentPathData.length < 2) return;
+                const sig = `${currentPathData.length}:${currentDistanceKm.toFixed(2)}`;
+                savePlannedRoute({
+                  name: currentNeighborhoodName || t('sidebar.customRoute'),
+                  sport: sportMode,
+                  distanceKm: currentDistanceKm,
+                  newDistanceKm,
+                  path: currentPathData,
+                });
+                setSavedPathSignature(sig);
+              }}
+              variant="outline"
+              size="md"
+              className="col-span-1 h-11 rounded-xl bg-surface hover:bg-canvas border border-border-subtle text-ink text-xs font-bold justify-center shadow-none"
+            >
+              {savedPathSignature === `${currentPathData.length}:${currentDistanceKm.toFixed(2)}`
+                ? `✓ ${t('library.saved')}`
+                : t('library.save')}
+            </Button>
+          )}
 
           {!isSharedView && (
             <Button
@@ -504,9 +535,9 @@ export const Sidebar: React.FC<Props> = ({
               onClick={handleShare}
               variant="outline"
               size="md"
-              className="col-span-1 h-11 rounded-xl bg-white hover:bg-gray-50 border border-gray-200 text-gray-800 text-sm font-bold justify-center shadow-none"
+              className="col-span-1 h-11 rounded-xl bg-surface hover:bg-canvas border border-border-subtle text-ink text-xs font-bold justify-center shadow-none"
             >
-              <ShareIcon size={15} className="text-gray-600" />
+              <ShareIcon size={14} className="text-ink-secondary" />
               {t('sidebar.actions.share')}
             </Button>
           )}
