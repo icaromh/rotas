@@ -941,6 +941,35 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       };
     }, [activeRoute]);
 
+    const liveTrailGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
+      if (liveTrail.length === 0) return { type: 'FeatureCollection', features: [] };
+      const coords: [number, number][] = liveTrail.map((p) => [p.lng, p.lat]);
+      if (livePosition) {
+        const last = coords[coords.length - 1];
+        if (
+          !last ||
+          Math.abs(last[0] - livePosition.lng) > 1e-6 ||
+          Math.abs(last[1] - livePosition.lat) > 1e-6
+        ) {
+          coords.push([livePosition.lng, livePosition.lat]);
+        }
+      }
+      if (coords.length < 2) return { type: 'FeatureCollection', features: [] };
+      return {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: {},
+            geometry: {
+              type: 'LineString',
+              coordinates: coords,
+            },
+          },
+        ],
+      };
+    }, [liveTrail, livePosition]);
+
     const routeArrowsGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
       if (activeRoute.length < 2) return { type: 'FeatureCollection', features: [] };
       const features: GeoJSON.Feature[] = [];
@@ -1449,6 +1478,57 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
                   'line-color': '#86efac',
                   'line-width': 5,
                   'line-opacity': 0.65,
+                }}
+                layout={{
+                  'line-cap': 'round',
+                  'line-join': 'round',
+                }}
+              />
+            </GeoJSONSource>
+          )}
+
+          {!useSkiaFog && (
+            <GeoJSONSource id="live-trail" data={liveTrailGeoJson}>
+              <Layer
+                id="live-trail-casing"
+                type="line"
+                paint={{
+                  'line-color': '#ffffff',
+                  'line-width': [
+                    'interpolate',
+                    ['exponential', 1.6],
+                    ['zoom'],
+                    12,
+                    6,
+                    15,
+                    8.5,
+                    18,
+                    12,
+                  ],
+                  'line-opacity': 0.92,
+                }}
+                layout={{
+                  'line-cap': 'round',
+                  'line-join': 'round',
+                }}
+              />
+              <Layer
+                id="live-trail-line"
+                type="line"
+                paint={{
+                  'line-color': '#16a34a',
+                  'line-width': [
+                    'interpolate',
+                    ['exponential', 1.6],
+                    ['zoom'],
+                    12,
+                    3.5,
+                    15,
+                    5,
+                    18,
+                    7.5,
+                  ],
+                  'line-opacity': 0.98,
                 }}
                 layout={{
                   'line-cap': 'round',

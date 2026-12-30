@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.47.1] - 2026-12-30
+### Added
+- **Live Recording GPS Breadcrumb Track (`apps/mobile/src/map/RotasMap.tsx`)**:
+  - Rendered the active recording's `liveTrail` directly on MapLibre (`live-trail-casing` + `live-trail-line`, emerald `#16a34a` with crisp white halo connected seamlessly to the current GPS dot) so you can see the exact path you've already walked/run/ridden in real time while recording.
+
 ## [2.47.0] - 2026-12-30
 ### Added
 - **iOS Share `.gpx` File With Rotas (`apps/mobile/app.config.ts`, `apps/mobile/ios/Rotas/Info.plist`, `apps/mobile/app/_layout.tsx`, locales)**:
