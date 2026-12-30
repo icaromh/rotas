@@ -518,6 +518,10 @@
     "maxLevel": "¡Maestría máxima alcanzada!",
     "celebrationSubtitle": "¡Alcanzaste {{milestone}} y desbloqueaste {{tier}} Nv.{{level}}!",
     "inspectNext": "{{current}} / {{target}} para el Nv.{{nextLevel}}",
+    "newUnlockEyebrow": "Nueva insignia desbloqueada",
+    "continueCta": "Continuar",
+    "nextBadgeCta": "Siguiente insignia",
+    "howItWorksTitle": "Cómo funciona",
     "tiers": {
       "locked": "Bloqueado",
       "bronze": "Bronce",
