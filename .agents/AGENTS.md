@@ -20,7 +20,7 @@
 
 Before working on mobile iOS, maps/Skia, React hooks, mascot assets, or UI copy, read the detailed guides:
 
-- `docs/AGENT_GUIDE_MOBILE_IOS.md` — Expo SDK 58 / iOS Release builds under pnpm, native 120 Hz Fog of War tiles (`RotasFogTiles`), MapLibre Fabric layering, Overture Maps + contract tests, auth persistence, and deploying to `IcoPhone`.
+- `docs/AGENT_GUIDE_MOBILE_IOS.md` — Expo SDK 58 / iOS Release builds under pnpm, native 120 Hz Fog of War tiles (`RotasFogTiles`), MapLibre Fabric layering, Overture Maps + contract tests, deploying to `IcoPhone`, and iOS Simulator Debug builds + screenshot capture.
 - `docs/AGENT_GUIDE_NATIVE_UI_AND_STYLE.md` — Native-first iOS UI rules (no fake drag handles/JS mimics), Liquid Glass `NativeTabs` & `GlassSurface` safe insets, contrast over Fog of War, and brand design tokens.
 - `docs/AGENT_GUIDE_CODE_QUALITY_AND_UX.md` — `oxlint`/`oxfmt` pre-commit checks, `useEffect` safety rules, Sentence Case copy, async button feedback, Fog of War hierarchy, Live/Record, and Analytics standards.
 - `docs/AGENT_GUIDE_MASCOT.md` — Visual Bible, prompt templates, React Native/Expo animation specs, and QA checklist for the official rotas.cc Siamese cat mascot.

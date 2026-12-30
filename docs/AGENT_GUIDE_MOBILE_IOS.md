@@ -94,3 +94,40 @@ Files: `apps/mobile/modules/rotas-fog-tiles/ios/RotasFogTilesModule.swift`, `app
   xcrun devicectl device process launch --device 00008120-001E31A811E0201E com.icaromh.rotas
   ```
 - If `devicectl` fails because the device is locked, ask the user to unlock the iPhone and re-run only the `install` + `launch` commands.
+
+---
+
+## 6. iOS Simulator Debug Builds & Capturing Screenshots
+
+Only run Simulator builds/screenshots when the user explicitly requests it (see the **No Unsolicited Mobile Builds** rule in `.agents/AGENTS.md`).
+
+1. **Check the booted simulator UDID & start Metro:**
+   ```bash
+   xcrun simctl list devices booted
+   cd apps/mobile && npx expo start --dev-client --port 8081
+   ```
+2. **Build & install the Debug Simulator app via `xcodebuild` (do NOT use `npx expo run:ios`):**
+   - `npx expo run:ios` fails on machines with Zepp OS Simulator installed (`com.zeppos.simulator`). Build directly with `xcodebuild` using the booted simulator UDID and a dedicated `-derivedDataPath` (`build-sim`, which caches subsequent builds):
+   ```bash
+   cd apps/mobile/ios && \
+   xcodebuild -workspace Rotas.xcworkspace -scheme Rotas -configuration Debug \
+     -destination 'id=<BOOTED_SIM_UDID>' \
+     -derivedDataPath /Users/icaromh/dev/rotas/apps/mobile/ios/build-sim build && \
+   xcrun simctl install booted /Users/icaromh/dev/rotas/apps/mobile/ios/build-sim/Build/Products/Debug-iphonesimulator/Rotas.app
+   ```
+   *(Skip `xcodebuild` if the Debug build is already installed and only JS/TSX changed — Metro Fast Refresh picks up JS edits automatically.)*
+3. **Avoid `xcrun simctl openurl` for navigation:**
+   - `simctl openurl` triggers an interactive iOS `"Open in Rotas?"` system alert that blocks the screen.
+   - To jump directly to a specific tab or modal for a screenshot without GUI clicking:
+     - Temporarily add a `useEffect` in `apps/mobile/app/(tabs)/live.tsx` calling `router.navigate('/analytics')` (since `NativeTabs` always starts on the first trigger).
+     - For nested iOS `pageSheet` modals (e.g. `QuestsAndBadgesModal` → `xpGuideOpen`), wait **~600 ms** after the parent modal mounts before setting the child modal state to `true` (opening both simultaneously drops the second sheet on iOS).
+     - For scrolled sections, call `scrollViewRef.current?.scrollTo({ y: ..., animated: false })` after ~1200 ms.
+4. **Launch, capture, and immediately revert temporary navigation edits:**
+   ```bash
+   xcrun simctl terminate booted com.icaromh.rotas 2>/dev/null || true
+   xcrun simctl launch booted com.icaromh.rotas
+   sleep 8
+   xcrun simctl io booted screenshot /tmp/sim_screenshot.png
+   git checkout -- apps/mobile/app/\(tabs\)/live.tsx apps/mobile/app/\(tabs\)/analytics.tsx apps/mobile/src/components/QuestsAndBadgesModal.tsx
+   ```
+   - Stop the Metro background process when finished.
