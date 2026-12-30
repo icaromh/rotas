@@ -437,11 +437,41 @@ export async function handleStravaAuthRequest(
       )
       .run();
 
-    const dest =
-      platform === 'mobile'
-        ? 'rotas://settings?strava=connected'
-        : `${url.origin}/?strava=connected`;
-    return Response.redirect(dest, 302);
+    if (platform === 'mobile') {
+      const deepLink = 'rotas://settings?strava=connected';
+      const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Strava connected — Rotas</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #F7F4EE; color: #1C1B18; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 24px; text-align: center; }
+    .card { background: #FFFFFF; border: 1px solid #E6E0D6; border-radius: 16px; padding: 28px 24px; max-width: 340px; width: 100%; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { font-size: 14px; color: #66625A; margin: 0 0 20px; }
+    a.btn { display: inline-block; background: #3F5E45; color: #FFFFFF; text-decoration: none; font-weight: 700; font-size: 15px; padding: 12px 24px; border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Strava connected!</h1>
+    <p>New rides, runs, and walks will now sync automatically to Rotas.</p>
+    <a class="btn" href="${deepLink}">Open Rotas</a>
+  </div>
+  <script>window.location.replace(${JSON.stringify(deepLink)});</script>
+</body>
+</html>`;
+      return new Response(html, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+
+    return Response.redirect(`${url.origin}/?strava=connected`, 302);
   }
 
   if (pathname === '/api/strava/disconnect' && request.method === 'POST') {

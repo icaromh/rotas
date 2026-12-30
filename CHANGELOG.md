@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.52.1] - 2026-12-30
+### Fixed
+- **Strava OAuth Browser Callback Routing (`wrangler.jsonc`, `worker/strava.ts`)**:
+  - Added `"run_worker_first": ["/api/*"]` to Cloudflare Workers `assets` config so browser `Accept: text/html` navigations to `/api/strava/callback` always execute the Worker instead of falling back to the SPA `index.html`.
+  - Upgraded the mobile `/api/strava/callback` response to return a clean auto-redirecting HTML confirmation page with a fallback **Open Rotas** deep-link button (`rotas://settings?strava=connected`).
+
 ## [2.52.0] - 2026-12-30
 ### Added
 - **Gradual Strava Historical Backfill & Local Backup CLI (`worker/strava.ts`, `apps/mobile/src/api/stravaBackfill.ts`, `apps/mobile/app/(tabs)/settings.tsx`, `scripts/backup-strava.mjs`, `tests/stravaWebhook.test.ts`, locales)**:
