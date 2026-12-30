@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+### Changed
+- **Field Atlas Medallions & Redesigned Badge Celebration / Inspection UI (`apps/mobile/src/components/MasteryMedal.tsx`, `apps/mobile/src/utils/medalGeometry.ts`, `apps/mobile/src/components/BadgeCelebrationModal.tsx`, `apps/mobile/src/components/QuestsAndBadgesModal.tsx`, `apps/mobile/src/components/SyncSummaryModal.tsx`, `apps/mobile/src/utils/achievements.ts`, locales)**:
+  - Built a reusable GPU-rendered Skia `<MasteryMedal />` with tier-evolving Field Atlas silhouettes (dashed parchment stamp for **Locked**, hammered stitched coin for **Bronze**, faceted compass octagon for **Silver**, 16-scallop cartographer wax seal for **Gold**, heraldic diamond shield for **Platinum**, and 12-point obsidian & 24k gold compass rosette for **Legend**).
+  - Split `BadgeCelebrationModal` into two purpose-built experiences aligned with `tokens.ts`: a full-screen warm-ink (`#1C1B18`) unlock celebration with subtle Skia topographic contour rings and a bottom pill CTA (`Next badge` / `Continue`), and a native swipe-to-dismiss iOS `pageSheet` on warm paper (`#F7F4EE`) for badge inspection with a 5-tier medallion silhouette stepper and header-docked navigation.
+  - Upgraded the **Badges** tab in `QuestsAndBadgesModal` to a 2-column Collector's Medal Grid (replacing the dimmed `0.65` maxed-row opacity with a warm gold `Max` seal) and updated `SyncSummaryModal` unlocked badge rows to display tier-accurate mini medallions.
 
 ## [2.56.0] - 2026-12-30
 ### Added

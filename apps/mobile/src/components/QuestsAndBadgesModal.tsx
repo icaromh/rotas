@@ -24,6 +24,7 @@ import {
 } from '@rotas/core';
 import type { StoredCatEncounterRow } from '../storage/db';
 import { getTierVisuals, type MasteryBadge, type ProgressStats } from '../utils/achievements';
+import { MasteryMedal } from './MasteryMedal';
 import type { RecentActivityImpact } from '../utils/cityProgressUpdater';
 import {
   computeQuests,
@@ -130,14 +131,13 @@ const QuestRow: React.FC<{
   );
 };
 
-const BadgeRow: React.FC<{
+const BadgeGridCard: React.FC<{
   badge: MasteryBadge;
   title: string;
-  description: string;
   tierLabel: string;
   maxLabel: string;
   onPress: () => void;
-}> = ({ badge, title, description, tierLabel, maxLabel, onPress }) => {
+}> = ({ badge, title, tierLabel, maxLabel, onPress }) => {
   const visuals = getTierVisuals(badge.tier);
   const isMaxed = badge.nextThreshold === null;
   const pct = Math.round(badge.progress * 100);
@@ -146,45 +146,66 @@ const BadgeRow: React.FC<{
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
-        styles.badgeRowCard,
-        isMaxed && styles.badgeRowMaxed,
+        styles.badgeGridCard,
+        badge.unlocked && { borderColor: visuals.softBorder },
+        isMaxed && styles.badgeGridCardMaxed,
         pressed && styles.badgeRowPressed,
       ]}
     >
-      <View
-        style={[
-          styles.badgeOuterRing,
-          {
-            borderColor: badge.unlocked ? visuals.bg : COLORS.borderSubtle,
-            backgroundColor: badge.unlocked ? visuals.bg : COLORS.bgIconNeutral,
-          },
-        ]}
-      >
-        <Ionicons
-          name={badge.icon}
-          size={18}
-          color={badge.unlocked ? visuals.text : COLORS.textSecondary}
-        />
-      </View>
-
-      <View style={styles.badgeRowCenter}>
-        <View style={styles.badgeRowTopLine}>
+      {/* Top row: Tier badge pill (or prestigious gold Max seal) */}
+      <View style={styles.badgeGridHeader}>
+        <View
+          style={[
+            styles.badgeGridTierPill,
+            {
+              backgroundColor: badge.unlocked ? visuals.softBg : COLORS.bgSurfaceMuted,
+              borderColor: badge.unlocked ? visuals.softBorder : COLORS.borderSubtle,
+            },
+          ]}
+        >
           <Text
-            style={[styles.rowTitle, { flex: 1 }, !badge.unlocked && styles.rowTitleLocked]}
+            style={[
+              styles.badgeGridTierText,
+              { color: badge.unlocked ? visuals.inkText : COLORS.textTertiary },
+            ]}
             numberOfLines={1}
           >
-            {title}
-          </Text>
-          <Text
-            style={[styles.badgeTierMeta, badge.unlocked && { color: visuals.accent }]}
-            numberOfLines={1}
-          >
-            {tierLabel} · Lv.{badge.level}
+            {tierLabel}
           </Text>
         </View>
 
-        <Text style={styles.rowDesc} numberOfLines={2}>
-          {description}
+        {isMaxed ? (
+          <View style={styles.badgeMaxSeal}>
+            <Ionicons name="sparkles" size={10} color={COLORS.rewardGoldText} />
+            <Text style={styles.badgeMaxSealText} numberOfLines={1}>
+              {maxLabel}
+            </Text>
+          </View>
+        ) : (
+          <Text style={styles.badgeGridPct} numberOfLines={1}>
+            {pct}%
+          </Text>
+        )}
+      </View>
+
+      {/* Center Field Atlas Medallion */}
+      <View style={styles.badgeGridMedalWrap}>
+        <MasteryMedal
+          tier={badge.tier}
+          icon={badge.icon}
+          level={badge.level}
+          size={66}
+          showLevelBadge={badge.unlocked}
+        />
+      </View>
+
+      {/* Title + progress bar + metric */}
+      <View style={styles.badgeGridFooter}>
+        <Text
+          style={[styles.badgeGridTitle, !badge.unlocked && styles.rowTitleLocked]}
+          numberOfLines={1}
+        >
+          {title}
         </Text>
 
         <View style={styles.thinBarTrack}>
@@ -193,26 +214,27 @@ const BadgeRow: React.FC<{
               styles.thinBarFill,
               {
                 width: `${pct}%`,
-                backgroundColor: badge.unlocked ? visuals.bgInner : COLORS.textTertiary,
+                backgroundColor: badge.unlocked ? visuals.metalMid : COLORS.textTertiary,
               },
             ]}
           />
         </View>
 
-        <View style={styles.badgeRowBottomLine}>
-          <Text style={styles.rowMeta} numberOfLines={1}>
-            {isMaxed ? badge.currentText : `${badge.currentText} / ${badge.targetText}`}
-          </Text>
-          <Text style={styles.badgeRowPct} numberOfLines={1}>
-            {isMaxed ? maxLabel : `${pct}%`}
-          </Text>
-        </View>
+        <Text style={styles.badgeGridMeta} numberOfLines={1}>
+          {isMaxed ? badge.currentText : `${badge.currentText} / ${badge.targetText}`}
+        </Text>
       </View>
-
-      <Ionicons name="chevron-forward" size={16} color={COLORS.textTertiary} />
     </Pressable>
   );
 };
+
+function chunkPairs<T>(items: T[]): Array<[T, T | null]> {
+  const pairs: Array<[T, T | null]> = [];
+  for (let i = 0; i < items.length; i += 2) {
+    pairs.push([items[i], items[i + 1] ?? null]);
+  }
+  return pairs;
+}
 
 const EncounterCoin: React.FC<{
   name: string;
@@ -410,20 +432,39 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
 
   const resetLabel = formatResetCountdown(activeScope, nowTick);
 
-  const renderBadgeRow = (badge: MasteryBadge) => (
-    <BadgeRow
-      key={badge.id}
-      badge={badge}
-      title={t(`progress.mastery.${badge.id}`)}
-      description={t(`progress.masteryDesc.${badge.id}`)}
-      tierLabel={t(`progress.tiers.${badge.tier}`)}
-      maxLabel={t('quests.maxTag')}
-      onPress={() => {
-        void Haptics.selectionAsync();
-        const originalIdx = badgeIndexById.get(badge.id) ?? 0;
-        onSelectBadge(originalIdx);
-      }}
-    />
+  const renderBadgeGrid = (badges: MasteryBadge[]) => (
+    <View style={styles.badgeGrid}>
+      {chunkPairs(badges).map(([left, right]) => (
+        <View key={left.id} style={styles.badgeGridRow}>
+          <BadgeGridCard
+            badge={left}
+            title={t(`progress.mastery.${left.id}`)}
+            tierLabel={t(`progress.tiers.${left.tier}`)}
+            maxLabel={t('quests.maxTag')}
+            onPress={() => {
+              void Haptics.selectionAsync();
+              const originalIdx = badgeIndexById.get(left.id) ?? 0;
+              onSelectBadge(originalIdx);
+            }}
+          />
+          {right ? (
+            <BadgeGridCard
+              badge={right}
+              title={t(`progress.mastery.${right.id}`)}
+              tierLabel={t(`progress.tiers.${right.tier}`)}
+              maxLabel={t('quests.maxTag')}
+              onPress={() => {
+                void Haptics.selectionAsync();
+                const originalIdx = badgeIndexById.get(right.id) ?? 0;
+                onSelectBadge(originalIdx);
+              }}
+            />
+          ) : (
+            <View style={{ flex: 1 }} />
+          )}
+        </View>
+      ))}
+    </View>
   );
 
   return (
@@ -637,14 +678,14 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
                 showSplitSections ? (
                   <>
                     <Text style={styles.eyebrow}>{t('quests.inProgressSection')}</Text>
-                    <View style={styles.listStack}>{inProgressBadges.map(renderBadgeRow)}</View>
+                    {renderBadgeGrid(inProgressBadges)}
                     <Text style={[styles.eyebrow, { marginTop: 12 }]}>
                       {t('quests.maxedSection')}
                     </Text>
-                    <View style={styles.listStack}>{maxedBadges.map(renderBadgeRow)}</View>
+                    {renderBadgeGrid(maxedBadges)}
                   </>
                 ) : (
-                  <View style={styles.listStack}>{filteredBadges.map(renderBadgeRow)}</View>
+                  renderBadgeGrid(filteredBadges)
                 )
               ) : (
                 <View style={styles.emptyCard}>
@@ -1605,58 +1646,88 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: COLORS.textTertiary,
   },
-  badgeRowCard: {
+  badgeGrid: {
+    gap: 10,
+  },
+  badgeGridRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+    gap: 10,
+  },
+  badgeGridCard: {
+    flex: 1,
     backgroundColor: COLORS.bgSurface,
-    borderRadius: RADIUS.row,
+    borderRadius: RADIUS.card,
     paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingTop: 10,
+    paddingBottom: 12,
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
+    gap: 8,
   },
-  badgeRowMaxed: {
-    opacity: 0.65,
+  badgeGridCardMaxed: {
+    borderColor: '#E5C77B',
+    backgroundColor: '#FFFDF8',
   },
   badgeRowPressed: {
     backgroundColor: COLORS.bgCanvas,
   },
-  badgeOuterRing: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 1.5,
+  badgeGridHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  badgeGridTierPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+  },
+  badgeGridTierText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  badgeMaxSeal: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.rewardGoldSoft,
+  },
+  badgeMaxSealText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: COLORS.rewardGoldText,
+  },
+  badgeGridPct: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  badgeGridMedalWrap: {
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 2,
   },
-  badgeRowCenter: {
-    flex: 1,
-    gap: 5,
-  },
-  badgeRowTopLine: {
-    flexDirection: 'row',
+  badgeGridFooter: {
+    gap: 6,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
   },
-  badgeTierMeta: {
-    fontSize: 12,
+  badgeGridTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    textAlign: 'center',
+  },
+  badgeGridMeta: {
+    fontSize: 11,
     fontWeight: '600',
     color: COLORS.textSecondary,
     fontVariant: ['tabular-nums'],
-  },
-  badgeRowBottomLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  badgeRowPct: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
-    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
   },
   emptyCard: {
     backgroundColor: COLORS.bgSurface,

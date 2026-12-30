@@ -92,6 +92,14 @@ export interface TierVisuals {
   glow: string;
   accent: string;
   text: string;
+  metalLight: string;
+  metalMid: string;
+  metalDark: string;
+  rimLight: string;
+  rimDark: string;
+  softBg: string;
+  softBorder: string;
+  inkText: string;
 }
 
 export function getTierVisuals(tier: MasteryTier): TierVisuals {
@@ -99,56 +107,104 @@ export function getTierVisuals(tier: MasteryTier): TierVisuals {
     case 'bronze':
       return {
         bg: '#A97142',
-        bgInner: '#A97142',
+        bgInner: '#8E5A31',
         border: '#D6B08E',
         glow: 'rgba(169, 113, 66, 0.35)',
         accent: '#A97142',
         text: '#FFFFFF',
+        metalLight: '#D4A173',
+        metalMid: '#A97142',
+        metalDark: '#734723',
+        rimLight: '#EAD0B5',
+        rimDark: '#693F1E',
+        softBg: '#F7EFE7',
+        softBorder: '#E5CEB8',
+        inkText: '#7C4F29',
       };
     case 'silver':
       return {
         bg: '#7E8B99',
-        bgInner: '#7E8B99',
+        bgInner: '#687583',
         border: '#CBD4DE',
         glow: 'rgba(126, 139, 153, 0.35)',
         accent: '#7E8B99',
         text: '#FFFFFF',
+        metalLight: '#C5CFD9',
+        metalMid: '#8693A1',
+        metalDark: '#566270',
+        rimLight: '#E4EAF0',
+        rimDark: '#4D5865',
+        softBg: '#EFF2F5',
+        softBorder: '#D4DCE4',
+        inkText: '#495461',
       };
     case 'gold':
       return {
         bg: '#D99B26',
-        bgInner: '#D99B26',
+        bgInner: '#BE8318',
         border: '#F0D28A',
-        glow: 'rgba(217, 155, 38, 0.4)',
+        glow: 'rgba(217, 155, 38, 0.42)',
         accent: '#D99B26',
         text: '#FFFFFF',
+        metalLight: '#F6D377',
+        metalMid: '#D99B26',
+        metalDark: '#9A680E',
+        rimLight: '#FCE8B2',
+        rimDark: '#8B5D0C',
+        softBg: '#FAF0DA',
+        softBorder: '#ECD49A',
+        inkText: '#8C6212',
       };
     case 'platinum':
       return {
         bg: '#4B8FB3',
-        bgInner: '#4B8FB3',
+        bgInner: '#3A799B',
         border: '#A7D0E6',
-        glow: 'rgba(75, 143, 179, 0.4)',
+        glow: 'rgba(75, 143, 179, 0.42)',
         accent: '#4B8FB3',
         text: '#FFFFFF',
+        metalLight: '#9AD0EA',
+        metalMid: '#4B8FB3',
+        metalDark: '#2A5E7C',
+        rimLight: '#D4ECF8',
+        rimDark: '#24526D',
+        softBg: '#EBF4F9',
+        softBorder: '#BFDCEC',
+        inkText: '#2A5E7C',
       };
     case 'legend':
       return {
         bg: '#1C1B18',
-        bgInner: '#1C1B18',
+        bgInner: '#141311',
         border: '#D99B26',
-        glow: 'rgba(217, 155, 38, 0.45)',
+        glow: 'rgba(217, 155, 38, 0.5)',
         accent: '#D99B26',
         text: '#FAF0DA',
+        metalLight: '#36332E',
+        metalMid: '#1C1B18',
+        metalDark: '#0D0C0B',
+        rimLight: '#F6D377',
+        rimDark: '#9A680E',
+        softBg: '#F4EEE1',
+        softBorder: '#DFC58A',
+        inkText: '#1C1B18',
       };
     default:
       return {
         bg: '#EFEAE0',
-        bgInner: '#9A948A',
-        border: '#E6E0D6',
-        glow: 'rgba(154, 148, 138, 0.2)',
+        bgInner: '#E4DDD0',
+        border: '#D6CFC2',
+        glow: 'rgba(154, 148, 138, 0.18)',
         accent: '#9A948A',
-        text: '#66625A',
+        text: '#7A746B',
+        metalLight: '#F4F0E7',
+        metalMid: '#EAE4D8',
+        metalDark: '#DDD6C8',
+        rimLight: '#D8D1C4',
+        rimDark: '#C8C0B2',
+        softBg: '#F2EDE4',
+        softBorder: '#E6E0D6',
+        inkText: '#66625A',
       };
   }
 }

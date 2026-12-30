@@ -8,6 +8,7 @@ import { getTierVisuals } from '../utils/achievements';
 import type { CatId } from '../utils/catEncounters';
 import { BadgeCelebrationModal, levelUpsToSlides } from './BadgeCelebrationModal';
 import { CatEncounterModal } from './CatEncounterModal';
+import { MasteryMedal } from './MasteryMedal';
 import { useMobileStore } from '../store/useMobileStore';
 
 const CAPPUCCINO_IMG = require('../../assets/mascot/splash-mascot.png');
@@ -235,12 +236,25 @@ export function SyncSummaryModal({
                     <Pressable
                       key={`${u.id}-${u.level}`}
                       onPress={() => setCelebrationIdx(idx)}
-                      style={[styles.badgeChip, { borderColor: visuals.border }]}
+                      style={({ pressed }) => [
+                        styles.badgeChip,
+                        {
+                          backgroundColor: visuals.softBg,
+                          borderColor: visuals.softBorder,
+                        },
+                        pressed && styles.btnPressed,
+                      ]}
                     >
-                      <Ionicons name={u.icon} size={16} color={visuals.bg} />
-                      <Text style={styles.badgeChipText}>
-                        {t(`progress.mastery.${u.id}`)} · Lv.{u.level}
-                      </Text>
+                      <MasteryMedal tier={u.tier} icon={u.icon} size={32} />
+                      <View style={styles.badgeChipBody}>
+                        <Text style={[styles.badgeChipText, { color: visuals.inkText }]}>
+                          {t(`progress.mastery.${u.id}`)}
+                        </Text>
+                        <Text style={[styles.badgeChipSub, { color: visuals.inkText }]}>
+                          {t(`progress.tiers.${u.tier}`)} · Lv.{u.level}
+                        </Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={14} color={visuals.inkText} />
                     </Pressable>
                   );
                 })}
@@ -489,25 +503,30 @@ const styles = StyleSheet.create({
     color: '#4a6b46',
   },
   badgeWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
   },
   badgeChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#fff7ed',
+    gap: 10,
     borderWidth: 1,
-    borderColor: '#fed7aa',
-    borderRadius: 999,
+    borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 10,
+  },
+  badgeChipBody: {
+    flex: 1,
+    gap: 1,
   },
   badgeChipText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#9a3412',
+  },
+  badgeChipSub: {
+    fontSize: 12,
+    fontWeight: '600',
+    opacity: 0.78,
+    fontVariant: ['tabular-nums'],
   },
   footer: {
     paddingHorizontal: 20,

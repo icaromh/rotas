@@ -518,6 +518,10 @@
     "maxLevel": "Maestria máxima alcançada!",
     "celebrationSubtitle": "Você atingiu {{milestone}} e alcançou {{tier}} Nv.{{level}}!",
     "inspectNext": "{{current}} / {{target}} para o Nv.{{nextLevel}}",
+    "newUnlockEyebrow": "Nova medalha desbloqueada",
+    "continueCta": "Continuar",
+    "nextBadgeCta": "Próxima medalha",
+    "howItWorksTitle": "Como funciona",
     "tiers": {
       "locked": "Bloqueado",
       "bronze": "Bronze",
