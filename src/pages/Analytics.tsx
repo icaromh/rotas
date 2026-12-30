@@ -5,9 +5,27 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useTranslation } from 'react-i18next';
 import { TopNav } from '../components/TopNav';
 import { Button } from '../components/ui/Button';
+import { QuestsAndBadgesModal } from '../components/QuestsAndBadgesModal';
 import { useAppStore } from '../store/useAppStore';
 import { getEffectiveMapTheme } from '../utils/mapThemes';
 import { getMapLibreStyle } from '../map/styles';
+import {
+  computeProgressStats,
+  computeQuests,
+  computeUnifiedXp,
+  groupCitiesByCountry,
+  isValidCountryCode,
+  resolveLevelFromXp,
+  type LocalActivity,
+  type QuestItem,
+} from '@rotas/core';
+import {
+  fetchCloudGamificationState,
+  loadLocalGamificationState,
+  saveCloudGamificationState,
+  saveLocalGamificationState,
+  type WebGamificationState,
+} from '../api/gamification';
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
@@ -71,8 +89,48 @@ function getCityPct(item: DivisionProgress): number {
   return item.totalMeters > 0 ? (item.coveredMeters / item.totalMeters) * 100 : 0;
 }
 
+function countryCodeToFlag(code: string): string {
+  const upper = code.trim().toUpperCase();
+  if (upper.length !== 2) return '🌍';
+  return String.fromCodePoint(...Array.from(upper, (c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+}
+
+function formatCountryLabel(code: string, locale: string): string {
+  try {
+    const display = new Intl.DisplayNames([locale], { type: 'region' });
+    return display.of(code.toUpperCase()) || code.toUpperCase();
+  } catch {
+    return code.toUpperCase();
+  }
+}
+
+function featureCollectionToLocalActivities(fc: ActivityFeatureCollection | null): LocalActivity[] {
+  if (!fc?.features?.length) return [];
+  const out: LocalActivity[] = [];
+  for (let i = 0; i < fc.features.length; i++) {
+    const f = fc.features[i];
+    if (f.geometry?.type !== 'LineString' || !Array.isArray(f.geometry.coordinates)) continue;
+    const props = (f.properties ?? {}) as Record<string, unknown>;
+    const sportRaw = String(props.sport ?? 'walk').toLowerCase();
+    const sport: LocalActivity['sport'] =
+      sportRaw === 'bike' || sportRaw === 'cycling' || sportRaw === 'ride'
+        ? 'bike'
+        : sportRaw === 'run' || sportRaw === 'running'
+          ? 'run'
+          : 'walk';
+    out.push({
+      id: String(props.id ?? `act-${i}`),
+      name: String(props.name ?? 'Activity'),
+      sport,
+      coordinates: f.geometry.coordinates as [number, number][],
+      importedAt: String(props.importedAt ?? props.startedAt ?? new Date().toISOString()),
+    });
+  }
+  return out;
+}
+
 export const Analytics: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useAppStore((state) => state.user);
 
   const [stravaPaths, setStravaPaths] = useState<ActivityFeatureCollection | null>(null);
@@ -87,6 +145,11 @@ export const Analytics: React.FC = () => {
   const [isScanning, setIsScanning] = useState(false);
   const [scanStatus, setScanStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [gamification, setGamification] = useState<WebGamificationState>(() =>
+    loadLocalGamificationState(),
+  );
+  const [isQuestsOpen, setIsQuestsOpen] = useState(false);
+  const [questsInitialTab, setQuestsInitialTab] = useState<'daily' | 'weekly' | 'badges'>('daily');
 
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<maplibregl.Map | null>(null);
@@ -505,6 +568,7 @@ export const Analytics: React.FC = () => {
       divisionName: city.name,
       subtype: 'city',
       sport: mode,
+      country: city.country,
       totalMeters: res.totalMeters,
       coveredMeters: res.coveredMeters,
       geometry: city.geometry,
@@ -698,11 +762,220 @@ export const Analytics: React.FC = () => {
   };
 
   useEffect(() => {
+    let cancelled = false;
+    if (!user) return;
+    void fetchCloudGamificationState().then((cloud) => {
+      if (cancelled || !cloud) return;
+      setGamification((local) => {
+        const mergedKeys = Array.from(
+          new Set([...Object.keys(local.claimedQuests), ...Object.keys(cloud.claimedQuests)]),
+        );
+        const claimedQuests: Record<string, string[]> = {};
+        for (const k of mergedKeys) {
+          claimedQuests[k] = Array.from(
+            new Set([...(local.claimedQuests[k] ?? []), ...(cloud.claimedQuests[k] ?? [])]),
+          );
+        }
+        const merged: WebGamificationState = {
+          questXp: Math.max(local.questXp, cloud.questXp),
+          claimedQuests,
+          streakFreezes: Math.max(local.streakFreezes, cloud.streakFreezes),
+          updatedAt: cloud.updatedAt ?? local.updatedAt,
+        };
+        saveLocalGamificationState(merged);
+        return merged;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const localActivities = useMemo(
+    () => featureCollectionToLocalActivities(stravaPaths),
+    [stravaPaths],
+  );
+
+  const progressStats = useMemo(
+    () => computeProgressStats(localActivities, sportCities, 0),
+    [localActivities, sportCities],
+  );
+
+  const xpBreakdown = useMemo(
+    () =>
+      computeUnifiedXp({
+        activities: localActivities,
+        coveredCityMeters: progressStats.coveredCityMeters,
+        badges: progressStats.badges,
+        questXp: gamification.questXp,
+        catCounts: { cappuccino: 0, limoncello: 0 },
+      }),
+    [localActivities, progressStats, gamification.questXp],
+  );
+
+  const levelState = useMemo(() => resolveLevelFromXp(xpBreakdown.totalXp), [xpBreakdown.totalXp]);
+
+  const quests = useMemo(
+    () =>
+      computeQuests({
+        activities: localActivities,
+        recentImpacts: [],
+        catEncounters: [],
+        currentStreakDays: progressStats.currentStreakDays,
+        claimedQuests: gamification.claimedQuests,
+      }),
+    [localActivities, progressStats.currentStreakDays, gamification.claimedQuests],
+  );
+
+  const totalClaimableQuests = useMemo(
+    () =>
+      quests.daily.filter((q) => q.status === 'claimable').length +
+      quests.weekly.filter((q) => q.status === 'claimable').length,
+    [quests],
+  );
+
+  const persistGamification = useCallback(
+    async (next: WebGamificationState) => {
+      setGamification(next);
+      saveLocalGamificationState(next);
+      if (user) {
+        const synced = await saveCloudGamificationState(next);
+        if (synced) {
+          setGamification(synced);
+          saveLocalGamificationState(synced);
+        }
+      }
+    },
+    [user],
+  );
+
+  const handleClaimQuest = useCallback(
+    async (quest: QuestItem, periodKey: string) => {
+      const existing = gamification.claimedQuests[periodKey] ?? [];
+      if (existing.includes(quest.id)) return;
+      const next: WebGamificationState = {
+        ...gamification,
+        questXp: gamification.questXp + quest.rewardXp,
+        claimedQuests: {
+          ...gamification.claimedQuests,
+          [periodKey]: [...existing, quest.id],
+        },
+      };
+      await persistGamification(next);
+    },
+    [gamification, persistGamification],
+  );
+
+  const handleClaimAll = useCallback(
+    async (batch: QuestItem[], periodKey: string) => {
+      const existing = new Set(gamification.claimedQuests[periodKey] ?? []);
+      let addedXp = 0;
+      const newlyClaimed: string[] = [];
+      for (const q of batch) {
+        if (!existing.has(q.id)) {
+          existing.add(q.id);
+          newlyClaimed.push(q.id);
+          addedXp += q.rewardXp;
+        }
+      }
+      if (newlyClaimed.length === 0) return;
+      const next: WebGamificationState = {
+        ...gamification,
+        questXp: gamification.questXp + addedXp,
+        claimedQuests: {
+          ...gamification.claimedQuests,
+          [periodKey]: Array.from(existing),
+        },
+      };
+      await persistGamification(next);
+    },
+    [gamification, persistGamification],
+  );
+
+  const countryGroups = useMemo(
+    () =>
+      groupCitiesByCountry(
+        displayedCities,
+        (code) => formatCountryLabel(code, i18n.language || 'en-US'),
+        countryCodeToFlag,
+      ),
+    [displayedCities, i18n.language],
+  );
+
+  const ungroupedCities = useMemo(
+    () => displayedCities.filter((c) => !isValidCountryCode(c.country)),
+    [displayedCities],
+  );
+
+  useEffect(() => {
     sportCitiesRef.current = sportCities;
     handleFocusCityRef.current = handleFocusCity;
   });
 
   const activityCount = stravaPaths?.features?.length ?? 0;
+
+  const renderCityCard = (item: AnalyzedCity) => {
+    const key = `${item.divisionId}:${item.sport}`;
+    const pct = getCityPct(item);
+    const isCompleted = pct >= COMPLETED_THRESHOLD_PCT;
+    const color = completionColor(pct);
+    const isSelected = key === selectedId;
+    return (
+      <button
+        key={key}
+        type="button"
+        onClick={() => handleFocusCity(item)}
+        className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer flex flex-col gap-2 ${
+          isSelected
+            ? 'border-brand bg-brand-soft/60 shadow-xs'
+            : 'border-border-subtle bg-surface hover:bg-surface-muted/60'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-sm font-bold text-ink truncate">{item.divisionName}</span>
+            {isCompleted && (
+              <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-brand-soft text-brand shrink-0">
+                {t('coverage.completedBadge')}
+              </span>
+            )}
+          </div>
+          <span
+            className="text-xs font-extrabold px-2 py-0.5 rounded-full text-white tabular-nums shrink-0"
+            style={{ backgroundColor: color }}
+          >
+            {pct.toFixed(1)}%
+          </span>
+        </div>
+
+        <progress
+          className="city-progress-bar"
+          max={100}
+          value={Math.min(100, pct)}
+          aria-label={`${item.divisionName}: ${pct.toFixed(1)}%`}
+          style={{ '--progress-bar-fill': color } as React.CSSProperties}
+        />
+
+        <div className="flex items-center justify-between text-[11px] text-ink-secondary tabular-nums">
+          <span>
+            {(item.coveredMeters / 1000).toFixed(1)} / {(item.totalMeters / 1000).toFixed(1)} km
+          </span>
+          {isSelected && (item.coveredSegments?.length || item.uncoveredSegments?.length) ? (
+            <span className="flex items-center gap-2 text-[10px]">
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-1 rounded-full bg-brand" />
+                {t('coverage.completedStreets')}
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-1 rounded-full bg-ink-tertiary" />
+                {t('coverage.remainingStreets')}
+              </span>
+            </span>
+          ) : null}
+        </div>
+      </button>
+    );
+  };
 
   return (
     <>
@@ -716,16 +989,16 @@ export const Analytics: React.FC = () => {
         floatingMobile={true}
       />
 
-      <div className="flex-1 flex flex-col-reverse md:flex-row overflow-hidden bg-gray-100 relative pb-16 md:pb-0">
+      <div className="flex-1 flex flex-col-reverse md:flex-row overflow-hidden bg-canvas relative pb-16 md:pb-0">
         {/* Left (Desktop) / 3-State Bottom Sheet (Mobile) City Analytics Panel */}
         <aside
-          className={`fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] inset-x-0 md:static md:inset-auto w-full md:w-96 ${
+          className={`fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] inset-x-0 md:static md:inset-auto w-full md:w-[400px] ${
             mobileSheetState === 'peek'
               ? 'h-[116px]'
               : mobileSheetState === 'expanded'
                 ? 'h-[78vh]'
                 : 'h-[50vh]'
-          } md:h-full bg-white border-t md:border-t-0 md:border-r border-gray-200 rounded-t-3xl md:rounded-none flex flex-col shrink-0 z-20 md:z-10 shadow-2xl md:shadow-lg transition-[height] duration-300 ease-out`}
+          } md:h-full bg-canvas border-t md:border-t-0 md:border-r border-border-subtle rounded-t-3xl md:rounded-none flex flex-col shrink-0 z-20 md:z-10 shadow-2xl md:shadow-lg transition-[height] duration-300 ease-out`}
         >
           {/* Mobile Sheet Handle */}
           <button
@@ -738,16 +1011,18 @@ export const Analytics: React.FC = () => {
             aria-label="Toggle sheet height"
             className="md:hidden w-full pt-2.5 pb-1 flex items-center justify-center shrink-0 cursor-pointer"
           >
-            <span className="w-10 h-1.5 rounded-full bg-gray-300" />
+            <span className="w-10 h-1.5 rounded-full bg-border-subtle" />
           </button>
 
-          <div className="px-4 pt-1 pb-3 md:p-4 border-b border-gray-100 flex flex-col gap-2.5 md:gap-3 shrink-0 bg-white md:bg-[#f8f7f5]">
+          <div className="px-4 pt-1 pb-3 md:p-4 border-b border-border-subtle flex flex-col gap-2.5 md:gap-3 shrink-0 bg-canvas">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <h1 className="text-base md:text-lg font-extrabold text-gray-900 truncate">
+                <h1 className="text-base md:text-lg font-extrabold text-ink truncate">
                   {t('coverage.title')}
                 </h1>
-                <p className="hidden md:block text-xs text-gray-500">{t('coverage.subtitle')}</p>
+                <p className="hidden md:block text-xs text-ink-secondary">
+                  {t('coverage.subtitle')}
+                </p>
               </div>
 
               {/* Compact Mobile Refresh Button (saves vertical height) */}
@@ -757,7 +1032,7 @@ export const Analytics: React.FC = () => {
                   onClick={handleAnalyzeCities}
                   disabled={isScanning || activityCount === 0}
                   aria-label={t('coverage.refreshCitiesButton')}
-                  className="md:hidden min-h-[40px] px-3 rounded-full bg-[#4a6b46]/10 active:bg-[#4a6b46]/20 text-[#4a6b46] text-xs font-extrabold flex items-center gap-1.5 shrink-0 disabled:opacity-50 cursor-pointer"
+                  className="md:hidden min-h-[40px] px-3 rounded-full bg-brand-soft active:bg-brand/20 text-brand text-xs font-extrabold flex items-center gap-1.5 shrink-0 disabled:opacity-50 cursor-pointer"
                 >
                   <svg
                     width="14"
@@ -782,22 +1057,69 @@ export const Analytics: React.FC = () => {
               )}
             </div>
 
+            {/* Cartógrafo de Bolso Explorer Level & Quests HUD Card */}
+            <div className="bg-ink text-white rounded-2xl p-3.5 shadow-sm space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="px-2.5 py-0.5 rounded-full bg-gold text-ink text-xs font-extrabold shrink-0">
+                    {t('progress.explorerLevel', { level: levelState.level })}
+                  </span>
+                  <span className="text-xs font-bold truncate">
+                    {t(`progression.ranks.${levelState.rank.id}`)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuestsInitialTab(totalClaimableQuests > 0 ? 'daily' : 'badges');
+                    setIsQuestsOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white text-[11px] font-extrabold shrink-0 transition-colors cursor-pointer"
+                >
+                  <span>{t('quests.title')}</span>
+                  {totalClaimableQuests > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-gold text-ink text-[10px] font-extrabold leading-none">
+                      {totalClaimableQuests}
+                    </span>
+                  )}
+                </button>
+              </div>
+              <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gold transition-all"
+                  style={{ width: `${Math.round(levelState.progress * 100)}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-white/75 tabular-nums">
+                <span>
+                  {levelState.xpInCurrentLevel.toLocaleString()} /{' '}
+                  {levelState.xpForNextLevel.toLocaleString()} XP
+                </span>
+                <span>
+                  🔥{' '}
+                  {t('progression.weeklyStreakPill', {
+                    weeks: progressStats.weeklyStreak.currentWeeks,
+                  })}
+                </span>
+              </div>
+            </div>
+
             {/* Compact Mobile Inline KPI Strip */}
             {summary.totalCities > 0 && (
-              <div className="md:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#f8f7f5] border border-gray-200/70 text-xs">
+              <div className="md:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-surface border border-border-subtle text-xs">
                 <div className="flex items-baseline gap-1">
-                  <span className="text-sm font-extrabold text-[#15803d] tabular-nums">
+                  <span className="text-sm font-extrabold text-brand tabular-nums">
                     {summary.completedCount}/{summary.totalCities}
                   </span>
-                  <span className="text-[11px] font-semibold text-gray-500">
+                  <span className="text-[11px] font-semibold text-ink-secondary">
                     {t('coverage.completedCitiesLabel')}
                   </span>
                 </div>
                 <div className="flex items-baseline gap-1.5 tabular-nums">
-                  <span className="text-sm font-extrabold text-[#4a6b46]">
+                  <span className="text-sm font-extrabold text-brand">
                     {summary.pct.toFixed(1)}%
                   </span>
-                  <span className="text-[11px] text-gray-500">
+                  <span className="text-[11px] text-ink-secondary">
                     ({summary.coveredKm.toFixed(0)}/{summary.totalKm.toFixed(0)} km)
                   </span>
                 </div>
@@ -807,31 +1129,31 @@ export const Analytics: React.FC = () => {
             {/* Desktop Full KPI Cards */}
             {summary.totalCities > 0 && (
               <div className="hidden md:grid grid-cols-2 gap-2">
-                <div className="p-3 rounded-2xl bg-white border border-gray-200/80 flex flex-col gap-0.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                <div className="p-3 rounded-2xl bg-surface border border-border-subtle flex flex-col gap-0.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-ink-secondary">
                     {t('coverage.completedCitiesLabel')}
                   </span>
                   <div className="flex items-baseline gap-1">
-                    <span className="text-xl font-extrabold text-[#15803d] tabular-nums">
+                    <span className="text-xl font-extrabold text-brand tabular-nums">
                       {summary.completedCount}
                     </span>
-                    <span className="text-xs font-semibold text-gray-400 tabular-nums">
+                    <span className="text-xs font-semibold text-ink-tertiary tabular-nums">
                       / {summary.totalCities}
                     </span>
                   </div>
-                  <span className="text-[10px] text-gray-400">
+                  <span className="text-[10px] text-ink-tertiary">
                     {t('coverage.completedThresholdHint', { pct: COMPLETED_THRESHOLD_PCT })}
                   </span>
                 </div>
 
-                <div className="p-3 rounded-2xl bg-white border border-gray-200/80 flex flex-col gap-0.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                <div className="p-3 rounded-2xl bg-surface border border-border-subtle flex flex-col gap-0.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-ink-secondary">
                     {t('coverage.totalCoverageLabel')}
                   </span>
-                  <span className="text-xl font-extrabold text-[#4a6b46] tabular-nums">
+                  <span className="text-xl font-extrabold text-brand tabular-nums">
                     {summary.pct.toFixed(1)}%
                   </span>
-                  <span className="text-[10px] font-medium text-gray-500 tabular-nums truncate">
+                  <span className="text-[10px] font-medium text-ink-secondary tabular-nums truncate">
                     {summary.coveredKm.toFixed(1)} / {summary.totalKm.toFixed(1)} km
                   </span>
                 </div>
@@ -847,7 +1169,7 @@ export const Analytics: React.FC = () => {
               size="md"
               className={`${
                 summary.totalCities > 0 ? 'hidden md:flex' : 'flex'
-              } w-full justify-center bg-[#4a6b46] hover:bg-[#3d593a] text-white text-xs md:text-sm`}
+              } w-full justify-center text-xs md:text-sm`}
             >
               {isScanning
                 ? t('coverage.scanning')
@@ -860,7 +1182,7 @@ export const Analytics: React.FC = () => {
               <p
                 role="status"
                 aria-live="polite"
-                className="text-xs font-medium text-[#4a6b46] bg-[#4a6b46]/10 px-3 py-2 rounded-xl"
+                className="text-xs font-medium text-brand bg-brand-soft px-3 py-2 rounded-xl"
               >
                 {scanStatus}
               </p>
@@ -869,25 +1191,25 @@ export const Analytics: React.FC = () => {
             {error && (
               <div
                 role="alert"
-                className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700"
+                className="p-2.5 rounded-xl bg-danger-soft border border-danger/30 text-xs font-medium text-danger"
               >
                 {error}
               </div>
             )}
           </div>
 
-          {/* Filter Tabs + Sortable City List */}
+          {/* Filter Tabs + Country-Grouped City List */}
           <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 custom-scrollbar">
             {sportCities.length > 0 && (
               <div className="flex items-center justify-between gap-2">
-                <div className="inline-flex p-0.5 bg-gray-100 rounded-lg text-xs font-bold">
+                <div className="inline-flex p-0.5 bg-surface-muted rounded-xl border border-border-subtle text-xs font-bold">
                   <button
                     type="button"
                     onClick={() => setFilterMode('all')}
-                    className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
                       filterMode === 'all'
-                        ? 'bg-white text-gray-900 shadow-xs'
-                        : 'text-gray-500 hover:text-gray-700'
+                        ? 'bg-surface text-ink shadow-xs'
+                        : 'text-ink-secondary hover:text-ink'
                     }`}
                   >
                     {t('coverage.filterAll', { count: summary.totalCities })}
@@ -895,10 +1217,10 @@ export const Analytics: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setFilterMode('completed')}
-                    className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
                       filterMode === 'completed'
-                        ? 'bg-white text-[#15803d] shadow-xs'
-                        : 'text-gray-500 hover:text-gray-700'
+                        ? 'bg-surface text-brand shadow-xs'
+                        : 'text-ink-secondary hover:text-ink'
                     }`}
                   >
                     {t('coverage.filterCompleted', { count: summary.completedCount })}
@@ -908,7 +1230,7 @@ export const Analytics: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSortOrder((s) => (s === 'desc' ? 'asc' : 'desc'))}
-                  className="text-xs font-bold text-[#4a6b46] hover:underline cursor-pointer"
+                  className="text-xs font-bold text-brand hover:underline cursor-pointer"
                 >
                   {sortOrder === 'desc' ? t('coverage.sortHighest') : t('coverage.sortLowest')}
                 </button>
@@ -916,80 +1238,36 @@ export const Analytics: React.FC = () => {
             )}
 
             {displayedCities.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                {displayedCities.map((item) => {
-                  const key = `${item.divisionId}:${item.sport}`;
-                  const pct = getCityPct(item);
-                  const isCompleted = pct >= COMPLETED_THRESHOLD_PCT;
-                  const color = completionColor(pct);
-                  const isSelected = key === selectedId;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => handleFocusCity(item)}
-                      className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col gap-2 ${
-                        isSelected
-                          ? 'border-[#4a6b46] bg-[#4a6b46]/5 shadow-xs'
-                          : 'border-gray-100 bg-gray-50/70 hover:bg-gray-100/80'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-sm font-bold text-gray-900 truncate">
-                            {item.divisionName}
-                          </span>
-                          {isCompleted && (
-                            <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 shrink-0">
-                              {t('coverage.completedBadge')}
-                            </span>
-                          )}
-                        </div>
-                        <span
-                          className="text-xs font-extrabold px-2 py-0.5 rounded-full text-white tabular-nums shrink-0"
-                          style={{ backgroundColor: color }}
-                        >
-                          {pct.toFixed(1)}%
-                        </span>
+              <div className="flex flex-col gap-4">
+                {countryGroups.map((group) => (
+                  <div key={group.code} className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between px-1">
+                      <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-ink-secondary">
+                        <span>{group.flag}</span>
+                        <span>{group.label}</span>
                       </div>
+                      <span className="text-[11px] font-bold text-ink-tertiary tabular-nums">
+                        {group.cities.length}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      {group.cities.map((item) => renderCityCard(item))}
+                    </div>
+                  </div>
+                ))}
 
-                      <progress
-                        className="city-progress-bar"
-                        max={100}
-                        value={Math.min(100, pct)}
-                        aria-label={`${item.divisionName}: ${pct.toFixed(1)}%`}
-                        style={{ '--progress-bar-fill': color } as React.CSSProperties}
-                      />
-
-                      <div className="flex items-center justify-between text-[11px] text-gray-500 tabular-nums">
-                        <span>
-                          {(item.coveredMeters / 1000).toFixed(1)} /{' '}
-                          {(item.totalMeters / 1000).toFixed(1)} km
-                        </span>
-                        {isSelected &&
-                        (item.coveredSegments?.length || item.uncoveredSegments?.length) ? (
-                          <span className="flex items-center gap-2 text-[10px]">
-                            <span className="flex items-center gap-1">
-                              <span className="w-2 h-1 rounded-full bg-[#16a34a]" />
-                              {t('coverage.completedStreets')}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <span className="w-2 h-1 rounded-full bg-[#94a3b8]" />
-                              {t('coverage.remainingStreets')}
-                            </span>
-                          </span>
-                        ) : null}
-                      </div>
-                    </button>
-                  );
-                })}
+                {ungroupedCities.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    {ungroupedCities.map((item) => renderCityCard(item))}
+                  </div>
+                )}
               </div>
             ) : sportCities.length > 0 && filterMode === 'completed' ? (
-              <p className="text-xs text-gray-500 text-center py-6">
+              <p className="text-xs text-ink-secondary text-center py-6">
                 {t('coverage.noCompletedCitiesYet', { pct: COMPLETED_THRESHOLD_PCT })}
               </p>
             ) : (
-              <p className="text-xs text-gray-500 text-center py-6">
+              <p className="text-xs text-ink-secondary text-center py-6">
                 {activityCount > 0 ? t('coverage.emptyHint') : t('coverage.noActivities')}
               </p>
             )}
@@ -1001,6 +1279,21 @@ export const Analytics: React.FC = () => {
           <div ref={mapRef} className="w-full h-full" />
         </div>
       </div>
+
+      {isQuestsOpen && (
+        <QuestsAndBadgesModal
+          onClose={() => setIsQuestsOpen(false)}
+          stats={progressStats}
+          levelState={levelState}
+          xpBreakdown={xpBreakdown}
+          dailyQuests={quests.daily}
+          weeklyQuests={quests.weekly}
+          streakFreezes={gamification.streakFreezes}
+          onClaimQuest={handleClaimQuest}
+          onClaimAll={handleClaimAll}
+          initialTab={questsInitialTab}
+        />
+      )}
     </>
   );
 };
