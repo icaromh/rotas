@@ -123,7 +123,7 @@ Only run Simulator builds/screenshots when the user explicitly requests it (see 
      -derivedDataPath /Users/icaromh/dev/rotas/apps/mobile/ios/build-sim build && \
    xcrun simctl install booted /Users/icaromh/dev/rotas/apps/mobile/ios/build-sim/Build/Products/Debug-iphonesimulator/Rotas.app
    ```
-   *(Skip `xcodebuild` if the Debug build is already installed and only JS/TSX changed — Metro Fast Refresh picks up JS edits automatically.)*
+   _(Skip `xcodebuild` if the Debug build is already installed and only JS/TSX changed — Metro Fast Refresh picks up JS edits automatically.)_
 3. **Avoid `xcrun simctl openurl` for navigation:**
    - `simctl openurl` triggers an interactive iOS `"Open in Rotas?"` system alert that blocks the screen.
    - To jump directly to a specific tab or modal for a screenshot without GUI clicking:

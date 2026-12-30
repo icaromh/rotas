@@ -135,6 +135,7 @@ export interface DiscoveredCity {
   id: string;
   name: string;
   adminLevel: string;
+  country?: string;
   geometry: PolygonGeometry;
   bbox: BboxTuple;
 }
@@ -160,7 +161,12 @@ function extractCityFeatures(data: OverpassResponse): DiscoveredCity[] {
       f?.properties?.admin_level || f?.properties?.tags?.admin_level || '8',
     );
     const id = String(f?.id || f?.properties?.id || `city:${name.toLowerCase()}`);
-    cities.push({ id, name, adminLevel, geometry, bbox });
+    const countryRaw =
+      f?.properties?.country ||
+      f?.properties?.['ISO3166-1:alpha2'] ||
+      f?.properties?.tags?.['ISO3166-1:alpha2'];
+    const country = typeof countryRaw === 'string' ? countryRaw.trim().toUpperCase() : undefined;
+    cities.push({ id, name, adminLevel, country, geometry, bbox });
   }
   return cities;
 }

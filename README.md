@@ -35,18 +35,19 @@ When you want to explore somewhere new, the built-in **Novelty Planner** routes 
 
 ## Monorepo Architecture
 
-| Package | Stack | Responsibility |
-| :--- | :--- | :--- |
-| `apps/mobile` | Expo SDK 58, React Native, MapLibre, Skia, Swift (`RotasFogTiles`) | Primary iOS app — Live GPS recording, Fog of War, Planner, Progress, Quests & Story cards |
-| `worker/` | Cloudflare Workers, D1 (SQLite), Overture Maps PMTiles | Auth, activities API, Strava OAuth & webhook, road/city geometry proxy, live tracking |
-| `packages/core` | TypeScript | Shared domain logic — GPX/TCX parser, novelty router, city coverage math, i18n locales |
-| `src/` | React 19, Vite 8, Tailwind CSS 4 | Companion Web PWA (`www.rotas.cc`), live-track viewer, and shared route links |
+| Package         | Stack                                                              | Responsibility                                                                            |
+| :-------------- | :----------------------------------------------------------------- | :---------------------------------------------------------------------------------------- |
+| `apps/mobile`   | Expo SDK 58, React Native, MapLibre, Skia, Swift (`RotasFogTiles`) | Primary iOS app — Live GPS recording, Fog of War, Planner, Progress, Quests & Story cards |
+| `worker/`       | Cloudflare Workers, D1 (SQLite), Overture Maps PMTiles             | Auth, activities API, Strava OAuth & webhook, road/city geometry proxy, live tracking     |
+| `packages/core` | TypeScript                                                         | Shared domain logic — GPX/TCX parser, novelty router, city coverage math, i18n locales    |
+| `src/`          | React 19, Vite 8, Tailwind CSS 4                                   | Companion Web PWA (`www.rotas.cc`), live-track viewer, and shared route links             |
 
 ---
 
 ## Quick Start
 
 ### Prerequisites
+
 - Node.js ≥ 20 and `pnpm` ≥ 11
 - Xcode (for iOS mobile builds)
 

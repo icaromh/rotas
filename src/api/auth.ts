@@ -108,6 +108,7 @@ export interface DivisionProgress {
   divisionName: string;
   subtype: string;
   sport: string;
+  country?: string;
   totalMeters: number;
   coveredMeters: number;
   updatedAt?: string;

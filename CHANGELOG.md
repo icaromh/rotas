@@ -2,12 +2,23 @@
 
 ## [Unreleased]
 
+## [2.60.0] - 2026-12-30
+### Added
+
+- **Web Parity Phase 2 — Country-Grouped Progress & Unified Gamification (`packages/core/src/achievements.ts`, `packages/core/src/quests.ts`, `packages/core/src/medalGeometry.ts`, `src/api/gamification.ts`, `src/components/MasteryMedalSvg.tsx`, `src/components/QuestsAndBadgesModal.tsx`, `src/pages/Analytics.tsx`, `src/api/auth.ts`)**:
+  - Promoted `achievements.ts`, `quests.ts`, and `medalGeometry.ts` into `@rotas/core` so Web and iPhone share the exact same mastery tracks, daily/weekly quests, polynomial XP curve, weekly streaks, and Field Atlas medallion geometry.
+  - Added `<MasteryMedalSvg />` (all 6 tier-evolving Field Atlas SVG silhouettes) and `<QuestsAndBadgesModal />` on Web with the dark-ink Explorer Level & Rank header, Daily/Weekly quests with Claim & Claim all synced via `GET/POST /api/gamification`, 2-column Collector's Medal Grid, Badge Inspection 5-tier roadmap, and the 8-rank Cartographer Guild Explorer Ranks & XP Guide.
+  - Upgraded Web Progress (`/analytics`) with the Cartógrafo de Bolso warm paper/ink palette, Explorer Level HUD card, and ISO-2 country-grouped city list with localized country names and flags.
+
 ## [2.59.0] - 2026-12-30
+
 ### Fixed
+
 - **Vite Dual-React `useRef` Crash in pnpm Workspace (`vite.config.ts`, `tests/viteConfig.test.ts`)**:
   - Added `resolve.dedupe: ['react', 'react-dom']` to `vite.config.ts` so dependencies with optional React peers (such as `posthog-js/react`) resolve to the root `react@19.2.7` instead of `apps/mobile`'s `react@19.3.0`, and added a unit regression test.
 
 ### Added
+
 - **Web PWA Feature Parity Plan & Phase 1 Foundation (`docs/WEB_FEATURE_PARITY_PLAN.md`, `packages/core/src/tokens.ts`, `src/style.css`, `src/router.tsx`, `src/components/TopNav.tsx`, `src/components/MobileBottomNav.tsx`, `src/components/ui/Button.tsx`, `src/utils/*`, `package.json`, `vite.config.ts`)**:
   - Documented the 4-phase Web PWA Feature Parity plan (Cartógrafo de Bolso + `@rotas/core` foundation, country-grouped Progress + unified Gamification, multi-waypoint Overture Planner + unified Library, and Strava auto-sync + 9:16 Share Cards).
   - Promoted the **Cartógrafo de Bolso** design tokens (`COLORS`, `RADIUS`, `SPACING`) into `@rotas/core` and Tailwind v4 `@theme` variables, wired `@rotas/core` as a workspace dependency in the Web PWA, replaced 7 duplicated web utilities (`coverageMatcher`, `divisionCoverage`, `blockCompletion`, `routeTimeline`, `routeSharing`, `liveNavigation`, `gpxExport`) with `@rotas/core` re-exports, and refreshed Web chrome (`TopNav`, `MobileBottomNav`, `Button`, PWA manifest theme color `#F7F4EE`) to match iPhone.

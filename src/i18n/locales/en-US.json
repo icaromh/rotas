@@ -315,6 +315,7 @@
     "recordOfflineHint": "Records offline · Clears fog permanently on save"
   },
   "common": {
+    "back": "Back",
     "close": "Close"
   },
   "mobile": {
