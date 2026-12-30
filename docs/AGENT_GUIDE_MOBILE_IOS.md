@@ -94,6 +94,14 @@ Files: `apps/mobile/modules/rotas-fog-tiles/ios/RotasFogTilesModule.swift`, `app
   xcrun devicectl device process launch --device 00008120-001E31A811E0201E com.icaromh.rotas
   ```
 - If `devicectl` fails because the device is locked, ask the user to unlock the iPhone and re-run only the `install` + `launch` commands.
+- **Fast JS-Only Release Push from Any Worktree (~15 s, no `prebuild`/`pod install`/`xcodebuild`):**
+  When only JS/TS/TSX/assets changed (no edits to `app.config.ts`, `apps/mobile/package.json`, `apps/mobile/modules/`, or `apps/mobile/plugins/`), run:
+  ```bash
+  pnpm run mobile:ios:push-js
+  ```
+  `scripts/ios-push-js.sh` APFS-clones `main`'s prebuilt `Release-iphoneos/Rotas.app`, re-bundles JS/assets + Hermes bytecode (`hermesc`), re-signs the top-level `.app` (preserving `ExpoWidgetsTarget.appex` and `Frameworks/` signatures), and installs/launches on `IcoPhone`. It aborts if native-defining files differ from `main` (pass `--force` to override, or `--no-install` to dry-run).
+- **Cross-Worktree Native Build Cache (`ccache`):**
+  `apps/mobile/plugins/withCcache.js` (registered in `apps/mobile/app.config.ts`) automatically sets `"apple.ccacheEnabled": "true"` in `Podfile.properties.json` during `expo prebuild`, paired with `~/Library/Preferences/ccache/ccache.conf` (`base_dir = /Users/icaromh`, `hash_dir = false`). After a single `pod install` + Release build warms the cache on `main`, new worktrees get near-100% cache hits on C/C++/ObjC++ pods (`@shopify/react-native-skia`, `react-native-reanimated`, etc.).
 
 ---
 

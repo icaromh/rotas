@@ -16,6 +16,7 @@
     "ops:report": "node scripts/ops-report.mjs",
     "ops:dashboard": "node scripts/ops-report.mjs --dashboard",
     "strava:backup": "node scripts/backup-strava.mjs",
+    "mobile:ios:push-js": "bash scripts/ios-push-js.sh",
     "test": "vitest",
     "test:run": "vitest run --project unit --project components",
     "test:i18n": "vitest run --project unit tests/i18n.test.ts",

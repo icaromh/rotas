@@ -78,6 +78,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     './plugins/withRotasLiveActivity',
+    './plugins/withCcache',
   ],
   experiments: {
     typedRoutes: true,

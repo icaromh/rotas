@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.58.0] - 2026-12-30
+### Added
+- **Cross-Worktree iOS Build Acceleration (`scripts/ios-push-js.sh`, `apps/mobile/plugins/withCcache.js`, `apps/mobile/app.config.ts`, `package.json`, `docs/AGENT_GUIDE_MOBILE_IOS.md`)**:
+  - Added the `withCcache` Expo config plugin (`apple.ccacheEnabled: "true"`) and path-normalized `~/Library/Preferences/ccache/ccache.conf` so C/C++/ObjC++ pods (`@shopify/react-native-skia`, `react-native-reanimated`, etc.) share compiled objects across git worktrees.
+  - Added `pnpm run mobile:ios:push-js` (`scripts/ios-push-js.sh`) to APFS-clone `main`'s prebuilt Release `Rotas.app`, bundle a worktree's JS/assets + Hermes bytecode, re-sign the top-level `.app` without touching nested widget/framework signatures, and install/launch on `IcoPhone` in ~15 seconds whenever native-defining files haven't changed (even in fresh worktrees without `apps/mobile/ios/`).
+
 ## [2.57.0] - 2026-12-30
 ### Changed
 - **Field Atlas Medallions & Redesigned Badge Celebration / Inspection UI (`apps/mobile/src/components/MasteryMedal.tsx`, `apps/mobile/src/utils/medalGeometry.ts`, `apps/mobile/src/components/BadgeCelebrationModal.tsx`, `apps/mobile/src/components/QuestsAndBadgesModal.tsx`, `apps/mobile/src/components/SyncSummaryModal.tsx`, `apps/mobile/src/utils/achievements.ts`, locales)**:
