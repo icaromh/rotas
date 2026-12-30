@@ -7,6 +7,8 @@ import {
   type GlassStyle,
 } from 'expo-glass-effect';
 
+import { COLORS } from '../theme/tokens';
+
 const HAS_LIQUID_GLASS = Platform.OS === 'ios' && isLiquidGlassAvailable();
 
 interface GlassSurfaceProps extends ViewProps {
@@ -18,29 +20,33 @@ interface GlassSurfaceProps extends ViewProps {
 }
 
 /**
- * Native iOS 26+ Liquid Glass surface (`GlassView`) with a warm frosted fallback
- * on older iOS versions and non-iOS platforms.
+ * High-contrast warm-paper overlay surface (`rgba(247, 244, 238, 0.94)`) with subtle
+ * `#E6E0D6` border so map controls and floating chips never leak street labels through.
  */
 export const GlassSurface: React.FC<GlassSurfaceProps> = ({
   style,
   glassStyle = 'regular',
   isInteractive = false,
   tintColor,
-  fallbackColor = 'rgba(246, 244, 238, 0.96)',
+  fallbackColor = COLORS.bgOverlayPaper,
   children,
   ...rest
 }) => {
   if (HAS_LIQUID_GLASS) {
-    // Give interactive light glass controls a bright frosted tint so icons stay
-    // crisp and high-contrast even over dark Fog of War or dark map themes.
-    const effectiveTint = tintColor ?? (isInteractive ? 'rgba(255, 255, 255, 0.78)' : undefined);
+    const effectiveTint = tintColor ?? COLORS.bgOverlayPaper;
     return (
       <GlassView
         glassEffectStyle={glassStyle}
         isInteractive={isInteractive}
         tintColor={effectiveTint}
         colorScheme="light"
-        style={style}
+        style={[
+          {
+            borderWidth: 1,
+            borderColor: COLORS.borderSubtle,
+          },
+          style,
+        ]}
         {...rest}
       >
         {children}
@@ -49,7 +55,17 @@ export const GlassSurface: React.FC<GlassSurfaceProps> = ({
   }
 
   return (
-    <View style={[{ backgroundColor: fallbackColor }, style]} {...rest}>
+    <View
+      style={[
+        {
+          backgroundColor: fallbackColor,
+          borderWidth: 1,
+          borderColor: COLORS.borderSubtle,
+        },
+        style,
+      ]}
+      {...rest}
+    >
       {children}
     </View>
   );

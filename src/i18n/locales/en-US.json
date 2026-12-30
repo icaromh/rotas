@@ -580,6 +580,10 @@
     "claimAll": "Claim all",
     "nextLevel": "Next Lv.{{level}}",
     "maxTag": "Max",
+    "catEncounters": "Cat encounters",
+    "discoverMore": "Discover more",
+    "inProgressSection": "In progress",
+    "maxedSection": "Maxed",
     "filters": {
       "all": "All",
       "nearUnlock": "Near unlock",

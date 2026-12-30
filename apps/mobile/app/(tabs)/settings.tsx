@@ -40,6 +40,7 @@ import {
 import { clearCachedCities, clearLocalActivities, saveLocalActivities } from '../../src/storage/db';
 import { clearCityStreetsTiles } from '../../modules/rotas-fog-tiles';
 import { getLastRouteDebugSnapshot } from '../../src/routing/mobilePlanner';
+import { COLORS, RADIUS } from '../../src/theme/tokens';
 
 function formatSyncTimestamp(iso: string | null, lang: string): string | null {
   if (!iso) return null;
@@ -450,15 +451,13 @@ export default function SettingsScreen() {
           )}
         </View>
 
-        {/* 2. Clean iOS-style Grouped Settings Navigation */}
+        {/* 2. Clean Grouped Settings Navigation (Cartógrafo de Bolso neutral icons) */}
         <View style={styles.menuCard}>
           {(
             [
               {
                 id: 'routing' as const,
                 icon: 'trail-sign-outline' as const,
-                iconBg: '#e5efe4',
-                iconColor: '#2f4c2c',
                 title: t('settings.routingSection'),
                 value: `${
                   sportMode === 'bike'
@@ -471,32 +470,24 @@ export default function SettingsScreen() {
               {
                 id: 'map' as const,
                 icon: 'map-outline' as const,
-                iconBg: '#e0f2fe',
-                iconColor: '#0369a1',
                 title: t('mobile.mapAndNav'),
                 value: '',
               },
               {
                 id: 'activities' as const,
                 icon: 'layers-outline' as const,
-                iconBg: '#ffedd5',
-                iconColor: '#c2410c',
                 title: t('activities.title'),
                 value: String(activities.length),
               },
               {
                 id: 'language' as const,
                 icon: 'globe-outline' as const,
-                iconBg: '#ede9fe',
-                iconColor: '#6d28d9',
                 title: t('settings.language'),
                 value: LANGUAGES.find((l) => l.code === i18n.language)?.label || 'English',
               },
               {
                 id: 'about' as const,
                 icon: 'information-circle-outline' as const,
-                iconBg: '#f3f4f6',
-                iconColor: '#4b5563',
                 title: t('mobile.aboutTitle'),
                 value: `v${pkg.version || '2.31.0'}`,
               },
@@ -511,8 +502,8 @@ export default function SettingsScreen() {
                 }}
                 style={styles.menuRow}
               >
-                <View style={[styles.menuIconWrap, { backgroundColor: item.iconBg }]}>
-                  <Ionicons name={item.icon} size={18} color={item.iconColor} />
+                <View style={styles.menuIconWrap}>
+                  <Ionicons name={item.icon} size={18} color={COLORS.textPrimary} />
                 </View>
                 <Text style={styles.menuTitle} numberOfLines={1}>
                   {item.title}
@@ -865,28 +856,46 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f8f7f5' },
-  content: { padding: 16, gap: 14, paddingBottom: 120 },
-  h1: { fontSize: 24, fontWeight: '800', color: '#111827' },
-  sub: { fontSize: 13, color: '#6b7280', marginBottom: 4 },
-  card: { backgroundColor: '#ffffff', borderRadius: 20, padding: 16, gap: 10 },
-  section: { fontSize: 11, fontWeight: '800', color: '#6b7280', textTransform: 'uppercase' },
+  root: { flex: 1, backgroundColor: COLORS.bgCanvas },
+  content: { padding: 16, gap: 16, paddingBottom: 120 },
+  h1: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    letterSpacing: -0.3,
+  },
+  sub: { fontSize: 13, color: COLORS.textSecondary, marginBottom: 4 },
+  card: {
+    backgroundColor: COLORS.bgSurface,
+    borderRadius: RADIUS.card,
+    padding: 16,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  section: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
   accountRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#4a6b46',
+    backgroundColor: COLORS.brandPrimary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { color: '#ffffff', fontWeight: '800', fontSize: 14 },
-  bold: { fontSize: 15, fontWeight: '700', color: '#111827' },
-  muted: { fontSize: 13, color: '#6b7280' },
-  pending: { fontSize: 12, fontWeight: '700', color: '#d97706' },
-  fieldLabel: { fontSize: 14, fontWeight: '700', color: '#1f2937' },
-  helpText: { fontSize: 11, color: '#6b7280', marginTop: 2 },
-  divider: { height: 1, backgroundColor: '#f3f4f6', marginVertical: 2 },
+  avatarText: { color: COLORS.textInverse, fontWeight: '700', fontSize: 14 },
+  bold: { fontSize: 15, fontWeight: '600', color: COLORS.textPrimary },
+  muted: { fontSize: 13, color: COLORS.textSecondary },
+  pending: { fontSize: 12, fontWeight: '600', color: COLORS.rewardGold },
+  fieldLabel: { fontSize: 15, fontWeight: '600', color: COLORS.textPrimary },
+  helpText: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
+  divider: { height: 1, backgroundColor: COLORS.borderSubtle, marginVertical: 2 },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -896,8 +905,8 @@ const styles = StyleSheet.create({
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f3f4f6',
-    borderRadius: 12,
+    backgroundColor: COLORS.bgSurfaceMuted,
+    borderRadius: RADIUS.input,
     padding: 4,
     gap: 8,
   },
@@ -905,54 +914,69 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 8,
-    backgroundColor: '#ffffff',
+    backgroundColor: COLORS.bgSurface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepVal: { fontSize: 13, fontWeight: '800', color: '#4a6b46', minWidth: 40, textAlign: 'center' },
+  stepVal: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.brandPrimary,
+    minWidth: 40,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
   swatchRow: { flexDirection: 'row', gap: 10, paddingTop: 2 },
   swatch: { width: 32, height: 32, borderRadius: 16 },
-  swatchActive: { borderWidth: 3, borderColor: '#111827' },
+  swatchActive: { borderWidth: 2.5, borderColor: COLORS.bgInk },
   input: {
     height: 44,
-    borderRadius: 12,
+    borderRadius: RADIUS.input,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: COLORS.borderSubtle,
+    backgroundColor: COLORS.bgCanvas,
     paddingHorizontal: 12,
     fontSize: 14,
+    color: COLORS.textPrimary,
   },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   primaryBtn: {
     height: 44,
-    borderRadius: 12,
-    backgroundColor: '#4a6b46',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.brandPrimary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryText: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
+  primaryText: { color: COLORS.textInverse, fontSize: 14, fontWeight: '700' },
   dangerBtn: {
     height: 42,
-    borderRadius: 12,
-    backgroundColor: '#fef2f2',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.dangerSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dangerText: { color: '#b91c1c', fontSize: 13, fontWeight: '700' },
+  dangerText: { color: COLORS.danger, fontSize: 13, fontWeight: '700' },
   row: { flexDirection: 'row', gap: 8 },
   choiceBtn: {
     flex: 1,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: '#f3f4f6',
+    height: 38,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgSurfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
   },
-  choiceActive: { backgroundColor: '#e5efe4', borderWidth: 1, borderColor: '#4a6b46' },
-  choiceText: { fontSize: 13, fontWeight: '700', color: '#111827' },
+  choiceActive: {
+    backgroundColor: COLORS.brandPrimarySoft,
+    borderWidth: 1,
+    borderColor: COLORS.brandPrimary,
+  },
+  choiceText: { fontSize: 13, fontWeight: '600', color: COLORS.textPrimary },
   menuCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 20,
+    backgroundColor: COLORS.bgSurface,
+    borderRadius: RADIUS.card,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
     overflow: 'hidden',
   },
   menuRow: {
@@ -963,9 +987,10 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   menuIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.bgIconNeutral,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -973,34 +998,42 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontWeight: '600',
-    color: '#111827',
+    color: COLORS.textPrimary,
   },
   menuValue: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#6b7280',
+    fontWeight: '500',
+    color: COLORS.textSecondary,
     maxWidth: 120,
+    fontVariant: ['tabular-nums'],
   },
   menuDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: '#e5e7eb',
-    marginLeft: 62,
+    height: 1,
+    backgroundColor: COLORS.borderSubtle,
+    marginLeft: 64,
   },
-  sheetRoot: { flex: 1, backgroundColor: '#f8f7f5' },
+  sheetRoot: { flex: 1, backgroundColor: COLORS.bgCanvas },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderSubtle,
   },
-  sheetTitle: { fontSize: 19, fontWeight: '800', color: '#111827' },
+  sheetTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    letterSpacing: -0.3,
+  },
   sheetCloseBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#eae6dc',
+    width: 32,
+    height: 32,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgSurfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1009,36 +1042,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#f0fdf4',
-    borderWidth: 1,
-    borderColor: '#bbf7d0',
-    borderRadius: 12,
+    backgroundColor: COLORS.brandPrimarySoft,
+    borderRadius: RADIUS.input,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
   syncStatusBoxPending: {
-    backgroundColor: '#fffbeb',
-    borderColor: '#fde68a',
+    backgroundColor: COLORS.rewardGoldSoft,
   },
   syncStatusPrimary: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   syncStatusSub: {
-    fontSize: 11,
-    color: '#6b7280',
+    fontSize: 12,
+    color: COLORS.textSecondary,
     marginTop: 1,
+    fontVariant: ['tabular-nums'],
   },
   secondaryBtn: {
     height: 44,
-    borderRadius: 12,
-    backgroundColor: '#f3f4f6',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgSurfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
   secondaryText: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#111827',
+    fontWeight: '600',
+    color: COLORS.textPrimary,
   },
 });

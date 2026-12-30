@@ -42,6 +42,7 @@ import {
   masteryBadgesToSlides,
 } from '../../src/components/BadgeCelebrationModal';
 import { QuestsAndBadgesModal } from '../../src/components/QuestsAndBadgesModal';
+import { COLORS, RADIUS } from '../../src/theme/tokens';
 import {
   loadRecentActivityImpacts,
   type RecentActivityImpact,
@@ -965,14 +966,14 @@ export default function AnalyticsScreen() {
               style={styles.trophyBtn}
               accessibilityLabel={t('progress.badgesTab')}
             >
-              <Ionicons name="trophy" size={19} color="#d97706" />
+              <Ionicons name="trophy" size={19} color={COLORS.rewardGold} />
             </Pressable>
           </GlassSurface>
 
           <View style={styles.floatingStatsRow} pointerEvents="box-none">
             <GlassSurface style={styles.floatingStatGlass}>
               <View style={styles.floatingStatPill}>
-                <Ionicons name="flame" size={13} color="#ea580c" />
+                <Ionicons name="flame" size={13} color={COLORS.rewardGold} />
                 <Text style={styles.floatingStatText} numberOfLines={1}>
                   {t('progress.streakDays', { count: progressStats.currentStreakDays })}
                 </Text>
@@ -980,7 +981,7 @@ export default function AnalyticsScreen() {
             </GlassSurface>
             <GlassSurface style={styles.floatingStatGlass}>
               <View style={styles.floatingStatPill}>
-                <Ionicons name="compass-outline" size={13} color="#4a6b46" />
+                <Ionicons name="compass-outline" size={13} color={COLORS.brandPrimary} />
                 <Text style={styles.floatingStatText} numberOfLines={1}>
                   {t('progress.thisWeek', { km: progressStats.weeklyKm.toFixed(1) })}
                 </Text>
@@ -1343,11 +1344,13 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   sheetBg: {
-    backgroundColor: '#f6f4ee',
-    borderRadius: 26,
+    backgroundColor: COLORS.bgCanvas,
+    borderRadius: RADIUS.sheet,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
   },
   sheetHandle: {
-    backgroundColor: '#d6d1c6',
+    backgroundColor: COLORS.borderSubtle,
     width: 38,
   },
   sheetHeader: {
@@ -1355,106 +1358,36 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     gap: 10,
   },
-  statsStrip: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  statChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#eae6dc',
-  },
-  statChipText: {
-    fontSize: 11,
+  title: {
+    fontSize: 20,
     fontWeight: '700',
-    color: '#1c1917',
-    fontVariant: ['tabular-nums'],
+    color: COLORS.textPrimary,
+    letterSpacing: -0.3,
   },
   tabSegWrap: {
     flexDirection: 'row',
-    backgroundColor: '#eae6dc',
-    borderRadius: 999,
+    backgroundColor: COLORS.bgSurfaceMuted,
+    borderRadius: RADIUS.pill,
     padding: 3,
     gap: 3,
   },
   tabSegBtn: {
     flex: 1,
     height: 32,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabSegBtnActive: {
-    backgroundColor: '#1c1917',
+    backgroundColor: COLORS.bgInk,
   },
   tabSegText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#57534e',
+    fontWeight: '600',
+    color: COLORS.textSecondary,
   },
   tabSegTextActive: {
-    color: '#ffffff',
-  },
-  badgeGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  badgeCard: {
-    width: '48.5%',
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#d9e5d6',
-    gap: 6,
-  },
-  badgeCardLocked: {
-    backgroundColor: '#f9f8f4',
-    borderColor: '#eae6dc',
-    opacity: 0.85,
-  },
-  badgeTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  badgeIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeName: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1c1917',
-  },
-  badgeNameLocked: {
-    color: '#57534e',
-  },
-  badgeBarBg: {
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: '#eae6dc',
-    overflow: 'hidden',
-  },
-  badgeBarFill: {
-    height: 5,
-    borderRadius: 3,
-  },
-  badgeMeta: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#78716c',
-    fontVariant: ['tabular-nums'],
+    color: COLORS.textInverse,
   },
   listContent: {
     paddingHorizontal: 16,
@@ -1469,98 +1402,75 @@ const styles = StyleSheet.create({
   countryChip: {
     paddingHorizontal: 11,
     paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: '#eae6dc',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgSurfaceMuted,
   },
   countryChipActive: {
-    backgroundColor: '#4a6b46',
+    backgroundColor: COLORS.brandPrimary,
   },
   countryChipText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#44403c',
+    fontWeight: '600',
+    color: COLORS.textSecondary,
   },
   countryChipTextActive: {
-    color: '#ffffff',
+    color: COLORS.textInverse,
   },
   countrySectionHeader: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#57534e',
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
     marginTop: 6,
     marginLeft: 2,
-  },
-  kpiRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  title: { fontSize: 16, fontWeight: '800', color: '#1c1917' },
-  kpiSub: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#4a6b46',
-    marginTop: 2,
-    fontVariant: ['tabular-nums'],
   },
   sortPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    height: 36,
+    height: 32,
     paddingHorizontal: 10,
-    borderRadius: 18,
-    backgroundColor: '#eae6dc',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgSurfaceMuted,
   },
-  sortText: { fontSize: 12, fontWeight: '700', color: '#57534e' },
-  refreshBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#e5efe4',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  toggleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#eae6dc',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  sortText: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary },
   card: {
     padding: 12,
-    borderRadius: 16,
-    backgroundColor: '#ffffff',
+    borderRadius: RADIUS.row,
+    backgroundColor: COLORS.bgSurface,
     borderWidth: 1,
-    borderColor: '#eae6dc',
+    borderColor: COLORS.borderSubtle,
   },
-  cardActive: { borderColor: '#4a6b46', backgroundColor: '#f0fdf4' },
+  cardActive: { borderColor: COLORS.brandPrimary, backgroundColor: COLORS.brandPrimarySoft },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cityName: { fontSize: 14, fontWeight: '700', color: '#1c1917' },
+  cityName: { fontSize: 15, fontWeight: '600', color: COLORS.textPrimary },
   pctPill: {
-    color: '#ffffff',
+    color: COLORS.textInverse,
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     overflow: 'hidden',
     fontVariant: ['tabular-nums'],
   },
-  cardSub: { fontSize: 12, color: '#57534e', marginTop: 4, fontVariant: ['tabular-nums'] },
+  cardSub: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: 4,
+    fontVariant: ['tabular-nums'],
+  },
   cityBarTrack: {
     height: 5,
-    borderRadius: 999,
-    backgroundColor: '#e7e5e4',
+    borderRadius: 3,
+    backgroundColor: COLORS.bgSurfaceMuted,
     overflow: 'hidden',
     marginTop: 7,
   },
   cityBarFill: {
     height: '100%',
-    borderRadius: 999,
+    borderRadius: 3,
   },
   locateWrap: {
     position: 'absolute',
@@ -1568,15 +1478,10 @@ const styles = StyleSheet.create({
     zIndex: 12,
   },
   locateGlass: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
   },
   locateBtn: {
     flex: 1,
@@ -1584,11 +1489,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   spotlightCard: {
-    backgroundColor: '#f0f7ef',
-    borderRadius: 18,
+    backgroundColor: COLORS.brandPrimarySoft,
+    borderRadius: RADIUS.card,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#c9dec6',
+    borderColor: COLORS.borderSubtle,
     gap: 6,
   },
   spotlightHeader: {
@@ -1599,24 +1504,24 @@ const styles = StyleSheet.create({
   },
   spotlightCaption: {
     fontSize: 11,
-    fontWeight: '800',
-    color: '#4a6b46',
+    fontWeight: '600',
+    color: COLORS.brandPrimary,
     textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    letterSpacing: 0.6,
   },
   planNearbyPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#4a6b46',
+    backgroundColor: COLORS.brandPrimary,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
   },
   planNearbyText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#ffffff',
+    color: COLORS.textInverse,
   },
   spotlightTitleRow: {
     flexDirection: 'row',
@@ -1627,37 +1532,37 @@ const styles = StyleSheet.create({
   spotlightCityName: {
     flex: 1,
     fontSize: 17,
-    fontWeight: '800',
-    color: '#1c1917',
+    fontWeight: '700',
+    color: COLORS.textPrimary,
   },
   spotlightPct: {
     fontSize: 20,
-    fontWeight: '800',
-    color: '#2f4c2c',
+    fontWeight: '700',
+    color: COLORS.brandPrimary,
     fontVariant: ['tabular-nums'],
   },
   spotlightBarTrack: {
-    height: 7,
-    borderRadius: 999,
-    backgroundColor: '#dce8da',
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(63, 94, 69, 0.16)',
     overflow: 'hidden',
   },
   spotlightBarFill: {
     height: '100%',
-    borderRadius: 999,
+    borderRadius: 3,
   },
   spotlightSub: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#44403c',
+    fontWeight: '500',
+    color: COLORS.textSecondary,
     fontVariant: ['tabular-nums'],
   },
   recentCard: {
     padding: 12,
-    borderRadius: 16,
-    backgroundColor: '#ffffff',
+    borderRadius: RADIUS.row,
+    backgroundColor: COLORS.bgSurface,
     borderWidth: 1,
-    borderColor: '#eae6dc',
+    borderColor: COLORS.borderSubtle,
     gap: 5,
   },
   recentTopRow: {
@@ -1668,22 +1573,20 @@ const styles = StyleSheet.create({
   },
   recentTitle: {
     flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1c1917',
+    fontSize: 15,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
   },
   newKmPill: {
-    backgroundColor: '#e7f5e5',
-    borderWidth: 1,
-    borderColor: '#bbf0b7',
+    backgroundColor: COLORS.brandPrimarySoft,
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
   },
   newKmPillText: {
     fontSize: 11,
-    fontWeight: '800',
-    color: '#15803d',
+    fontWeight: '700',
+    color: COLORS.brandPrimary,
     fontVariant: ['tabular-nums'],
   },
   recentMetaRow: {
@@ -1694,86 +1597,31 @@ const styles = StyleSheet.create({
   },
   recentMetaText: {
     fontSize: 12,
-    color: '#57534e',
+    color: COLORS.textSecondary,
     fontVariant: ['tabular-nums'],
   },
   recentCityDelta: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#4a6b46',
+    fontWeight: '600',
+    color: COLORS.brandPrimary,
     maxWidth: '48%',
     fontVariant: ['tabular-nums'],
   },
   recentHint: {
     fontSize: 12,
-    color: '#78716c',
+    color: COLORS.textSecondary,
     textAlign: 'center',
     paddingVertical: 6,
     paddingHorizontal: 8,
   },
   emptyRecentCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
+    backgroundColor: COLORS.bgSurface,
+    borderRadius: RADIUS.row,
     borderWidth: 1,
-    borderColor: '#eae6dc',
+    borderColor: COLORS.borderSubtle,
     padding: 20,
     alignItems: 'center',
     gap: 8,
-  },
-  badgeLvPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 8,
-  },
-  badgeLvText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#1c1917',
-    fontVariant: ['tabular-nums'],
-  },
-  badgeTierLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#78716c',
-    marginTop: -2,
-  },
-  explorerBanner: {
-    backgroundColor: '#1c1917',
-    borderRadius: 16,
-    padding: 14,
-    gap: 10,
-  },
-  explorerBannerTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  explorerCrest: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  explorerLevelText: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#ffffff',
-  },
-  explorerSubCount: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#a8a29e',
-    fontVariant: ['tabular-nums'],
-  },
-  explorerBarTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-    overflow: 'hidden',
-  },
-  explorerBarFill: {
-    height: '100%',
-    borderRadius: 3,
-    backgroundColor: '#fbbf24',
   },
   topHud: {
     position: 'absolute',
@@ -1792,10 +1640,6 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 22,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
   },
   trophyBtn: {
     width: 44,
@@ -1811,12 +1655,8 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   floatingStatGlass: {
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
   },
   floatingStatPill: {
     flexDirection: 'row',
@@ -1827,93 +1667,13 @@ const styles = StyleSheet.create({
   },
   floatingStatText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#1c1917',
+    fontWeight: '600',
+    color: COLORS.textPrimary,
     fontVariant: ['tabular-nums'],
   },
   citiesToolbarRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  badgesModalRoot: {
-    flex: 1,
-    backgroundColor: '#f6f4ee',
-  },
-  badgesModalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#e5e0d5',
-  },
-  badgesModalTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#1c1917',
-  },
-  badgesModalCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#eae6dc',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgesModalScroll: {
-    padding: 16,
-    gap: 14,
-    paddingBottom: 40,
-  },
-  catCollectionCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#eae6dc',
-    gap: 10,
-  },
-  catCollectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  catCollectionTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#1c1917',
-  },
-  catCollectionRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  catTile: {
-    flex: 1,
-    backgroundColor: '#f9f8f4',
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    alignItems: 'center',
-    gap: 4,
-    borderWidth: 1,
-    borderColor: '#eae6dc',
-  },
-  catTileImg: {
-    width: 54,
-    height: 54,
-  },
-  catTileName: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#1c1917',
-  },
-  catTileCount: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#4a6b46',
-    fontVariant: ['tabular-nums'],
   },
 });

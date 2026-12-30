@@ -580,6 +580,10 @@
     "claimAll": "Resgatar tudo",
     "nextLevel": "Próx. Nv.{{level}}",
     "maxTag": "Máx",
+    "catEncounters": "Encontros com gatos",
+    "discoverMore": "Descobrir mais",
+    "inProgressSection": "Em progresso",
+    "maxedSection": "No máximo",
     "filters": {
       "all": "Todas",
       "nearUnlock": "Quase lá",

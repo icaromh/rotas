@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ImageSourcePropType,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -19,6 +28,7 @@ import {
   type QuestItem,
   type QuestScope,
 } from '../utils/quests';
+import { COLORS, RADIUS } from '../theme/tokens';
 
 type ModalTab = 'daily' | 'weekly' | 'badges';
 
@@ -54,12 +64,18 @@ const QuestRow: React.FC<{
         isClaimed && styles.questCardClaimed,
       ]}
     >
-      <View style={[styles.questIconCircle, { backgroundColor: quest.tintBg }]}>
-        <Ionicons name={quest.icon} size={20} color={quest.tintColor} />
+      <View
+        style={[styles.questIconCircle, isClaimable && { backgroundColor: COLORS.rewardGoldSoft }]}
+      >
+        <Ionicons
+          name={quest.icon}
+          size={19}
+          color={isClaimable ? COLORS.rewardGold : COLORS.textPrimary}
+        />
       </View>
 
       <View style={styles.questCenter}>
-        <Text style={styles.questTitle} numberOfLines={1}>
+        <Text style={styles.rowTitle} numberOfLines={1}>
           {title}
         </Text>
         <View style={styles.thinBarTrack}>
@@ -68,12 +84,12 @@ const QuestRow: React.FC<{
               styles.thinBarFill,
               {
                 width: `${Math.round(pct * 100)}%`,
-                backgroundColor: isClaimable ? '#eab308' : isClaimed ? '#4a6b46' : quest.tintColor,
+                backgroundColor: isClaimed ? COLORS.brandPrimary : COLORS.rewardGold,
               },
             ]}
           />
         </View>
-        <Text style={styles.questProgressText} numberOfLines={1}>
+        <Text style={styles.rowMeta} numberOfLines={1}>
           {formatQuestProgress(quest)}
         </Text>
       </View>
@@ -82,16 +98,14 @@ const QuestRow: React.FC<{
         {isClaimable ? (
           <Pressable
             onPress={onClaim}
-            style={({ pressed }) => [styles.claimBtn, pressed && styles.claimBtnPressed]}
+            style={({ pressed }) => [styles.claimBtn, pressed && styles.pressed]}
           >
             <Text style={styles.claimBtnText} numberOfLines={1}>
               {claimLabel}
             </Text>
           </Pressable>
         ) : isClaimed ? (
-          <View style={styles.claimedCheckWrap}>
-            <Ionicons name="checkmark-circle" size={26} color="#4a6b46" />
-          </View>
+          <Ionicons name="checkmark-circle" size={24} color={COLORS.brandPrimary} />
         ) : (
           <View style={styles.xpPill}>
             <Text style={styles.xpPillText} numberOfLines={1}>
@@ -114,51 +128,46 @@ const BadgeRow: React.FC<{
   const visuals = getTierVisuals(badge.tier);
   const isMaxed = badge.nextThreshold === null;
   const pct = Math.round(badge.progress * 100);
-  const leftAccent = badge.unlocked ? visuals.bgInner : '#d6d1c6';
 
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
         styles.badgeRowCard,
-        { borderLeftColor: leftAccent },
         isMaxed && styles.badgeRowMaxed,
         pressed && styles.badgeRowPressed,
       ]}
     >
       <View
         style={[
-          styles.badgeRowIcon,
+          styles.badgeOuterRing,
           {
-            backgroundColor: badge.unlocked ? visuals.bg : '#e7e5e4',
-            borderWidth: badge.unlocked ? 1.5 : 0,
-            borderColor: visuals.border,
+            borderColor: badge.unlocked ? visuals.bg : COLORS.borderSubtle,
+            backgroundColor: badge.unlocked ? visuals.bg : COLORS.bgIconNeutral,
           },
         ]}
       >
-        <Ionicons name={badge.icon} size={19} color={badge.unlocked ? visuals.text : '#78716c'} />
+        <Ionicons
+          name={badge.icon}
+          size={18}
+          color={badge.unlocked ? visuals.text : COLORS.textSecondary}
+        />
       </View>
 
       <View style={styles.badgeRowCenter}>
         <View style={styles.badgeRowTopLine}>
           <Text
-            style={[styles.badgeRowTitle, !badge.unlocked && styles.badgeRowTitleLocked]}
+            style={[styles.rowTitle, { flex: 1 }, !badge.unlocked && styles.rowTitleLocked]}
             numberOfLines={1}
           >
             {title}
           </Text>
-          <View
-            style={[
-              styles.badgeTierPill,
-              badge.unlocked
-                ? { backgroundColor: 'rgba(28, 25, 23, 0.07)' }
-                : { backgroundColor: 'rgba(120, 113, 108, 0.12)' },
-            ]}
+          <Text
+            style={[styles.badgeTierMeta, badge.unlocked && { color: visuals.accent }]}
+            numberOfLines={1}
           >
-            <Text style={styles.badgeTierPillText} numberOfLines={1}>
-              {tierLabel} · Lv.{badge.level}
-            </Text>
-          </View>
+            {tierLabel} · Lv.{badge.level}
+          </Text>
         </View>
 
         <View style={styles.thinBarTrack}>
@@ -167,14 +176,14 @@ const BadgeRow: React.FC<{
               styles.thinBarFill,
               {
                 width: `${pct}%`,
-                backgroundColor: badge.unlocked ? visuals.bgInner : '#a8a29e',
+                backgroundColor: badge.unlocked ? visuals.bgInner : COLORS.textTertiary,
               },
             ]}
           />
         </View>
 
         <View style={styles.badgeRowBottomLine}>
-          <Text style={styles.badgeRowMeta} numberOfLines={1}>
+          <Text style={styles.rowMeta} numberOfLines={1}>
             {isMaxed ? badge.currentText : `${badge.currentText} / ${badge.targetText}`}
           </Text>
           <Text style={styles.badgeRowPct} numberOfLines={1}>
@@ -183,6 +192,70 @@ const BadgeRow: React.FC<{
         </View>
       </View>
     </Pressable>
+  );
+};
+
+const EncounterCoin: React.FC<{
+  name: string;
+  count: number;
+  rarity: 'normal' | 'rare';
+  source: ImageSourcePropType;
+}> = ({ name, count, rarity, source }) => {
+  const ringColor = rarity === 'rare' ? COLORS.metalGold : COLORS.metalBronze;
+  const innerBg = rarity === 'rare' ? '#FDF5E2' : '#FAF5EB';
+  const discovered = count > 0;
+
+  return (
+    <View style={styles.coinWrap}>
+      <View style={styles.coinFrame}>
+        <View
+          style={[
+            styles.coinOuterRing,
+            discovered
+              ? { borderColor: ringColor, backgroundColor: innerBg }
+              : styles.coinOuterRingLocked,
+          ]}
+        >
+          <View
+            style={[
+              styles.coinInnerRing,
+              { borderColor: discovered ? ringColor : COLORS.borderSubtle },
+            ]}
+          >
+            <Image
+              source={source}
+              style={[styles.coinImg, !discovered && styles.coinImgLocked]}
+              resizeMode="contain"
+            />
+          </View>
+        </View>
+
+        {rarity === 'rare' && discovered && (
+          <View style={styles.coinRareStar}>
+            <Ionicons name="sparkles" size={10} color={COLORS.textInverse} />
+          </View>
+        )}
+
+        <View
+          style={[
+            styles.coinCountPill,
+            discovered
+              ? { backgroundColor: COLORS.bgInk }
+              : { backgroundColor: COLORS.bgSurfaceMuted },
+          ]}
+        >
+          <Text
+            style={[styles.coinCountText, !discovered && { color: COLORS.textSecondary }]}
+            numberOfLines={1}
+          >
+            ×{count}
+          </Text>
+        </View>
+      </View>
+      <Text style={styles.coinName} numberOfLines={1}>
+        {name}
+      </Text>
+    </View>
   );
 };
 
@@ -246,6 +319,17 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
     [progressStats.badges, badgeFilter],
   );
 
+  const inProgressBadges = useMemo(
+    () => filteredBadges.filter((b) => b.nextThreshold !== null),
+    [filteredBadges],
+  );
+  const maxedBadges = useMemo(
+    () => filteredBadges.filter((b) => b.nextThreshold === null),
+    [filteredBadges],
+  );
+  const showSplitSections =
+    badgeFilter === 'all' && inProgressBadges.length > 0 && maxedBadges.length > 0;
+
   const badgeIndexById = useMemo(
     () => new Map(progressStats.badges.map((b, idx) => [b.id, idx])),
     [progressStats.badges],
@@ -275,6 +359,21 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
 
   const resetLabel = formatResetCountdown(activeScope, nowTick);
 
+  const renderBadgeRow = (badge: MasteryBadge) => (
+    <BadgeRow
+      key={badge.id}
+      badge={badge}
+      title={t(`progress.mastery.${badge.id}`)}
+      tierLabel={t(`progress.tiers.${badge.tier}`)}
+      maxLabel={t('quests.maxTag')}
+      onPress={() => {
+        void Haptics.selectionAsync();
+        const originalIdx = badgeIndexById.get(badge.id) ?? 0;
+        onSelectBadge(originalIdx);
+      }}
+    />
+  );
+
   return (
     <Modal
       visible={visible}
@@ -283,13 +382,13 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
       onRequestClose={onClose}
     >
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-        {/* 1. Modal Header */}
+        {/* 1. Header */}
         <View style={styles.header}>
           <Text style={styles.headerTitle} numberOfLines={1}>
             {t('quests.title')}
           </Text>
           <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}>
-            <Ionicons name="close" size={18} color="#1c1917" />
+            <Ionicons name="close" size={18} color={COLORS.textPrimary} />
           </Pressable>
         </View>
 
@@ -298,7 +397,7 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
           <View style={styles.explorerBanner}>
             <View style={styles.explorerBannerTop}>
               <View style={styles.explorerCrest}>
-                <Ionicons name="shield-checkmark" size={18} color="#fbbf24" />
+                <Ionicons name="shield-checkmark" size={18} color={COLORS.rewardGold} />
                 <Text style={styles.explorerLevelText} numberOfLines={1}>
                   {t('progress.explorerLevel', { level: effectiveLevel })}
                 </Text>
@@ -343,11 +442,8 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
                     {tab.label}
                   </Text>
                   {tab.badge > 0 && (
-                    <View style={[styles.segBadge, active && styles.segBadgeOnActive]}>
-                      <Text
-                        style={[styles.segBadgeText, active && styles.segBadgeTextOnActive]}
-                        numberOfLines={1}
-                      >
+                    <View style={styles.segBadge}>
+                      <Text style={styles.segBadgeText} numberOfLines={1}>
                         {tab.badge}
                       </Text>
                     </View>
@@ -357,7 +453,7 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
             })}
           </View>
 
-          {/* 4. Context Bar */}
+          {/* 4. Tab Context Bar */}
           {activeTab === 'badges' ? (
             <View style={styles.filterRow}>
               {(
@@ -389,16 +485,13 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
             </View>
           ) : (
             <View style={styles.contextBar}>
-              <View style={styles.countdownRow}>
-                <Ionicons name="time-outline" size={14} color="#78716c" />
-                <Text style={styles.countdownText} numberOfLines={1}>
-                  {t('quests.resetsIn', { time: resetLabel })}
-                </Text>
-              </View>
+              <Text style={styles.countdownText} numberOfLines={1}>
+                {t('quests.resetsIn', { time: resetLabel })}
+              </Text>
               {activeClaimable.length >= 2 && (
                 <Pressable
                   onPress={handleClaimAll}
-                  style={({ pressed }) => [styles.claimAllBtn, pressed && styles.claimBtnPressed]}
+                  style={({ pressed }) => [styles.claimAllBtn, pressed && styles.pressed]}
                 >
                   <Text style={styles.claimAllBtnText} numberOfLines={1}>
                     {t('quests.claimAll')}
@@ -413,55 +506,53 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
         <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
           {activeTab === 'badges' ? (
             <>
-              {/* Compact horizontal strip for Cappuccino & Limoncello */}
-              <View style={styles.catStrip}>
-                <View style={styles.catStripItem}>
-                  <Image
+              {/* Compact EncounterCoin Strip */}
+              <View style={styles.encounterSection}>
+                <Text style={styles.eyebrow}>{t('quests.catEncounters')}</Text>
+                <View style={styles.encounterRow}>
+                  <EncounterCoin
+                    name="Cappuccino"
+                    count={catCounts.cappuccino}
+                    rarity="normal"
                     source={require('../../assets/mascot/splash-mascot.png')}
-                    style={styles.catStripImg}
-                    resizeMode="contain"
                   />
-                  <Text style={styles.catStripName} numberOfLines={1}>
-                    Cappuccino
-                  </Text>
-                  <Text style={styles.catStripCount} numberOfLines={1}>
-                    × {catCounts.cappuccino}
-                  </Text>
-                </View>
-                <View style={styles.catStripDivider} />
-                <View style={styles.catStripItem}>
-                  <Image
+                  <EncounterCoin
+                    name="Limoncello"
+                    count={catCounts.limoncello}
+                    rarity="rare"
                     source={require('../../assets/mascot/limoncello.png')}
-                    style={styles.catStripImg}
-                    resizeMode="contain"
                   />
-                  <Text style={styles.catStripName} numberOfLines={1}>
-                    Limoncello
-                  </Text>
-                  <Text style={[styles.catStripCount, { color: '#b45309' }]} numberOfLines={1}>
-                    × {catCounts.limoncello}
-                  </Text>
+                  <View style={styles.coinWrap}>
+                    <View style={styles.coinFrame}>
+                      <View style={styles.coinEmptySlot}>
+                        <Ionicons name="paw-outline" size={20} color={COLORS.textTertiary} />
+                      </View>
+                    </View>
+                    <Text style={styles.coinNameMuted} numberOfLines={1}>
+                      {t('quests.discoverMore')}
+                    </Text>
+                  </View>
                 </View>
               </View>
 
+              <View style={styles.sectionDivider} />
+
               {filteredBadges.length > 0 ? (
-                filteredBadges.map((badge) => (
-                  <BadgeRow
-                    key={badge.id}
-                    badge={badge}
-                    title={t(`progress.mastery.${badge.id}`)}
-                    tierLabel={t(`progress.tiers.${badge.tier}`)}
-                    maxLabel={t('quests.maxTag')}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      const originalIdx = badgeIndexById.get(badge.id) ?? 0;
-                      onSelectBadge(originalIdx);
-                    }}
-                  />
-                ))
+                showSplitSections ? (
+                  <>
+                    <Text style={styles.eyebrow}>{t('quests.inProgressSection')}</Text>
+                    <View style={styles.listStack}>{inProgressBadges.map(renderBadgeRow)}</View>
+                    <Text style={[styles.eyebrow, { marginTop: 12 }]}>
+                      {t('quests.maxedSection')}
+                    </Text>
+                    <View style={styles.listStack}>{maxedBadges.map(renderBadgeRow)}</View>
+                  </>
+                ) : (
+                  <View style={styles.listStack}>{filteredBadges.map(renderBadgeRow)}</View>
+                )
               ) : (
                 <View style={styles.emptyCard}>
-                  <Ionicons name="ribbon-outline" size={24} color="#a8a29e" />
+                  <Ionicons name="ribbon-outline" size={22} color={COLORS.textTertiary} />
                   <Text style={styles.emptyText}>
                     {badgeFilter === 'maxed' ? t('quests.emptyMaxed') : t('quests.emptyNearUnlock')}
                   </Text>
@@ -469,15 +560,17 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
               )}
             </>
           ) : (
-            activeQuests.map((quest) => (
-              <QuestRow
-                key={quest.id}
-                quest={quest}
-                title={t(quest.titleKey)}
-                claimLabel={t('quests.claim')}
-                onClaim={() => handleClaimOne(quest)}
-              />
-            ))
+            <View style={styles.listStack}>
+              {activeQuests.map((quest) => (
+                <QuestRow
+                  key={quest.id}
+                  quest={quest}
+                  title={t(quest.titleKey)}
+                  claimLabel={t('quests.claim')}
+                  onClaim={() => handleClaimOne(quest)}
+                />
+              ))}
+            </View>
           )}
         </ScrollView>
       </SafeAreaView>
@@ -488,42 +581,43 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#f6f4ee',
+    backgroundColor: COLORS.bgCanvas,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#e5e0d5',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderSubtle,
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#1c1917',
+    fontSize: 24,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    letterSpacing: -0.3,
   },
   closeBtn: {
     width: 32,
     height: 32,
-    borderRadius: 16,
-    backgroundColor: '#eae6dc',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgSurfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
   topFixedSection: {
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 10,
+    paddingTop: 12,
+    paddingBottom: 12,
     gap: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#e8e4da',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderSubtle,
   },
   explorerBanner: {
-    backgroundColor: '#1c1917',
-    borderRadius: 16,
+    backgroundColor: COLORS.bgInk,
+    borderRadius: RADIUS.card,
     padding: 14,
     gap: 8,
   },
@@ -541,25 +635,25 @@ const styles = StyleSheet.create({
   },
   explorerLevelText: {
     fontSize: 15,
-    fontWeight: '800',
-    color: '#ffffff',
+    fontWeight: '700',
+    color: COLORS.textInverse,
   },
   explorerSubCount: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#a8a29e',
+    fontWeight: '600',
+    color: COLORS.textTertiary,
     fontVariant: ['tabular-nums'],
   },
   explorerBarTrack: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: 'rgba(255,255,255,0.14)',
     overflow: 'hidden',
   },
   explorerBarFill: {
     height: '100%',
     borderRadius: 3,
-    backgroundColor: '#fbbf24',
+    backgroundColor: COLORS.rewardGold,
   },
   explorerXpRow: {
     flexDirection: 'row',
@@ -567,28 +661,28 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   explorerXpText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#fcd34d',
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.rewardGold,
     fontVariant: ['tabular-nums'],
   },
   explorerNextLvText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#a8a29e',
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textTertiary,
     fontVariant: ['tabular-nums'],
   },
   segWrap: {
     flexDirection: 'row',
-    backgroundColor: '#eae6dc',
-    borderRadius: 999,
+    backgroundColor: COLORS.bgSurfaceMuted,
+    borderRadius: RADIUS.pill,
     padding: 3,
     gap: 3,
   },
   segBtn: {
     flex: 1,
     height: 34,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -596,64 +690,53 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   segBtnActive: {
-    backgroundColor: '#1c1917',
+    backgroundColor: COLORS.bgInk,
   },
   segText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#57534e',
+    fontWeight: '600',
+    color: COLORS.textSecondary,
   },
   segTextActive: {
-    color: '#ffffff',
+    color: COLORS.textInverse,
   },
   segBadge: {
     minWidth: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#eab308',
+    backgroundColor: COLORS.rewardGold,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 5,
   },
-  segBadgeOnActive: {
-    backgroundColor: '#fbbf24',
-  },
   segBadgeText: {
     fontSize: 11,
-    fontWeight: '800',
-    color: '#1c1917',
+    fontWeight: '700',
+    color: COLORS.bgInk,
     fontVariant: ['tabular-nums'],
-  },
-  segBadgeTextOnActive: {
-    color: '#1c1917',
   },
   contextBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 30,
-  },
-  countdownRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
+    minHeight: 28,
   },
   countdownText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#78716c',
+    fontWeight: '500',
+    color: COLORS.textSecondary,
     fontVariant: ['tabular-nums'],
   },
   claimAllBtn: {
-    backgroundColor: '#eab308',
-    paddingHorizontal: 12,
+    backgroundColor: COLORS.rewardGold,
+    paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
   },
   claimAllBtnText: {
     fontSize: 12,
-    fontWeight: '800',
-    color: '#1c1917',
+    fontWeight: '700',
+    color: COLORS.bgInk,
   },
   filterRow: {
     flexDirection: 'row',
@@ -663,48 +746,62 @@ const styles = StyleSheet.create({
   filterChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: '#eae6dc',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgSurfaceMuted,
   },
   filterChipActive: {
-    backgroundColor: '#4a6b46',
+    backgroundColor: COLORS.brandPrimary,
   },
   filterChipText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#57534e',
+    fontWeight: '600',
+    color: COLORS.textSecondary,
   },
   filterChipTextActive: {
-    color: '#ffffff',
+    color: COLORS.textInverse,
   },
   listContent: {
     padding: 16,
-    gap: 10,
+    gap: 12,
     paddingBottom: 36,
+  },
+  listStack: {
+    gap: 8,
+  },
+  eyebrow: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  sectionDivider: {
+    height: 1,
+    backgroundColor: COLORS.borderSubtle,
   },
   questCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#ffffff',
-    borderRadius: 14,
+    backgroundColor: COLORS.bgSurface,
+    borderRadius: RADIUS.row,
     paddingHorizontal: 12,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: '#eae6dc',
+    borderColor: COLORS.borderSubtle,
   },
   questCardClaimable: {
     borderWidth: 1.5,
-    borderColor: '#eab308',
-    backgroundColor: '#fffdf7',
+    borderColor: COLORS.rewardGold,
   },
   questCardClaimed: {
     opacity: 0.55,
   },
   questIconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.bgIconNeutral,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -712,128 +809,189 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 5,
   },
-  questTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1c1917',
+  rowTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  rowTitleLocked: {
+    color: COLORS.textSecondary,
   },
   thinBarTrack: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#eae6dc',
+    backgroundColor: COLORS.bgSurfaceMuted,
     overflow: 'hidden',
   },
   thinBarFill: {
     height: '100%',
     borderRadius: 3,
   },
-  questProgressText: {
+  rowMeta: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#78716c',
+    fontWeight: '500',
+    color: COLORS.textSecondary,
     fontVariant: ['tabular-nums'],
   },
   questRight: {
-    width: 88,
+    width: 84,
     alignItems: 'center',
     justifyContent: 'center',
   },
   xpPill: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: '#f5f2eb',
-    borderWidth: 1,
-    borderColor: '#e7e2d7',
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.rewardGoldSoft,
   },
   xpPillText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#57534e',
+    fontWeight: '600',
+    color: COLORS.rewardGoldText,
     fontVariant: ['tabular-nums'],
   },
   claimBtn: {
-    width: 84,
-    height: 34,
-    borderRadius: 999,
-    backgroundColor: '#1c1917',
+    width: 80,
+    height: 32,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.rewardGold,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 10,
   },
-  claimBtnPressed: {
-    opacity: 0.85,
-  },
   claimBtnText: {
     fontSize: 13,
-    fontWeight: '800',
-    color: '#fbbf24',
-  },
-  claimedCheckWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  catStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: '#eae6dc',
-    marginBottom: 2,
-  },
-  catStripItem: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  catStripImg: {
-    width: 28,
-    height: 28,
-  },
-  catStripName: {
-    fontSize: 13,
     fontWeight: '700',
-    color: '#1c1917',
+    color: COLORS.bgInk,
   },
-  catStripCount: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#4a6b46',
+  pressed: {
+    opacity: 0.85,
+  },
+  encounterSection: {
+    gap: 10,
+  },
+  encounterRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-around',
+    paddingVertical: 4,
+  },
+  coinWrap: {
+    alignItems: 'center',
+    gap: 6,
+    width: 92,
+  },
+  coinFrame: {
+    width: 60,
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coinOuterRing: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 2,
+    padding: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coinOuterRingLocked: {
+    borderColor: COLORS.borderSubtle,
+    borderStyle: 'dashed',
+    backgroundColor: COLORS.bgSurfaceMuted,
+  },
+  coinInnerRing: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  coinImg: {
+    width: 40,
+    height: 40,
+  },
+  coinImgLocked: {
+    opacity: 0.35,
+  },
+  coinRareStar: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: COLORS.metalGold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: COLORS.bgCanvas,
+  },
+  coinCountPill: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    minWidth: 24,
+    height: 18,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: COLORS.bgCanvas,
+  },
+  coinCountText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.textInverse,
     fontVariant: ['tabular-nums'],
   },
-  catStripDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 24,
-    backgroundColor: '#e5e0d5',
-    marginHorizontal: 8,
+  coinEmptySlot: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: COLORS.borderSubtle,
+    backgroundColor: COLORS.bgCanvas,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coinName: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  coinNameMuted: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: COLORS.textTertiary,
   },
   badgeRowCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#ffffff',
-    borderRadius: 14,
+    backgroundColor: COLORS.bgSurface,
+    borderRadius: RADIUS.row,
     paddingHorizontal: 12,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: '#eae6dc',
-    borderLeftWidth: 3,
+    borderColor: COLORS.borderSubtle,
   },
   badgeRowMaxed: {
-    opacity: 0.72,
+    opacity: 0.65,
   },
   badgeRowPressed: {
-    backgroundColor: '#faf8f3',
+    backgroundColor: COLORS.bgCanvas,
   },
-  badgeRowIcon: {
+  badgeOuterRing: {
     width: 40,
     height: 40,
     borderRadius: 20,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -847,24 +1005,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  badgeRowTitle: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1c1917',
-  },
-  badgeRowTitleLocked: {
-    color: '#57534e',
-  },
-  badgeTierPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  badgeTierPillText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#1c1917',
+  badgeTierMeta: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
     fontVariant: ['tabular-nums'],
   },
   badgeRowBottomLine: {
@@ -873,24 +1017,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  badgeRowMeta: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#78716c',
-    fontVariant: ['tabular-nums'],
-  },
   badgeRowPct: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#57534e',
+    fontWeight: '600',
+    color: COLORS.textSecondary,
     fontVariant: ['tabular-nums'],
   },
   emptyCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 14,
+    backgroundColor: COLORS.bgSurface,
+    borderRadius: RADIUS.row,
     borderWidth: 1,
-    borderColor: '#eae6dc',
+    borderColor: COLORS.borderSubtle,
     paddingVertical: 28,
     paddingHorizontal: 20,
     alignItems: 'center',
@@ -898,8 +1035,8 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#78716c',
+    fontWeight: '500',
+    color: COLORS.textSecondary,
     textAlign: 'center',
   },
 });

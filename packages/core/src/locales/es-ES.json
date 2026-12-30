@@ -580,6 +580,10 @@
     "claimAll": "Reclamar todo",
     "nextLevel": "Sig. Nv.{{level}}",
     "maxTag": "Máx",
+    "catEncounters": "Encuentros con gatos",
+    "discoverMore": "Descubrir más",
+    "inProgressSection": "En progreso",
+    "maxedSection": "Al máximo",
     "filters": {
       "all": "Todos",
       "nearUnlock": "Casi listo",

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.50.0] - 2026-12-30
+### Changed
+- **Cartógrafo de Bolso (Pocket Cartographer) Design System (`apps/mobile/src/theme/tokens.ts`, `QuestsAndBadgesModal.tsx`, `GlassSurface.tsx`, `analytics.tsx`, `settings.tsx`, `_layout.tsx`, `achievements.ts`, locales)**:
+  - Introduced shared paper-and-ink semantic design tokens (`#F7F4EE` canvas, `#FFFFFF` surface, `#EFEAE0` muted, `#1C1B18` ink, `#66625A` secondary, `#E6E0D6` border, `#3F5E45` brand primary, `#D99B26` reward gold, `#B84A39` danger) and muted tier metals (`#A97142` Bronze, `#7E8B99` Silver, `#D99B26` Gold, `#4B8FB3` Platinum).
+  - Applied anti-slop rules across `QuestsAndBadgesModal`, `Progress`, `Settings`, and map overlays: removed colored `borderLeftWidth` stripes, replaced rainbow icon tints with warm-neutral `#F2EDE4` icon circles, upgraded `EncounterCoin` with double metallic rings + overlapping count pills + dashed `Discover more` slot, split Badges into `In progress` / `Maxed` eyebrow sections, and switched map overlay pills/buttons to high-contrast warm-paper (`rgba(247, 244, 238, 0.94)` + `1px` border) so street labels never bleed through.
+
 ## [2.49.0] - 2026-12-30
 ### Added
 - **Quests & Badges 1-Column Idle-Game Modal (`apps/mobile/src/components/QuestsAndBadgesModal.tsx`, `apps/mobile/src/utils/quests.ts`, `apps/mobile/src/store/useMobileStore.ts`, `apps/mobile/app/(tabs)/analytics.tsx`, locales, `tests/quests.test.ts`)**:

@@ -76,57 +76,57 @@ export function getTierVisuals(tier: MasteryTier): TierVisuals {
   switch (tier) {
     case 'bronze':
       return {
-        bg: '#8c4a27',
-        bgInner: '#b86b3a',
-        border: '#e0a070',
-        glow: 'rgba(217, 119, 6, 0.45)',
-        accent: '#f59e0b',
-        text: '#fef3c7',
+        bg: '#A97142',
+        bgInner: '#A97142',
+        border: '#D6B08E',
+        glow: 'rgba(169, 113, 66, 0.35)',
+        accent: '#A97142',
+        text: '#FFFFFF',
       };
     case 'silver':
       return {
-        bg: '#475569',
-        bgInner: '#94a3b8',
-        border: '#e2e8f0',
-        glow: 'rgba(148, 163, 184, 0.45)',
-        accent: '#cbd5e1',
-        text: '#f8fafc',
+        bg: '#7E8B99',
+        bgInner: '#7E8B99',
+        border: '#CBD4DE',
+        glow: 'rgba(126, 139, 153, 0.35)',
+        accent: '#7E8B99',
+        text: '#FFFFFF',
       };
     case 'gold':
       return {
-        bg: '#b45309',
-        bgInner: '#eab308',
-        border: '#fef08a',
-        glow: 'rgba(250, 204, 21, 0.5)',
-        accent: '#facc15',
-        text: '#fefce8',
+        bg: '#D99B26',
+        bgInner: '#D99B26',
+        border: '#F0D28A',
+        glow: 'rgba(217, 155, 38, 0.4)',
+        accent: '#D99B26',
+        text: '#FFFFFF',
       };
     case 'platinum':
       return {
-        bg: '#0369a1',
-        bgInner: '#38bdf8',
-        border: '#bae6fd',
-        glow: 'rgba(56, 189, 248, 0.5)',
-        accent: '#38bdf8',
-        text: '#f0f9ff',
+        bg: '#4B8FB3',
+        bgInner: '#4B8FB3',
+        border: '#A7D0E6',
+        glow: 'rgba(75, 143, 179, 0.4)',
+        accent: '#4B8FB3',
+        text: '#FFFFFF',
       };
     case 'legend':
       return {
-        bg: '#1c1917',
-        bgInner: '#292524',
-        border: '#fbbf24',
-        glow: 'rgba(251, 191, 36, 0.55)',
-        accent: '#fbbf24',
-        text: '#fef3c7',
+        bg: '#1C1B18',
+        bgInner: '#1C1B18',
+        border: '#D99B26',
+        glow: 'rgba(217, 155, 38, 0.45)',
+        accent: '#D99B26',
+        text: '#FAF0DA',
       };
     default:
       return {
-        bg: '#292524',
-        bgInner: '#44403c',
-        border: '#57534e',
-        glow: 'rgba(120, 113, 108, 0.25)',
-        accent: '#a8a29e',
-        text: '#d6d3d1',
+        bg: '#EFEAE0',
+        bgInner: '#9A948A',
+        border: '#E6E0D6',
+        glow: 'rgba(154, 148, 138, 0.2)',
+        accent: '#9A948A',
+        text: '#66625A',
       };
   }
 }

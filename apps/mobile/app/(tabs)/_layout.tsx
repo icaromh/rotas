@@ -3,6 +3,8 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { useTranslation } from 'react-i18next';
 import { useMobileStore } from '../../src/store/useMobileStore';
 
+import { COLORS } from '../../src/theme/tokens';
+
 export const unstable_settings = {
   initialRouteName: 'live',
 };
@@ -12,7 +14,11 @@ export default function TabsLayout() {
   const liveExplore = useMobileStore((s) => s.liveExplore);
 
   return (
-    <NativeTabs hidden={liveExplore} tintColor="#4a6b46" badgeBackgroundColor="#ea580c">
+    <NativeTabs
+      hidden={liveExplore}
+      tintColor={COLORS.brandPrimary}
+      badgeBackgroundColor={COLORS.rewardGold}
+    >
       <NativeTabs.Trigger name="live">
         <NativeTabs.Trigger.Icon
           sf={{ default: 'record.circle', selected: 'record.circle.fill' }}
