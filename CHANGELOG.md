@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.48.0] - 2026-12-30
+### Added
+- **Local Backend Ops Dashboard & Daily Health Digest (`scripts/ops-report.mjs`, `package.json`)**:
+  - Added `pnpm run ops:report` (CLI & `--json` daily digest) and `pnpm run ops:dashboard` (local web dashboard on `http://127.0.0.1:4311`) showing live `/api/health` latency, Cloudflare D1 storage/read/write Free Tier quota bars, D1 table counts (`users`, `activities` + 24h/7d growth, `coverage`, `live_tracks`, `strava_connections`), latest Worker deployment, and—when `CLOUDFLARE_API_TOKEN` is set in `.env.local`—24h Worker invocations, error rates, CPU p50/p99, and recent error logs.
+
 ## [2.47.1] - 2026-12-30
 ### Added
 - **Live Recording GPS Breadcrumb Track (`apps/mobile/src/map/RotasMap.tsx`)**:
