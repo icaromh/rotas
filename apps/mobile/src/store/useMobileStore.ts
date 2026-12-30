@@ -102,6 +102,7 @@ interface MobileStore {
   liveDistanceKm: number;
   activeLiveRoute: ActiveLiveRoute | null;
   pendingPreviewRoute: PendingPreviewRoute | null;
+  pendingSharedFileUrl: string | null;
   liveTrack: LiveTrackActive | null;
   homePlace: SavedPlace | null;
   recentSearches: SavedPlace[];
@@ -144,6 +145,7 @@ interface MobileStore {
   clearLiveSession: () => void;
   setActiveLiveRoute: (route: ActiveLiveRoute | null) => void;
   setPendingPreviewRoute: (route: PendingPreviewRoute | null) => void;
+  setPendingSharedFileUrl: (url: string | null) => void;
   setLiveTrack: (track: LiveTrackActive | null) => void;
   setHomePlace: (place: SavedPlace | null) => void;
   addRecentSearch: (place: SavedPlace) => void;
@@ -194,6 +196,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
   liveDistanceKm: 0,
   activeLiveRoute: null,
   pendingPreviewRoute: null,
+  pendingSharedFileUrl: null,
   liveTrack: null,
   homePlace: null,
   recentSearches: [],
@@ -431,6 +434,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
     }),
   setActiveLiveRoute: (activeLiveRoute) => set({ activeLiveRoute }),
   setPendingPreviewRoute: (pendingPreviewRoute) => set({ pendingPreviewRoute }),
+  setPendingSharedFileUrl: (pendingSharedFileUrl) => set({ pendingSharedFileUrl }),
   setLiveTrack: (liveTrack) => set({ liveTrack }),
   setHomePlace: (homePlace) => {
     set({ homePlace });

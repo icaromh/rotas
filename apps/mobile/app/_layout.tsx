@@ -25,7 +25,11 @@ import {
 } from '../src/storage/db';
 import { getCurrentFix } from '../src/location/backgroundGps';
 import { useMobileStore } from '../src/store/useMobileStore';
-import { computeNewActivitiesImpact } from '../src/utils/cityProgressUpdater';
+import {
+  computeNewActivitiesImpact,
+  type ActivitySyncSummary,
+} from '../src/utils/cityProgressUpdater';
+import { SyncSummaryModal } from '../src/components/SyncSummaryModal';
 
 const SPLASH_CAT = require('../assets/mascot/splash-mascot.png');
 const MIN_SPLASH_MS = 1200;
@@ -67,10 +71,13 @@ export default function RootLayout() {
   const setPendingSyncCount = useMobileStore((s) => s.setPendingSyncCount);
   const setLivePosition = useMobileStore((s) => s.setLivePosition);
   const setPendingPreviewRoute = useMobileStore((s) => s.setPendingPreviewRoute);
+  const pendingSharedFileUrl = useMobileStore((s) => s.pendingSharedFileUrl);
+  const setPendingSharedFileUrl = useMobileStore((s) => s.setPendingSharedFileUrl);
   const showToast = useMobileStore((s) => s.showToast);
 
   const [isReady, setIsReady] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
+  const [sharedImportSummary, setSharedImportSummary] = useState<ActivitySyncSummary | null>(null);
   const [splashOpacity] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
@@ -163,12 +170,22 @@ export default function RootLayout() {
   useEffect(() => {
     if (!isReady) return;
 
-    const handleSharedFileUrl = async (url: string | null) => {
-      if (!url) return;
-      const lower = url.toLowerCase();
-      if (!url.startsWith('file://') && !lower.endsWith('.gpx') && !lower.endsWith('.tcx')) {
-        return;
-      }
+    const handleSharedFileUrl = async (rawUrl: string | null) => {
+      if (!rawUrl) return;
+      const lower = rawUrl.toLowerCase();
+      const isTrackFile =
+        lower.startsWith('file://') ||
+        lower.includes('-inbox/') ||
+        lower.endsWith('.gpx') ||
+        lower.endsWith('.tcx') ||
+        lower.endsWith('.geojson');
+      if (!isTrackFile) return;
+
+      const url = rawUrl.startsWith('rotas:///')
+        ? `file:///${rawUrl.slice('rotas:///'.length)}`
+        : rawUrl.startsWith('/')
+          ? `file://${rawUrl}`
+          : rawUrl;
       try {
         const decodedUri = decodeURI(url);
         const filename = decodedUri.split('/').pop() || 'shared.gpx';
@@ -232,12 +249,18 @@ export default function RootLayout() {
                   }
                   const merged = [...parsed, ...state.activities];
                   setActivities(merged);
-                  void computeNewActivitiesImpact(parsed, merged).catch(() => {});
                   await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                  showToast(
-                    i18n.t('activities.importSuccess', { count: parsed.length }),
-                    'success',
+                  const summary = await computeNewActivitiesImpact(parsed, merged).catch(
+                    () => null,
                   );
+                  if (summary) {
+                    setSharedImportSummary(summary);
+                  } else {
+                    showToast(
+                      i18n.t('activities.importSuccess', { count: parsed.length }),
+                      'success',
+                    );
+                  }
                 })();
               },
             },
@@ -248,12 +271,26 @@ export default function RootLayout() {
       }
     };
 
-    void Linking.getInitialURL().then((url) => handleSharedFileUrl(url ?? null));
+    if (pendingSharedFileUrl) {
+      const nextUrl = pendingSharedFileUrl;
+      setPendingSharedFileUrl(null);
+      void handleSharedFileUrl(nextUrl);
+      return;
+    }
+
     const sub = Linking.addEventListener('url', ({ url }) => {
       void handleSharedFileUrl(url);
     });
     return () => sub.remove();
-  }, [isReady, router, setActivities, setPendingPreviewRoute, showToast]);
+  }, [
+    isReady,
+    pendingSharedFileUrl,
+    setPendingSharedFileUrl,
+    router,
+    setActivities,
+    setPendingPreviewRoute,
+    showToast,
+  ]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#f4f1ea' }}>
@@ -265,6 +302,16 @@ export default function RootLayout() {
           </Stack>
         )}
         <ToastBanner />
+
+        <SyncSummaryModal
+          visible={sharedImportSummary !== null}
+          summary={sharedImportSummary}
+          onClose={() => setSharedImportSummary(null)}
+          onViewProgress={() => {
+            setSharedImportSummary(null);
+            router.push('/(tabs)/analytics' as Href);
+          }}
+        />
 
         {!splashDone && (
           <Animated.View

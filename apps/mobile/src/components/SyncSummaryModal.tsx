@@ -1,11 +1,17 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import type { ActivitySyncSummary, CityDelta } from '../utils/cityProgressUpdater';
 import { getTierVisuals } from '../utils/achievements';
+import type { CatId } from '../utils/catEncounters';
 import { BadgeCelebrationModal, levelUpsToSlides } from './BadgeCelebrationModal';
+import { CatEncounterModal } from './CatEncounterModal';
+import { useMobileStore } from '../store/useMobileStore';
+
+const CAPPUCCINO_IMG = require('../../assets/mascot/splash-mascot.png');
+const LIMONCELLO_IMG = require('../../assets/mascot/limoncello.png');
 
 export interface SyncSummaryModalProps {
   visible: boolean;
@@ -99,6 +105,8 @@ export function SyncSummaryModal({
 }: SyncSummaryModalProps) {
   const { t } = useTranslation();
   const [celebrationIdx, setCelebrationIdx] = useState<number | null>(null);
+  const [selectedCat, setSelectedCat] = useState<CatId | null>(null);
+  const totalCatEncounters = useMobileStore((s) => s.catEncounters.length);
 
   if (!summary) return null;
 
@@ -179,6 +187,43 @@ export function SyncSummaryModal({
             </View>
           )}
 
+          {/* Discovered Cappuccino / Limoncello encounters */}
+          {(summary.discoveredCats?.length ?? 0) > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.sectionLabel}>{t('syncSummary.catsFound')}</Text>
+              <View style={styles.catsRow}>
+                {summary.discoveredCats.map((catId, idx) => {
+                  const isRare = catId === 'limoncello';
+                  const name = isRare ? 'Limoncello' : 'Cappuccino';
+                  return (
+                    <Pressable
+                      key={`${catId}-${idx}`}
+                      onPress={() => setSelectedCat(catId)}
+                      style={[styles.catCard, isRare && styles.catCardRare]}
+                    >
+                      <Image
+                        source={isRare ? LIMONCELLO_IMG : CAPPUCCINO_IMG}
+                        style={styles.catImg}
+                        resizeMode="contain"
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.catName}>{name}</Text>
+                        <Text style={[styles.catRarity, isRare && { color: '#b45309' }]}>
+                          {isRare ? t('encounters.rareBadge') : t('encounters.dailyBadge')}
+                        </Text>
+                      </View>
+                      <Ionicons
+                        name={isRare ? 'sparkles' : 'paw'}
+                        size={18}
+                        color={isRare ? '#d97706' : '#4a6b46'}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
           {/* Newly leveled-up RPG mastery badges */}
           {(summary.levelUps?.length ?? 0) > 0 && (
             <View style={styles.section}>
@@ -209,6 +254,13 @@ export function SyncSummaryModal({
           slides={levelUpsToSlides(summary.levelUps ?? [])}
           initialIndex={celebrationIdx ?? 0}
           onClose={() => setCelebrationIdx(null)}
+        />
+
+        <CatEncounterModal
+          visible={selectedCat !== null}
+          catId={selectedCat}
+          totalCount={totalCatEncounters}
+          onClose={() => setSelectedCat(null)}
         />
 
         {/* Bottom actions */}
@@ -489,5 +541,37 @@ const styles = StyleSheet.create({
   },
   btnPressed: {
     opacity: 0.85,
+  },
+  catsRow: {
+    gap: 8,
+  },
+  catCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1.5,
+    borderColor: '#d9e5d6',
+  },
+  catCardRare: {
+    borderColor: '#fbbf24',
+    backgroundColor: '#fffbeb',
+  },
+  catImg: {
+    width: 48,
+    height: 48,
+  },
+  catName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#1c1917',
+  },
+  catRarity: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#4a6b46',
+    marginTop: 1,
   },
 });

@@ -20,7 +20,12 @@ import {
   type CachedCityAnalyticsRow,
 } from '../storage/db';
 import { computeProgressStats, diffMasteryLevelUps, type MasteryLevelUp } from './achievements';
-import { findDiscoveredCatSpawns, generateDailyCatSpawns, getTodayDateKey } from './catEncounters';
+import {
+  findDiscoveredCatSpawns,
+  generateDailyCatSpawns,
+  getTodayDateKey,
+  type CatId,
+} from './catEncounters';
 import { useMobileStore } from '../store/useMobileStore';
 
 export interface CityDelta {
@@ -45,6 +50,7 @@ export interface ActivitySyncSummary {
   cityDeltas: CityDelta[];
   newlyUnlockedBadges: string[];
   levelUps: MasteryLevelUp[];
+  discoveredCats: CatId[];
 }
 
 export interface RecentActivityImpact {
@@ -345,6 +351,7 @@ export async function computeNewActivitiesImpact(
       cityDeltas: [],
       newlyUnlockedBadges: [],
       levelUps: [],
+      discoveredCats: [],
     };
   }
 
@@ -364,7 +371,7 @@ export async function computeNewActivitiesImpact(
 
   // Retroactively check if any imported/synced activity passed within 45m of Cappuccino or Limoncello
   const discoveredCatIds = new Set(existingEncounters.map((e) => e.id));
-  let newlyFoundCats = 0;
+  const discoveredCats: CatId[] = [];
   for (const act of newActivities) {
     if (!Array.isArray(act.coordinates) || act.coordinates.length < 2) continue;
     const actDate = new Date(act.importedAt);
@@ -375,7 +382,7 @@ export async function computeNewActivitiesImpact(
     const hits = findDiscoveredCatSpawns(latLngPts, spawns);
     for (const hit of hits) {
       discoveredCatIds.add(hit.id);
-      newlyFoundCats++;
+      discoveredCats.push(hit.catId);
       const record = {
         id: hit.id,
         catId: hit.catId,
@@ -562,7 +569,7 @@ export async function computeNewActivitiesImpact(
   const afterStats = computeProgressStats(
     allActivities,
     updatedAllCities,
-    existingEncounters.length + newlyFoundCats,
+    existingEncounters.length + discoveredCats.length,
   );
   const levelUps = diffMasteryLevelUps(beforeStats, afterStats, dateLabel);
   const newlyUnlockedBadges = levelUps.map((u) => u.id);
@@ -615,5 +622,6 @@ export async function computeNewActivitiesImpact(
     cityDeltas,
     newlyUnlockedBadges,
     levelUps,
+    discoveredCats,
   };
 }

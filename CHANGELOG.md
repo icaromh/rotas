@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [2.48.1] - 2026-12-30
+### Fixed
+- **iOS Share `.gpx` "Unmatched Route" Fix (`apps/mobile/app/+native-intent.tsx`, `apps/mobile/app/_layout.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:
+  - Added Expo Router `+native-intent.tsx` to intercept incoming iOS `file://` / `rotas:///private/...-Inbox/*.gpx` URLs before Expo Router attempts to match them as a screen route, redirecting cleanly to the map and opening the **Import as activity / Open as route** prompt.
+- **Show Discovered Cappuccino & Limoncello in Import/Sync Summary (`apps/mobile/src/utils/cityProgressUpdater.ts`, `apps/mobile/src/components/SyncSummaryModal.tsx`, locales)**:
+  - Returned `discoveredCats` from `computeNewActivitiesImpact` and rendered a **Mascots found!** card inside `SyncSummaryModal` showing each discovered cat's illustration, name, and rarity badge (tappable to open the full-screen celebration modal), including when importing via the iOS Share Sheet.
+
 ## [2.48.0] - 2026-12-30
 ### Added
 - **Local Backend Ops Dashboard & Daily Health Digest (`scripts/ops-report.mjs`, `package.json`)**:
