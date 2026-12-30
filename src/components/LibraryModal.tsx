@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { encodeRoute, haversineMeters, type LocalActivity } from '@rotas/core';
 import { useAppStore } from '../store/useAppStore';
 import { fetchCloudActivities } from '../api/auth';
-import { loadStoredActivities, saveStoredActivities } from '../utils/activityStorage';
+import { deleteStoredActivity, loadStoredActivities } from '../utils/activityStorage';
 import { downloadGpx, exportRecordedGpx } from '../utils/gpxExport';
 import {
   deleteSavedPlannedRoute,
@@ -114,9 +114,8 @@ export const LibraryModal: React.FC<Props> = ({ onClose, initialTab = 'saved' })
   const handleDeleteActivity = async (act: LocalActivity) => {
     const confirmed = window.confirm(t('library.deleteActivityConfirm', { name: act.name }));
     if (!confirmed) return;
-    const next = activities.filter((a) => a.id !== act.id);
-    setActivities(next);
-    await saveStoredActivities(next).catch(() => {});
+    setActivities((prev) => prev.filter((a) => a.id !== act.id));
+    await deleteStoredActivity(act.id).catch(() => {});
     if (user) {
       await fetch(`/api/activities?id=${encodeURIComponent(act.id)}`, {
         method: 'DELETE',
@@ -146,7 +145,17 @@ export const LibraryModal: React.FC<Props> = ({ onClose, initialTab = 'saved' })
   };
 
   const activeActivities = tab === 'recorded' ? recordedActivities : importedActivities;
-  const visibleActivities = activeActivities.slice(0, limit);
+  const visibleActivities = useMemo(
+    () => activeActivities.slice(0, limit),
+    [activeActivities, limit],
+  );
+  const visibleActivityKmById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const act of visibleActivities) {
+      map.set(act.id, computeActivityKm(act.coordinates));
+    }
+    return map;
+  }, [visibleActivities]);
   const remainingCount = Math.max(0, activeActivities.length - visibleActivities.length);
 
   return (
@@ -263,7 +272,7 @@ export const LibraryModal: React.FC<Props> = ({ onClose, initialTab = 'saved' })
           ) : (
             <>
               {visibleActivities.map((act) => {
-                const km = computeActivityKm(act.coordinates);
+                const km = visibleActivityKmById.get(act.id) ?? 0;
                 return (
                   <div
                     key={act.id}

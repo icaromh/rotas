@@ -402,26 +402,79 @@ export const Planner: React.FC = () => {
     setPlanningState({ active: true, polygon: corridorPoly, roads: null });
 
     try {
-      const activityPaths = extractActivityPaths();
+      const isSignedIn = Boolean(useAppStore.getState().user);
+      const bodyPayload: Record<string, unknown> = {
+        requestType: 'navigate_ab',
+        mode: activeMode,
+        waypoints: effectiveWaypoints,
+        includeFootways: activeMode === 'walk',
+        penaltyMultiplier: navPenalty,
+        safety: effSafety,
+        avoidCompleted: true,
+        closeLoop: navLoopBack,
+      };
+
+      // Signed-in users let the Worker load spatially-bounded tracks directly from D1
+      // (loadUserActivityPaths, capped at 80 rows / 12,000 points). Only send clipped
+      // [lng, lat] tracks (<= 12,000 points) for anonymous/local-only users.
+      if (!isSignedIn && stravaPaths?.features?.length) {
+        const minLatBound = minLat - padLat;
+        const maxLatBound = maxLat + padLat;
+        const minLngBound = minLng - padLng;
+        const maxLngBound = maxLng + padLng;
+        const MAX_CLIENT_POINTS = 12_000;
+        const clippedPaths: [number, number][][] = [];
+        let totalPts = 0;
+
+        for (const f of stravaPaths.features) {
+          if (totalPts >= MAX_CLIENT_POINTS) break;
+          const lines: [number, number][][] =
+            f.geometry?.type === 'LineString'
+              ? [f.geometry.coordinates]
+              : f.geometry?.type === 'MultiLineString'
+                ? f.geometry.coordinates
+                : [];
+          for (const coords of lines) {
+            if (totalPts >= MAX_CLIENT_POINTS) break;
+            let seg: [number, number][] = [];
+            for (const pt of coords) {
+              const lng = pt[0];
+              const lat = pt[1];
+              const inside =
+                lat >= minLatBound &&
+                lat <= maxLatBound &&
+                lng >= minLngBound &&
+                lng <= maxLngBound;
+              if (inside) {
+                seg.push([lng, lat]);
+                totalPts += 1;
+                if (totalPts >= MAX_CLIENT_POINTS) break;
+              } else if (seg.length >= 2) {
+                clippedPaths.push(seg);
+                seg = [];
+              } else {
+                seg = [];
+              }
+            }
+            if (seg.length >= 2) clippedPaths.push(seg);
+          }
+        }
+        if (clippedPaths.length > 0) {
+          bodyPayload.activityPaths = clippedPaths;
+        }
+      }
+
       const res = await fetch('/api/plan', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          requestType: 'navigate_ab',
-          mode: activeMode,
-          waypoints: effectiveWaypoints,
-          includeFootways: activeMode === 'walk',
-          penaltyMultiplier: navPenalty,
-          safety: effSafety,
-          avoidCompleted: true,
-          closeLoop: navLoopBack,
-          activityPaths,
-        }),
+        body: JSON.stringify(bodyPayload),
       });
       const data = (await res.json()) as {
         path?: { lat: number; lng: number }[];
         distanceKm?: number;
+        newKm?: number;
+        repeatKm?: number;
         newDistanceKm?: number;
         repeatedDistanceKm?: number;
         error?: string;
@@ -432,8 +485,8 @@ export const Planner: React.FC = () => {
       setRouteData({
         path: data.path,
         distanceKm: data.distanceKm ?? 0,
-        newDistanceKm: data.newDistanceKm,
-        repeatedDistanceKm: data.repeatedDistanceKm,
+        newDistanceKm: data.newKm ?? data.newDistanceKm,
+        repeatedDistanceKm: data.repeatKm ?? data.repeatedDistanceKm,
         neighborhoodName: currentNeighborhoodNameRef.current,
       });
       setLoader({ isLoading: false, title: '', subtitle: '' });
