@@ -105,7 +105,7 @@ function buildTierPaths(tier: MasteryTier, cx: number, cy: number, r: number) {
   }
 }
 
-export const MasteryMedal: React.FC<MasteryMedalProps> = ({
+const MasteryMedalBase: React.FC<MasteryMedalProps> = ({
   tier,
   icon,
   level,
@@ -391,6 +391,8 @@ export const MasteryMedal: React.FC<MasteryMedalProps> = ({
     </View>
   );
 };
+
+export const MasteryMedal = React.memo(MasteryMedalBase);
 
 const styles = StyleSheet.create({
   wrap: {

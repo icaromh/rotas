@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Canvas, Circle, DashPathEffect, Group } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import {
@@ -83,42 +82,42 @@ interface BadgeCelebrationModalProps {
 
 /**
  * Subtle cartographic contour rings behind the medallion in full-screen unlock celebration mode.
+ * Rendered with lightweight native Views (zero full-screen Metal texture allocation).
  */
-const TopoCelebrationBackdrop: React.FC<{ width: number; height: number; accent: string }> = ({
-  width,
-  height,
-  accent,
-}) => {
-  const cx = width / 2;
-  const cy = height * 0.42;
-  const radii = useMemo(
-    () => [width * 0.28, width * 0.42, width * 0.56, width * 0.72, width * 0.9],
-    [width],
-  );
+const TopoCelebrationBackdrop: React.FC<{ width: number; height: number; accent: string }> =
+  React.memo(({ width, height, accent }) => {
+    const cx = width / 2;
+    const cy = height * 0.42;
+    const radii = useMemo(
+      () => [width * 0.28, width * 0.42, width * 0.56, width * 0.72, width * 0.9],
+      [width],
+    );
 
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Canvas style={{ width, height }}>
-        <Group>
-          {radii.map((rad, idx) => (
-            <Circle
+    return (
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.topoClip]}>
+        {radii.map((rad, idx) => {
+          const diameter = rad * 2;
+          return (
+            <View
               key={idx}
-              cx={cx}
-              cy={cy}
-              r={rad}
-              style="stroke"
-              strokeWidth={1}
-              color={accent}
-              opacity={Math.max(0.04, 0.16 - idx * 0.028)}
-            >
-              {idx % 2 === 1 && <DashPathEffect intervals={[6, 8]} />}
-            </Circle>
-          ))}
-        </Group>
-      </Canvas>
-    </View>
-  );
-};
+              style={{
+                position: 'absolute',
+                left: cx - rad,
+                top: cy - rad,
+                width: diameter,
+                height: diameter,
+                borderRadius: rad,
+                borderWidth: 1,
+                borderColor: accent,
+                borderStyle: idx % 2 === 1 ? 'dashed' : 'solid',
+                opacity: Math.max(0.04, 0.16 - idx * 0.028),
+              }}
+            />
+          );
+        })}
+      </View>
+    );
+  });
 
 export const BadgeCelebrationModal: React.FC<BadgeCelebrationModalProps> = ({
   visible,
@@ -259,6 +258,9 @@ export const BadgeCelebrationModal: React.FC<BadgeCelebrationModalProps> = ({
               data={slides}
               horizontal
               pagingEnabled
+              initialNumToRender={1}
+              maxToRenderPerBatch={2}
+              windowSize={3}
               showsHorizontalScrollIndicator={false}
               keyExtractor={(item, i) => `${item.id}-${item.level}-${i}`}
               getItemLayout={(_, index) => ({ length: screenW, offset: screenW * index, index })}
@@ -432,16 +434,20 @@ export const BadgeCelebrationModal: React.FC<BadgeCelebrationModalProps> = ({
           data={slides}
           horizontal
           pagingEnabled
+          initialNumToRender={1}
+          maxToRenderPerBatch={2}
+          windowSize={3}
           showsHorizontalScrollIndicator={false}
           keyExtractor={(item, i) => `${item.id}-${item.level}-${i}`}
           getItemLayout={(_, index) => ({ length: screenW, offset: screenW * index, index })}
           onMomentumScrollEnd={handleMomentumEnd}
-          renderItem={({ item }) => {
+          renderItem={({ item, index }) => {
             const visuals = getTierVisuals(item.tier);
             const tierLabel = t(`progress.tiers.${item.tier}`);
             const trackName = t(`progress.mastery.${item.id}`);
             const isMax = item.maxLevel != null && item.level >= item.maxLevel;
             const pct = Math.round((item.progress ?? 0) * 100);
+            const isNearbySlide = Math.abs(index - activeIndex) <= 1;
 
             return (
               <ScrollView
@@ -534,21 +540,25 @@ export const BadgeCelebrationModal: React.FC<BadgeCelebrationModalProps> = ({
                   <View style={styles.surfaceCard}>
                     <Text style={styles.cardEyebrow}>{t('progress.tierRoadmapTitle')}</Text>
 
-                    {/* Horizontal silhouette progression strip */}
-                    <View style={styles.stepperRow}>
-                      {item.tierMilestones.map((m) => (
-                        <View
-                          key={m.tier}
-                          style={[styles.stepperItem, !m.reached && styles.stepperItemLocked]}
-                        >
-                          <MasteryMedal
-                            tier={m.reached ? m.tier : 'locked'}
-                            icon={item.icon}
-                            size={38}
-                          />
-                        </View>
-                      ))}
-                    </View>
+                    {/* Horizontal silhouette progression strip (mounted only for active & adjacent slides) */}
+                    {isNearbySlide ? (
+                      <View style={styles.stepperRow}>
+                        {item.tierMilestones.map((m) => (
+                          <View
+                            key={m.tier}
+                            style={[styles.stepperItem, !m.reached && styles.stepperItemLocked]}
+                          >
+                            <MasteryMedal
+                              tier={m.reached ? m.tier : 'locked'}
+                              icon={item.icon}
+                              size={38}
+                            />
+                          </View>
+                        ))}
+                      </View>
+                    ) : (
+                      <View style={styles.stepperPlaceholder} />
+                    )}
 
                     <View style={styles.roadmapList}>
                       {item.tierMilestones.map((m) => {
@@ -609,6 +619,9 @@ export const BadgeCelebrationModal: React.FC<BadgeCelebrationModalProps> = ({
 };
 
 const styles = StyleSheet.create({
+  topoClip: {
+    overflow: 'hidden',
+  },
   pressed: {
     opacity: 0.78,
   },
@@ -916,6 +929,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 4,
     paddingVertical: 4,
+  },
+  stepperPlaceholder: {
+    height: 54,
   },
   stepperItem: {
     alignItems: 'center',
