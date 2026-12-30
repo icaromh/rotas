@@ -66,11 +66,8 @@ export const Settings: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (!user) return;
     let cancelled = false;
-    if (!user) {
-      setStravaStatus({ connected: false });
-      return;
-    }
     void fetchStravaStatus().then((st) => {
       if (!cancelled) setStravaStatus(st);
     });
