@@ -89,6 +89,19 @@ The iOS app has pulled ahead of the Web PWA (`src/`). Bringing mobile-first feat
 
 ---
 
+## 6. Cross-Source Activity Deduplication (Strava ↔ Apple Health ↔ GPX ↔ Live)
+
+Prevents double-counting distance, sessions, streaks, and D1 storage when the same workout arrives from multiple sources (e.g., Apple Watch → Apple Health → Strava → Rotas, or manual GPX import + Strava webhook):
+
+- **Fuzzy Time + Spatial Match (`worker/strava.ts`, `worker/activities.ts`):**
+  - Before inserting a new activity for a `user_id`, query existing activities whose `started_at` is within **±3 minutes** (handles Apple Watch vs Strava start/trim offsets) **and** whose GPS bounding box overlaps within **~500 m** (`±0.005°`).
+- **Resolution Rule (Keep Higher-Resolution Track):**
+  - If the incoming activity has **more GPS coordinate points** than the existing match (e.g., full-resolution Strava stream or Apple Health workout route replacing a `summary_polyline`), update the existing row's coordinates & metadata in place rather than inserting a second row.
+  - Otherwise, skip the duplicate cleanly and return a `deduplicated` status.
+- **Unit & Regression Tests:** Cover Strava ↔ Apple Health overlap, Strava ↔ manual GPX, Strava ↔ live recording, and distinct back-to-back workouts on the same day.
+
+---
+
 ## Suggested Sequencing
 
 1. **Apple Developer Program + TestFlight** — Unlocks real-world beta testing with friends immediately (low engineering effort, high feedback value).
