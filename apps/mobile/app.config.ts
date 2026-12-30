@@ -19,6 +19,25 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         'Rotas uses background location while you record a walk or ride so your route and Fog of War stay accurate even when your iPhone screen is locked.',
       UIBackgroundModes: ['location', 'audio'],
       NSSupportsLiveActivities: true,
+      LSSupportsOpeningDocumentsInPlace: false,
+      CFBundleDocumentTypes: [
+        {
+          CFBundleTypeName: 'GPS Exchange Format (GPX)',
+          LSHandlerRank: 'Alternate',
+          LSItemContentTypes: ['com.topografix.gpx'],
+        },
+      ],
+      UTImportedTypeDeclarations: [
+        {
+          UTTypeIdentifier: 'com.topografix.gpx',
+          UTTypeDescription: 'GPS Exchange Format (GPX)',
+          UTTypeConformsTo: ['public.xml'],
+          UTTypeTagSpecification: {
+            'public.filename-extension': ['gpx'],
+            'public.mime-type': 'application/gpx+xml',
+          },
+        },
+      ],
     },
   },
   android: {

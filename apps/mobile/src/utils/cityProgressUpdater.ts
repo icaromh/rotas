@@ -13,11 +13,15 @@ import { getAuthToken, saveCloudCoverage } from '../api/client';
 import {
   loadAllPrefs,
   loadCachedCities,
+  loadCatEncounters,
   saveCachedCities,
+  saveCatEncounter,
   savePref,
   type CachedCityAnalyticsRow,
 } from '../storage/db';
 import { computeProgressStats, diffMasteryLevelUps, type MasteryLevelUp } from './achievements';
+import { findDiscoveredCatSpawns, generateDailyCatSpawns, getTodayDateKey } from './catEncounters';
+import { useMobileStore } from '../store/useMobileStore';
 
 export interface CityDelta {
   cityName: string;
@@ -351,7 +355,41 @@ export async function computeNewActivitiesImpact(
   const beforeActivities = allActivities.filter((a) => !newIds.has(a.id));
 
   const cachedCities = await loadCachedCities().catch(() => []);
-  const beforeStats = computeProgressStats(beforeActivities, cachedCities);
+  const existingEncounters = await loadCatEncounters().catch(() => []);
+  const beforeStats = computeProgressStats(
+    beforeActivities,
+    cachedCities,
+    existingEncounters.length,
+  );
+
+  // Retroactively check if any imported/synced activity passed within 45m of Cappuccino or Limoncello
+  const discoveredCatIds = new Set(existingEncounters.map((e) => e.id));
+  let newlyFoundCats = 0;
+  for (const act of newActivities) {
+    if (!Array.isArray(act.coordinates) || act.coordinates.length < 2) continue;
+    const actDate = new Date(act.importedAt);
+    const dateKey = Number.isNaN(actDate.getTime()) ? getTodayDateKey() : getTodayDateKey(actDate);
+    const startPt = { lat: act.coordinates[0][1], lng: act.coordinates[0][0] };
+    const spawns = generateDailyCatSpawns(startPt, beforeActivities, discoveredCatIds, dateKey);
+    const latLngPts = act.coordinates.map(([lng, lat]) => ({ lat, lng }));
+    const hits = findDiscoveredCatSpawns(latLngPts, spawns);
+    for (const hit of hits) {
+      discoveredCatIds.add(hit.id);
+      newlyFoundCats++;
+      const record = {
+        id: hit.id,
+        catId: hit.catId,
+        dateKey: hit.dateKey,
+        lat: hit.lat,
+        lng: hit.lng,
+        discoveredAt: Number.isNaN(actDate.getTime())
+          ? new Date().toISOString()
+          : actDate.toISOString(),
+      };
+      await saveCatEncounter(record).catch(() => {});
+      useMobileStore.getState().addCatEncounter(record);
+    }
+  }
 
   const samplePts = samplePointsFromActivities(newActivities);
 
@@ -521,7 +559,11 @@ export async function computeNewActivitiesImpact(
   }
   const updatedAllCities = Array.from(mergedByKey.values());
 
-  const afterStats = computeProgressStats(allActivities, updatedAllCities);
+  const afterStats = computeProgressStats(
+    allActivities,
+    updatedAllCities,
+    existingEncounters.length + newlyFoundCats,
+  );
   const levelUps = diffMasteryLevelUps(beforeStats, afterStats, dateLabel);
   const newlyUnlockedBadges = levelUps.map((u) => u.id);
 

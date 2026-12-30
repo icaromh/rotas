@@ -5,12 +5,17 @@ import { handleActivitiesRequest } from './activities';
 import { handleCoverageRequest } from './coverage';
 import { handlePlanRequest } from './planner';
 import { handleLiveTrackRequest } from './liveTrack';
+import { handleStravaAuthRequest, handleStravaWebhookRequest } from './strava';
 
 export interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
   AUTH_RATE_LIMITER?: RateLimit;
   PLAN_RATE_LIMITER?: RateLimit;
+  STRAVA_CLIENT_ID?: string;
+  STRAVA_CLIENT_SECRET?: string;
+  STRAVA_WEBHOOK_VERIFY_TOKEN?: string;
+  STRAVA_WEBHOOK_SUBSCRIPTION_ID?: string;
 }
 
 async function checkRateLimit(
@@ -100,6 +105,14 @@ export default {
 
     if (url.pathname === '/api/live-track' || url.pathname.startsWith('/api/live-track/')) {
       return withCors(await handleLiveTrackRequest(request, env.DB, url.pathname), request);
+    }
+
+    if (url.pathname === '/api/webhooks/strava') {
+      return handleStravaWebhookRequest(request, env, ctx);
+    }
+
+    if (url.pathname.startsWith('/api/strava/')) {
+      return withCors(await handleStravaAuthRequest(request, env, url.pathname), request);
     }
 
     if (url.pathname === '/api/roads') {

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [2.47.0] - 2026-12-30
+### Added
+- **iOS Share `.gpx` File With Rotas (`apps/mobile/app.config.ts`, `apps/mobile/ios/Rotas/Info.plist`, `apps/mobile/app/_layout.tsx`, locales)**:
+  - Registered `com.topografix.gpx` document type & UTType in iOS so sharing/opening `.gpx` files from Files, WhatsApp, Strava, AirDrop, or Safari offers **Rotas** and prompts whether to **Import as activity** (saving locally/cloud + updating city progress & cat encounters) or **Open as route** (launching directly in Planner to preview or follow turn-by-turn).
+- **Strava OAuth & Webhook Auto-Sync Backend (`migrations/0005_strava_connections.sql`, `worker/strava.ts`, `worker/index.ts`, `tests/stravaWebhook.test.ts`)**:
+  - Added D1 `strava_connections` migration and Cloudflare Worker endpoints for Strava OAuth (`/api/strava/status`, `/api/strava/connect`, `/api/strava/callback`, `/api/strava/disconnect`) and real-time Strava Webhooks (`GET`/`POST /api/webhooks/strava`) that automatically ingest newly saved Strava activities and GPS streams into D1 via `ctx.waitUntil`.
+- **Retroactive Cat Encounter Discovery on Imports & Syncs (`apps/mobile/src/utils/cityProgressUpdater.ts`)**:
+  - Imported GPX/TCX files and cloud/Strava-synced activities now retroactively check if your track passed within 45 m of **Cappuccino** or **Limoncello** on that date, awarding the encounter and leveling up the **Cat spotter** RPG Mastery badge.
+
 ## [2.46.4] - 2026-12-29
 ### Fixed
 - **Novelty Routing Street Deduplication for Large Libraries (`packages/core/src/noveltyRouter.ts`, `apps/mobile/src/routing/mobilePlanner.ts`, `tests/noveltyRouter.test.ts`)**:

@@ -1,25 +1,31 @@
 import i18n from '../src/i18n';
 import React, { useEffect, useState } from 'react';
-import { Animated, Image, StyleSheet, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Alert, Animated, Image, Linking, StyleSheet, View } from 'react-native';
+import { Stack, useRouter, type Href } from 'expo-router';
+import * as Haptics from 'expo-haptics';
+import { File } from 'expo-file-system';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { haversineMeters, parseActivityBytes, type LocalActivity } from '@rotas/core';
 import { ToastBanner } from '../src/components/ToastBanner';
 import {
   fetchCurrentUser,
   getCachedUser,
   refreshAndCacheActivities,
   syncPendingActivitiesToCloud,
+  uploadActivities,
 } from '../src/api/client';
 import {
   loadAllPrefs,
   loadCatEncounters,
   loadLocalActivities,
   loadPendingActivities,
+  saveLocalActivities,
 } from '../src/storage/db';
 import { getCurrentFix } from '../src/location/backgroundGps';
 import { useMobileStore } from '../src/store/useMobileStore';
+import { computeNewActivitiesImpact } from '../src/utils/cityProgressUpdater';
 
 const SPLASH_CAT = require('../assets/mascot/splash-mascot.png');
 const MIN_SPLASH_MS = 1200;
@@ -53,12 +59,15 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
 }
 
 export default function RootLayout() {
+  const router = useRouter();
   const setUser = useMobileStore((s) => s.setUser);
   const hydratePrefs = useMobileStore((s) => s.hydratePrefs);
   const setActivities = useMobileStore((s) => s.setActivities);
   const setCatEncounters = useMobileStore((s) => s.setCatEncounters);
   const setPendingSyncCount = useMobileStore((s) => s.setPendingSyncCount);
   const setLivePosition = useMobileStore((s) => s.setLivePosition);
+  const setPendingPreviewRoute = useMobileStore((s) => s.setPendingPreviewRoute);
+  const showToast = useMobileStore((s) => s.showToast);
 
   const [isReady, setIsReady] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
@@ -149,6 +158,102 @@ export default function RootLayout() {
     setLivePosition,
     splashOpacity,
   ]);
+
+  // Handle incoming .gpx / .tcx files shared via iOS Share Sheet ("Open in Rotas")
+  useEffect(() => {
+    if (!isReady) return;
+
+    const handleSharedFileUrl = async (url: string | null) => {
+      if (!url) return;
+      const lower = url.toLowerCase();
+      if (!url.startsWith('file://') && !lower.endsWith('.gpx') && !lower.endsWith('.tcx')) {
+        return;
+      }
+      try {
+        const decodedUri = decodeURI(url);
+        const filename = decodedUri.split('/').pop() || 'shared.gpx';
+        const file = new File(url);
+        const bytes = await file.bytes();
+        const parsed: LocalActivity[] = parseActivityBytes(bytes, filename);
+        if (parsed.length === 0 || parsed[0].coordinates.length < 2) {
+          showToast(i18n.t('activities.noTracksFound'), 'error');
+          return;
+        }
+        const primary = parsed[0];
+        let totalMeters = 0;
+        for (let i = 1; i < primary.coordinates.length; i++) {
+          const [lng1, lat1] = primary.coordinates[i - 1];
+          const [lng2, lat2] = primary.coordinates[i];
+          const seg = haversineMeters({ lat: lat1, lng: lng1 }, { lat: lat2, lng: lng2 });
+          if (seg < 5000) totalMeters += seg;
+        }
+        const distanceKm = totalMeters / 1000;
+        const sport: 'walk' | 'run' | 'bike' =
+          primary.sport === 'bike' ? 'bike' : primary.sport === 'run' ? 'run' : 'walk';
+
+        void Haptics.selectionAsync();
+        Alert.alert(
+          i18n.t('mobile.gpxImportPromptTitle'),
+          i18n.t('mobile.gpxImportPromptBody', {
+            name: primary.name || filename,
+            km: distanceKm.toFixed(1),
+          }),
+          [
+            { text: i18n.t('draw.cancel'), style: 'cancel' },
+            {
+              text: i18n.t('mobile.gpxOpenAsRoute'),
+              onPress: () => {
+                const speedKmh = sport === 'bike' ? 16 : sport === 'run' ? 10 : 5;
+                setPendingPreviewRoute({
+                  id: primary.id,
+                  name: primary.name || filename.replace(/\.(gpx|tcx)$/i, ''),
+                  sport,
+                  distanceKm,
+                  estimatedMinutes: Math.max(1, Math.round((distanceKm / speedKmh) * 60)),
+                  path: primary.coordinates.map(([lng, lat]) => ({ lat, lng })),
+                  isSavedPlan: true,
+                });
+                router.push('/(tabs)/planner' as Href);
+              },
+            },
+            {
+              text: i18n.t('mobile.gpxImportAsActivity'),
+              onPress: () => {
+                void (async () => {
+                  const state = useMobileStore.getState();
+                  await saveLocalActivities(parsed, state.user ? 'pending' : 'synced');
+                  if (state.user) {
+                    try {
+                      await uploadActivities(parsed);
+                      state.setLastCloudSyncAt(new Date().toISOString());
+                    } catch {
+                      // Kept marked as pending in local SQLite
+                    }
+                  }
+                  const merged = [...parsed, ...state.activities];
+                  setActivities(merged);
+                  void computeNewActivitiesImpact(parsed, merged).catch(() => {});
+                  await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                  showToast(
+                    i18n.t('activities.importSuccess', { count: parsed.length }),
+                    'success',
+                  );
+                })();
+              },
+            },
+          ],
+        );
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : i18n.t('activities.importError'), 'error');
+      }
+    };
+
+    void Linking.getInitialURL().then((url) => handleSharedFileUrl(url ?? null));
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      void handleSharedFileUrl(url);
+    });
+    return () => sub.remove();
+  }, [isReady, router, setActivities, setPendingPreviewRoute, showToast]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#f4f1ea' }}>
