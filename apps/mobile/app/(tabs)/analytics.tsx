@@ -46,6 +46,7 @@ import {
   masteryBadgesToSlides,
 } from '../../src/components/BadgeCelebrationModal';
 import { QuestsAndBadgesModal } from '../../src/components/QuestsAndBadgesModal';
+import { runBackgroundCityDiscovery } from '../../src/utils/cityCoverageRunner';
 import { COLORS, RADIUS } from '../../src/theme/tokens';
 import {
   loadRecentActivityImpacts,
@@ -394,6 +395,8 @@ export default function AnalyticsScreen() {
   const questXp = useMobileStore((s) => s.questXp);
   const claimedQuests = useMobileStore((s) => s.claimedQuests);
   const claimQuests = useMobileStore((s) => s.claimQuests);
+  const cityCoverageSync = useMobileStore((s) => s.cityCoverageSync);
+  const citySyncVersion = useMobileStore((s) => s.citySyncVersion);
   const mergeCloudGamification = useMobileStore((s) => s.mergeCloudGamification);
   const livePosition = useMobileStore((s) => s.livePosition);
   const setLivePosition = useMobileStore((s) => s.setLivePosition);
@@ -717,6 +720,31 @@ export default function AnalyticsScreen() {
     });
   }, [hydrate]);
 
+  // Stream newly computed cities from background runner live into the Progress map & list
+  useEffect(() => {
+    if (citySyncVersion === 0) return;
+    let active = true;
+    void loadCachedCities()
+      .then((local) => {
+        if (!active || !mountedRef.current || local.length === 0) return;
+        setCities((prev) => dedupeCities([...local, ...prev]));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [citySyncVersion]);
+
+  // If activities arrive after mount (e.g. Strava import or cloud restore) and cities are empty,
+  // automatically kick off background city discovery.
+  useEffect(() => {
+    if (activities.length === 0 || cities.length > 0 || cityCoverageSync.running) return;
+    const timer = setTimeout(() => {
+      void runBackgroundCityDiscovery(activitiesRef.current, { isLoggedIn: Boolean(user) });
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [activities.length, cities.length, cityCoverageSync.running, user]);
+
   const handleSelectCity = async (city: CachedCityAnalyticsRow) => {
     await Haptics.selectionAsync();
     const key = normalizeName(city.divisionName || city.divisionId);
@@ -1009,11 +1037,13 @@ export default function AnalyticsScreen() {
         </View>
       </SafeAreaView>
 
-      {loadingCityName && (
+      {(loadingCityName || cityCoverageSync.currentCity) && (
         <View style={styles.loadingPill}>
-          <ActivityIndicator size="small" color="#4a6b46" />
+          <ActivityIndicator size="small" color={COLORS.brandPrimary} />
           <Text style={styles.loadingText}>
-            {t('mobile.loadingCity', { city: loadingCityName })}
+            {t('mobile.loadingCity', {
+              city: loadingCityName || cityCoverageSync.currentCity || '',
+            })}
           </Text>
         </View>
       )}

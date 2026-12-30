@@ -18,11 +18,13 @@ import {
 } from '../src/api/client';
 import {
   loadAllPrefs,
+  loadCachedCities,
   loadCatEncounters,
   loadLocalActivities,
   loadPendingActivities,
   saveLocalActivities,
 } from '../src/storage/db';
+import { runBackgroundCityDiscovery } from '../src/utils/cityCoverageRunner';
 import { getCurrentFix } from '../src/location/backgroundGps';
 import { useMobileStore } from '../src/store/useMobileStore';
 import {
@@ -99,6 +101,15 @@ export default function RootLayout() {
       if (syncedCloud) {
         useMobileStore.getState().setLastCloudSyncAt(new Date().toISOString());
         lastForegroundSyncRef.current = Date.now();
+      }
+
+      // If we have activities but zero cached cities (e.g. fresh install or after bulk import),
+      // kick off background city discovery immediately so Progress & city borders are ready.
+      if (merged.length > 0) {
+        const cachedCities = await loadCachedCities().catch(() => []);
+        if (cachedCities.length === 0) {
+          void runBackgroundCityDiscovery(merged, { isLoggedIn: true });
+        }
       }
 
       // If new activities arrived from the cloud while the app was closed/backgrounded

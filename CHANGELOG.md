@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.53.0] - 2026-12-30
+### Added
+- **Automatic Background City Coverage Discovery (`apps/mobile/src/utils/cityCoverageRunner.ts`, `apps/mobile/src/api/stravaBackfill.ts`, `apps/mobile/app/(tabs)/analytics.tsx`, `apps/mobile/app/_layout.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:
+  - Extracted an OOM-safe, chunked background city discovery & street coverage runner that automatically executes right after Strava historical backfill completes (and on app startup / Progress mount whenever activities exist with empty cached cities).
+  - Streams each computed city (starting with the largest cluster, e.g. Barcelona) immediately into SQLite, D1 cloud, and the Progress tab map & list via `citySyncVersion`, so city borders and discovery percentages populate automatically without any manual recompute button.
+
 ## [2.52.2] - 2026-12-30
 ### Changed
 - **Automatic First-Time Strava Sync (`apps/mobile/app/(tabs)/settings.tsx`, `apps/mobile/src/api/stravaBackfill.ts`, `apps/mobile/src/store/useMobileStore.ts`)**:

@@ -75,6 +75,12 @@ export interface StravaBackfillState {
   error: string | null;
 }
 
+export interface CityCoverageSyncState {
+  running: boolean;
+  currentCity: string | null;
+  completedCount: number;
+}
+
 export type SportMode = 'walk' | 'run' | 'bike';
 
 interface MobileStore {
@@ -105,6 +111,8 @@ interface MobileStore {
   lastCloudSyncAt: string | null;
   stravaBackfilledAthleteId: string | null;
   stravaBackfill: StravaBackfillState;
+  cityCoverageSync: CityCoverageSyncState;
+  citySyncVersion: number;
   liveExplore: boolean;
   livePaused: boolean;
   livePosition: LivePosition | null;
@@ -153,6 +161,8 @@ interface MobileStore {
   setLastCloudSyncAt: (iso: string | null) => void;
   setStravaBackfilledAthleteId: (athleteId: string | null) => void;
   setStravaBackfill: (patch: Partial<StravaBackfillState>) => void;
+  setCityCoverageSync: (patch: Partial<CityCoverageSyncState>) => void;
+  bumpCitySyncVersion: () => void;
   setLiveExplore: (live: boolean) => void;
   setLivePaused: (paused: boolean) => void;
   setLivePosition: (pos: LivePosition | null) => void;
@@ -214,6 +224,12 @@ export const useMobileStore = create<MobileStore>((set) => ({
     done: false,
     error: null,
   },
+  cityCoverageSync: {
+    running: false,
+    currentCity: null,
+    completedCount: 0,
+  },
+  citySyncVersion: 0,
   liveExplore: false,
   livePaused: false,
   livePosition: null,
@@ -472,6 +488,9 @@ export const useMobileStore = create<MobileStore>((set) => ({
     void savePref('stravaBackfilledAthleteId', stravaBackfilledAthleteId ?? '').catch(() => {});
   },
   setStravaBackfill: (patch) => set((s) => ({ stravaBackfill: { ...s.stravaBackfill, ...patch } })),
+  setCityCoverageSync: (patch) =>
+    set((s) => ({ cityCoverageSync: { ...s.cityCoverageSync, ...patch } })),
+  bumpCitySyncVersion: () => set((s) => ({ citySyncVersion: s.citySyncVersion + 1 })),
   setLiveExplore: (liveExplore) =>
     set((s) => ({
       liveExplore,

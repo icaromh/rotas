@@ -2,6 +2,7 @@ import * as Haptics from 'expo-haptics';
 import i18n from '../i18n';
 import { refreshAndCacheActivities, runStravaBackfillPage } from './client';
 import { useMobileStore } from '../store/useMobileStore';
+import { runBackgroundCityDiscovery } from '../utils/cityCoverageRunner';
 
 let abortRequested = false;
 
@@ -66,6 +67,11 @@ export async function startStravaBackfill(athleteId?: number | null): Promise<vo
     if (refreshed && refreshed.length > 0) {
       useMobileStore.getState().setActivities(refreshed);
       useMobileStore.getState().setLastCloudSyncAt(new Date().toISOString());
+      // Immediately compute city coverage & polygons in the background (Barcelona first)
+      // so the Progress tab & city borders populate automatically without manual action.
+      void runBackgroundCityDiscovery(refreshed, {
+        isLoggedIn: Boolean(useMobileStore.getState().user),
+      });
     }
 
     const finishedCleanly = !abortRequested;
