@@ -576,6 +576,23 @@ export function ringAreaKm2(ring: number[][]): number {
   return Math.abs(area) / 2;
 }
 
+/**
+ * Merges two Polygon / MultiPolygon geometries belonging to the same Overture division_id
+ * across adjacent PMTiles vector tiles so cities straddling a tile boundary (e.g. Lisboa,
+ * Loures) are returned complete rather than clipped to a single tile.
+ */
+export function mergeTilePolygons(
+  a: { type: 'Polygon' | 'MultiPolygon'; coordinates: any },
+  b: { type: 'Polygon' | 'MultiPolygon'; coordinates: any },
+): { type: 'MultiPolygon'; coordinates: number[][][][] } {
+  const polysA: number[][][][] = a.type === 'Polygon' ? [a.coordinates] : a.coordinates;
+  const polysB: number[][][][] = b.type === 'Polygon' ? [b.coordinates] : b.coordinates;
+  return {
+    type: 'MultiPolygon',
+    coordinates: [...polysA, ...polysB],
+  };
+}
+
 export function polygonAreaKm2(geometry: { type: string; coordinates: any }): number {
   if (geometry.type === 'Polygon' && Array.isArray(geometry.coordinates?.[0])) {
     return ringAreaKm2(geometry.coordinates[0]);
@@ -672,16 +689,12 @@ export async function fetchNeighborhoodsFromOverture(
       if (!geometryIntersectsBbox(geojson.geometry, bbox)) continue;
 
       const areaKm2 = polygonAreaKm2(geojson.geometry);
-      if (areaKm2 < MIN_NEIGHBORHOOD_AREA_KM2 || areaKm2 > MAX_NEIGHBORHOOD_AREA_KM2) {
-        continue;
-      }
-
       const id = String(props.division_id || props.id || `${subtype}-${i}`);
       const name = String(props['@name'] || props.name || '').trim();
       if (!name) continue;
 
       const existing = byId.get(id);
-      if (!existing || areaKm2 > existing.areaKm2) {
+      if (!existing) {
         byId.set(id, {
           areaKm2,
           feature: {
@@ -696,13 +709,26 @@ export async function fetchNeighborhoodsFromOverture(
             },
           },
         });
+      } else {
+        const mergedGeom = mergeTilePolygons(existing.feature.geometry, geojson.geometry);
+        const totalArea = existing.areaKm2 + areaKm2;
+        existing.areaKm2 = totalArea;
+        existing.feature.geometry = mergedGeom;
+        existing.feature.properties.areaKm2 = Math.round(totalArea * 100) / 100;
       }
     }
   }
 
+  const validFeatures = Array.from(byId.values())
+    .filter(
+      (entry) =>
+        entry.areaKm2 >= MIN_NEIGHBORHOOD_AREA_KM2 && entry.areaKm2 <= MAX_NEIGHBORHOOD_AREA_KM2,
+    )
+    .map((entry) => entry.feature);
+
   return {
     type: 'FeatureCollection',
-    features: Array.from(byId.values()).map((entry) => entry.feature),
+    features: validFeatures,
     source: 'overture',
     release,
   };
@@ -768,17 +794,12 @@ export async function fetchCitiesFromOverture(bbox: [number, number, number, num
       if (!geometryIntersectsBbox(geojson.geometry, bbox)) continue;
 
       const areaKm2 = polygonAreaKm2(geojson.geometry);
-      const maxAllowedArea = subtype === 'county' ? MAX_COUNTY_CITY_AREA_KM2 : MAX_CITY_AREA_KM2;
-      if (areaKm2 < MIN_CITY_AREA_KM2 || areaKm2 > maxAllowedArea) {
-        continue;
-      }
-
       const id = String(props.division_id || props.id || `${subtype}-${i}`);
       const name = String(props['@name'] || props.name || '').trim();
       if (!name) continue;
 
       const existing = byId.get(id);
-      if (!existing || areaKm2 > existing.areaKm2) {
+      if (!existing) {
         byId.set(id, {
           areaKm2,
           feature: {
@@ -794,7 +815,22 @@ export async function fetchCitiesFromOverture(bbox: [number, number, number, num
             },
           },
         });
+      } else {
+        const mergedGeom = mergeTilePolygons(existing.feature.geometry, geojson.geometry);
+        const totalArea = existing.areaKm2 + areaKm2;
+        existing.areaKm2 = totalArea;
+        existing.feature.geometry = mergedGeom;
+        existing.feature.properties.areaKm2 = Math.round(totalArea * 100) / 100;
       }
+    }
+  }
+
+  // Filter by merged total area AFTER stitching all tile pieces together
+  for (const [id, entry] of byId.entries()) {
+    const subtype = entry.feature.properties?.subtype;
+    const maxAllowedArea = subtype === 'county' ? MAX_COUNTY_CITY_AREA_KM2 : MAX_CITY_AREA_KM2;
+    if (entry.areaKm2 < MIN_CITY_AREA_KM2 || entry.areaKm2 > maxAllowedArea) {
+      byId.delete(id);
     }
   }
 
@@ -887,7 +923,7 @@ export async function handleNeighborhoodsRequest(
     ];
 
     const cacheKey = new Request(
-      `https://rotas-neighborhoods-cache.internal/v6/${mode}/${quantizedBbox.join(',')}`,
+      `https://rotas-neighborhoods-cache.internal/v7/${mode}/${quantizedBbox.join(',')}`,
       { method: 'GET' },
     );
 

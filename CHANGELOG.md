@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.54.3] - 2026-12-30
+### Fixed
+- **Merge Split PMTiles City Polygons Across Tile Boundaries (`worker/overture.ts`)**:
+  - Merged `Polygon` / `MultiPolygon` fragments sharing the same Overture `division_id` across adjacent z10/z12 vector tiles (instead of keeping only the largest single-tile piece), fixing vertical tile-seam clipping on cities like **Lisboa** and **Loures**, and bumped the `/api/neighborhoods` edge cache key to `v7`.
+
 ## [2.54.2] - 2026-12-30
 ### Fixed
 - **Full-City Street Grid Coverage on 9:16 Share Card (`apps/mobile/src/utils/cityShareGeometry.ts`, `apps/mobile/src/components/CityShareModal.tsx`)**:
