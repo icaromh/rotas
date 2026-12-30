@@ -6,6 +6,8 @@
 
 - **Changelog Requirement**: For each newly finished feature, you (the agent) must always update the `CHANGELOG.md` file, documenting the functionality before completing the task.
 
+- **Regression Test Requirement**: Whenever a bug or unexpected error is discovered and fixed, ALWAYS add a targeted automated regression test (unit test in `tests/*.test.ts` and/or live contract test in `tests/backend.contract.test.ts`) that reproduces the failure condition and verifies the fix so the bug can never regress in future changes.
+
 - **Versioning Requirement**: Whenever you update `CHANGELOG.md` with a new feature or fix and commit directly to `main`, you must also release a new version via the command `pnpm version <major|minor|patch> -m "..."` respecting Semantic Versioning (SemVer), and then push with tags (`git push origin main --tags`). If the work is bundled in a PR (Pull Request), this changelog update and version bump process must also be part of the PR flow before integrating it.
 
 - **Localization Requirement**: When creating or modifying features with user-visible text, you must always extract and use localized strings (i18n) through the `react-i18next` library. All keys must be registered in the dictionary files in `src/i18n/locales/` (`en-US.json`, `pt-BR.json`, and `es-ES.json`). NEVER use hardcoded strings directly in the components. ALWAYS translate the texts; we cannot send a product to production with broken or half-finished languages.

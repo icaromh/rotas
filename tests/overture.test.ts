@@ -2,6 +2,7 @@ import {
   bboxToTiles,
   lonLatToTile,
   matchesRoadFilter,
+  mergeTilePolygons,
   parseOnewayDirection,
   polygonAreaKm2,
 } from '../worker/overture';
@@ -161,6 +162,52 @@ describe('worker/overture helpers', () => {
       });
       expect(area).toBeGreaterThan(0.8);
       expect(area).toBeLessThan(1.2);
+    });
+  });
+
+  describe('mergeTilePolygons', () => {
+    it('dissolves overlapping buffered tile fragments into a single seamless Polygon without double-counting area', () => {
+      // Simulates Lisboa split across two adjacent z10 PMTiles tiles with buffered seam overlap
+      const westTile = {
+        type: 'Polygon' as const,
+        coordinates: [
+          [
+            [-9.23, 38.7],
+            [-9.135, 38.7],
+            [-9.135, 38.78],
+            [-9.23, 38.78],
+            [-9.23, 38.7],
+          ],
+        ],
+      };
+      const eastTile = {
+        type: 'Polygon' as const,
+        coordinates: [
+          [
+            [-9.146, 38.7],
+            [-9.086, 38.7],
+            [-9.086, 38.78],
+            [-9.146, 38.78],
+            [-9.146, 38.7],
+          ],
+        ],
+      };
+
+      const areaWest = polygonAreaKm2(westTile);
+      const areaEast = polygonAreaKm2(eastTile);
+      const merged = mergeTilePolygons(westTile, eastTile);
+
+      // Must dissolve into ONE seamless Polygon (not a 2-part MultiPolygon with internal seam lines)
+      expect(merged.type).toBe('Polygon');
+      const ring = merged.coordinates[0] as [number, number][];
+      const lngs = ring.map(([lng]) => lng);
+      expect(Math.min(...lngs)).toBeCloseTo(-9.23, 4);
+      expect(Math.max(...lngs)).toBeCloseTo(-9.086, 4);
+
+      // Dissolved area must be strictly smaller than sum of overlapping buffered tiles
+      const mergedArea = polygonAreaKm2(merged);
+      expect(mergedArea).toBeGreaterThan(areaWest);
+      expect(mergedArea).toBeLessThan(areaWest + areaEast);
     });
   });
 });

@@ -577,11 +577,30 @@ export function ringAreaKm2(ring: number[][]): number {
   return Math.abs(area) / 2;
 }
 
+function simplifyRing(ring: [number, number][], minStepDeg: number): [number, number][] {
+  if (ring.length <= 12) return ring;
+  const out: [number, number][] = [ring[0]];
+  let prev = ring[0];
+  for (let i = 1; i < ring.length - 1; i++) {
+    const pt = ring[i];
+    if (Math.abs(pt[0] - prev[0]) >= minStepDeg || Math.abs(pt[1] - prev[1]) >= minStepDeg) {
+      out.push(pt);
+      prev = pt;
+    }
+  }
+  out.push(ring[ring.length - 1]);
+  return out.length >= 4 ? out : ring;
+}
+
+function simplifyPolys(polys: [number, number][][][], minStepDeg: number): [number, number][][][] {
+  return polys.map((poly) => poly.map((ring) => simplifyRing(ring, minStepDeg)));
+}
+
 /**
  * Dissolves two Polygon / MultiPolygon geometries belonging to the same Overture division_id
  * across adjacent PMTiles vector tiles via exact 2D polygon union (`polyclip-ts`), removing
  * internal buffered tile-seam lines so cities like Lisboa, Loures, and Porto Alegre render
- * as a single seamless outer boundary.
+ * as a single seamless outer boundary within Cloudflare Workers' Free Tier CPU budget.
  */
 export function mergeTilePolygons(
   a: { type: 'Polygon' | 'MultiPolygon'; coordinates: any },
@@ -590,7 +609,17 @@ export function mergeTilePolygons(
   const polysA: [number, number][][][] = a.type === 'Polygon' ? [a.coordinates] : a.coordinates;
   const polysB: [number, number][][][] = b.type === 'Polygon' ? [b.coordinates] : b.coordinates;
   try {
-    const dissolved = polygonUnion(polysA, polysB);
+    let totalPts = 0;
+    for (const p of polysA) for (const r of p) totalPts += r.length;
+    for (const p of polysB) for (const r of p) totalPts += r.length;
+
+    // Decimate micro-vertices on ultra-dense river/island cities (e.g. Porto Alegre)
+    // so boolean union finishes in < 2 ms CPU on Cloudflare Workers Free Tier.
+    const step = totalPts > 1200 ? 0.0005 : totalPts > 500 ? 0.00025 : 0;
+    const simpA = step > 0 ? simplifyPolys(polysA, step) : polysA;
+    const simpB = step > 0 ? simplifyPolys(polysB, step) : polysB;
+
+    const dissolved = polygonUnion(simpA, simpB);
     if (Array.isArray(dissolved) && dissolved.length > 0) {
       if (dissolved.length === 1) {
         return { type: 'Polygon', coordinates: dissolved[0] };
