@@ -8,21 +8,21 @@ export const MobileBottomNav: React.FC = () => {
   return (
     <nav
       aria-label="Primary mobile navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-[1004] bg-white/95 backdrop-blur-md border-t border-gray-200/90 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-[1004] bg-canvas/95 backdrop-blur-md border-t border-border-subtle shadow-[0_-4px_20px_rgba(28,27,24,0.06)] pb-[env(safe-area-inset-bottom)]"
     >
       <div className="grid grid-cols-4 h-16 px-1">
         <Link
           to="/"
           activeOptions={{ exact: true }}
-          activeProps={{ className: 'text-[#4a6b46]' }}
-          inactiveProps={{ className: 'text-gray-500' }}
+          activeProps={{ className: 'text-brand' }}
+          inactiveProps={{ className: 'text-ink-secondary' }}
           className="flex flex-col items-center justify-center gap-1 min-h-[48px] rounded-xl transition-colors"
         >
           {({ isActive }) => (
             <>
               <span
                 className={`flex items-center justify-center w-10 h-7 rounded-full transition-colors ${
-                  isActive ? 'bg-[#4a6b46]/15' : ''
+                  isActive ? 'bg-brand-soft' : ''
                 }`}
               >
                 <svg
@@ -51,15 +51,15 @@ export const MobileBottomNav: React.FC = () => {
 
         <Link
           to="/live"
-          activeProps={{ className: 'text-[#4a6b46]' }}
-          inactiveProps={{ className: 'text-gray-500' }}
+          activeProps={{ className: 'text-brand' }}
+          inactiveProps={{ className: 'text-ink-secondary' }}
           className="flex flex-col items-center justify-center gap-1 min-h-[48px] rounded-xl transition-colors"
         >
           {({ isActive }) => (
             <>
               <span
                 className={`flex items-center justify-center w-10 h-7 rounded-full transition-colors ${
-                  isActive ? 'bg-[#4a6b46]/15' : ''
+                  isActive ? 'bg-brand-soft' : ''
                 }`}
               >
                 <svg
@@ -86,15 +86,15 @@ export const MobileBottomNav: React.FC = () => {
 
         <Link
           to="/analytics"
-          activeProps={{ className: 'text-[#4a6b46]' }}
-          inactiveProps={{ className: 'text-gray-500' }}
+          activeProps={{ className: 'text-brand' }}
+          inactiveProps={{ className: 'text-ink-secondary' }}
           className="flex flex-col items-center justify-center gap-1 min-h-[48px] rounded-xl transition-colors"
         >
           {({ isActive }) => (
             <>
               <span
                 className={`flex items-center justify-center w-10 h-7 rounded-full transition-colors ${
-                  isActive ? 'bg-[#4a6b46]/15' : ''
+                  isActive ? 'bg-brand-soft' : ''
                 }`}
               >
                 <svg
@@ -123,15 +123,15 @@ export const MobileBottomNav: React.FC = () => {
 
         <Link
           to="/settings"
-          activeProps={{ className: 'text-[#4a6b46]' }}
-          inactiveProps={{ className: 'text-gray-500' }}
+          activeProps={{ className: 'text-brand' }}
+          inactiveProps={{ className: 'text-ink-secondary' }}
           className="flex flex-col items-center justify-center gap-1 min-h-[48px] rounded-xl transition-colors"
         >
           {({ isActive }) => (
             <>
               <span
                 className={`flex items-center justify-center w-10 h-7 rounded-full transition-colors ${
-                  isActive ? 'bg-[#4a6b46]/15' : ''
+                  isActive ? 'bg-brand-soft' : ''
                 }`}
               >
                 <svg

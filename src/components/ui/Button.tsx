@@ -28,17 +28,18 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
     const variants = {
       primary:
-        'bg-[#4a6b46] hover:bg-[#395336] text-white font-bold shadow-md transform active:scale-[0.98]',
-      secondary: 'bg-[#f0ece1] hover:bg-[#e6dfcf] text-[#4a6b46] font-bold shadow-sm',
-      dark: 'bg-gray-800 hover:bg-gray-900 text-white font-bold shadow',
+        'bg-brand hover:bg-[#324c37] text-white font-bold shadow-md transform active:scale-[0.98]',
+      secondary: 'bg-surface-muted hover:bg-[#e4ddd0] text-brand font-bold shadow-sm',
+      dark: 'bg-ink hover:bg-[#2c2a25] text-white font-bold shadow',
       ghost:
-        'bg-transparent hover:bg-gray-100 text-gray-500 hover:text-gray-900 font-semibold shadow-none',
+        'bg-transparent hover:bg-surface-muted text-ink-secondary hover:text-ink font-semibold shadow-none',
       'ghost-text':
-        'bg-transparent text-gray-600 hover:text-[#4a6b46] font-medium shadow-none cursor-pointer',
-      outline: 'bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-bold shadow-lg',
-      icon: 'bg-white hover:bg-gray-50 text-gray-700 shadow-lg border border-gray-200',
-      'icon-secondary': 'bg-[#f0ece1] hover:bg-[#e5decb] text-[#4a6b46]',
-      'icon-ghost': 'text-gray-400 hover:text-gray-600 hover:bg-gray-100',
+        'bg-transparent text-ink-secondary hover:text-brand font-medium shadow-none cursor-pointer',
+      outline:
+        'bg-surface border border-border-subtle hover:bg-canvas text-ink font-bold shadow-sm',
+      icon: 'bg-surface hover:bg-canvas text-ink shadow-md border border-border-subtle',
+      'icon-secondary': 'bg-surface-muted hover:bg-[#e4ddd0] text-brand',
+      'icon-ghost': 'text-ink-tertiary hover:text-ink hover:bg-surface-muted',
     };
 
     const sizes = {

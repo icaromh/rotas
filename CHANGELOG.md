@@ -2,8 +2,20 @@
 
 ## [Unreleased]
 
-## [2.58.2] - 2026-12-30
+## [2.59.0] - 2026-12-30
 ### Fixed
+- **Vite Dual-React `useRef` Crash in pnpm Workspace (`vite.config.ts`, `tests/viteConfig.test.ts`)**:
+  - Added `resolve.dedupe: ['react', 'react-dom']` to `vite.config.ts` so dependencies with optional React peers (such as `posthog-js/react`) resolve to the root `react@19.2.7` instead of `apps/mobile`'s `react@19.3.0`, and added a unit regression test.
+
+### Added
+- **Web PWA Feature Parity Plan & Phase 1 Foundation (`docs/WEB_FEATURE_PARITY_PLAN.md`, `packages/core/src/tokens.ts`, `src/style.css`, `src/router.tsx`, `src/components/TopNav.tsx`, `src/components/MobileBottomNav.tsx`, `src/components/ui/Button.tsx`, `src/utils/*`, `package.json`, `vite.config.ts`)**:
+  - Documented the 4-phase Web PWA Feature Parity plan (Cartógrafo de Bolso + `@rotas/core` foundation, country-grouped Progress + unified Gamification, multi-waypoint Overture Planner + unified Library, and Strava auto-sync + 9:16 Share Cards).
+  - Promoted the **Cartógrafo de Bolso** design tokens (`COLORS`, `RADIUS`, `SPACING`) into `@rotas/core` and Tailwind v4 `@theme` variables, wired `@rotas/core` as a workspace dependency in the Web PWA, replaced 7 duplicated web utilities (`coverageMatcher`, `divisionCoverage`, `blockCompletion`, `routeTimeline`, `routeSharing`, `liveNavigation`, `gpxExport`) with `@rotas/core` re-exports, and refreshed Web chrome (`TopNav`, `MobileBottomNav`, `Button`, PWA manifest theme color `#F7F4EE`) to match iPhone.
+
+## [2.58.2] - 2026-12-30
+
+### Fixed
+
 - **Intermittent Partial / Half-Baked Native Tile Rendering on iOS (#64) (`apps/mobile/modules/rotas-fog-tiles/ios/RotasFogTilesModule.swift`, `apps/mobile/modules/rotas-fog-tiles/client.ts`, `apps/mobile/modules/rotas-fog-tiles/index.ts`, `apps/mobile/src/map/RotasMap.tsx`, `tests/nativeTileReliability.test.ts`)**:
   - Hardened `FogTileEngine`'s loopback `NWListener` to prefer the `.loopback` interface, monitor `.failed`/`.cancelled`/`.waiting` state transitions, probe `/health` on `UIApplication.willEnterForegroundNotification` / `didBecomeActiveNotification`, auto-restart when iOS reclaims the listening socket after backgrounding, and emit `onTileServerRestarted` to JS.
   - Hardened `NWConnection` handling with fragmented HTTP header buffering (`\r\n\r\n`), explicit `connection.cancel()` after `.contentProcessed`, separate `networkQueue` vs. semaphore-bounded `renderQueue` (max 4 concurrent renders), and `Cache-Control: no-store` on empty/fallback or live-dirty tile responses.
@@ -11,83 +23,111 @@
   - Added automated regression tests in `tests/nativeTileReliability.test.ts` covering port-restart cache invalidation, empty URL normalization, restart subscriptions, and native/map reliability invariants.
 
 ## [2.58.1] - 2026-12-30
+
 ### Added
+
 - **Mandatory PR Performance Reviewer Agent & Skill (`.agents/skills/pr-performance-reviewer/SKILL.md`, `.agents/AGENTS.md`)**:
   - Added a dedicated read-only `pr-performance-reviewer` workspace skill and mandatory PR review gate in `.agents/AGENTS.md` that automatically audits every opened PR for Skia/Metal GPU budgets, React Native virtualization & hook safety, MapLibre Fabric rules, 2,000+ route OOM guardrails, Cloudflare Worker 10 ms CPU limits, and Web PWA performance, posting a Proof of Safety checklist and `APPROVED_FOR_MERGE` verdict on the PR before merging.
 
 ## [2.58.0] - 2026-12-30
+
 ### Added
+
 - **Cross-Worktree iOS Build Acceleration (`scripts/ios-push-js.sh`, `apps/mobile/plugins/withCcache.js`, `apps/mobile/app.config.ts`, `package.json`, `docs/AGENT_GUIDE_MOBILE_IOS.md`)**:
   - Added the `withCcache` Expo config plugin (`apple.ccacheEnabled: "true"`) and path-normalized `~/Library/Preferences/ccache/ccache.conf` so C/C++/ObjC++ pods (`@shopify/react-native-skia`, `react-native-reanimated`, etc.) share compiled objects across git worktrees.
   - Added `pnpm run mobile:ios:push-js` (`scripts/ios-push-js.sh`) to APFS-clone `main`'s prebuilt Release `Rotas.app`, bundle a worktree's JS/assets + Hermes bytecode, re-sign the top-level `.app` without touching nested widget/framework signatures, and install/launch on `IcoPhone` in ~15 seconds whenever native-defining files haven't changed (even in fresh worktrees without `apps/mobile/ios/`).
 
 ## [2.57.0] - 2026-12-30
+
 ### Changed
+
 - **Field Atlas Medallions & Redesigned Badge Celebration / Inspection UI (`apps/mobile/src/components/MasteryMedal.tsx`, `apps/mobile/src/utils/medalGeometry.ts`, `apps/mobile/src/components/BadgeCelebrationModal.tsx`, `apps/mobile/src/components/QuestsAndBadgesModal.tsx`, `apps/mobile/src/components/SyncSummaryModal.tsx`, `apps/mobile/src/utils/achievements.ts`, locales)**:
   - Built a reusable GPU-rendered Skia `<MasteryMedal />` with tier-evolving Field Atlas silhouettes (dashed parchment stamp for **Locked**, hammered stitched coin for **Bronze**, faceted compass octagon for **Silver**, 16-scallop cartographer wax seal for **Gold**, heraldic diamond shield for **Platinum**, and 12-point obsidian & 24k gold compass rosette for **Legend**).
   - Split `BadgeCelebrationModal` into two purpose-built experiences aligned with `tokens.ts`: a full-screen warm-ink (`#1C1B18`) unlock celebration with subtle Skia topographic contour rings and a bottom pill CTA (`Next badge` / `Continue`), and a native swipe-to-dismiss iOS `pageSheet` on warm paper (`#F7F4EE`) for badge inspection with a 5-tier medallion silhouette stepper and header-docked navigation.
   - Upgraded the **Badges** tab in `QuestsAndBadgesModal` to a 2-column Collector's Medal Grid (replacing the dimmed `0.65` maxed-row opacity with a warm gold `Max` seal) and updated `SyncSummaryModal` unlocked badge rows to display tier-accurate mini medallions.
 
 ## [2.56.0] - 2026-12-30
+
 ### Added
+
 - **Explorer Ranks Progression List (`apps/mobile/src/components/QuestsAndBadgesModal.tsx`, locales)**:
   - Added an **Explorer ranks** card inside the Explorer rank & XP sheet displaying all 8 ranks from `Lv. 1–4` to `Lv. 50+`, with checkmarks for unlocked ranks, a highlighted **Current** row and tag for the active rank, and level ranges plus cumulative XP milestones for upcoming ranks.
 
 ## [2.55.6] - 2026-12-30
+
 ### Fixed
+
 - **Dense Metro Municipality Discovery & Accurate City Denominators (`apps/mobile/src/utils/cityCoverageRunner.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
   - Raised the per-cluster visited municipality limit from `6` → `24` so smaller municipalities inside dense metro areas (such as **Sant Adrià de Besòs** and **Santa Coloma de Gramenet** next to Barcelona) are no longer dropped by area sorting.
   - Added automatic retry on transient `/api/roads` chunk errors and a minimum 75% chunk-completion guard so dropped road chunks can no longer deflate a city's total street length or inflate its `%`.
 
 ## [2.55.5] - 2026-12-30
+
 ### Fixed
+
 - **CPU-Safe Polygon Seam Union & Regression Tests (`worker/overture.ts`, `tests/overture.test.ts`, `tests/backend.contract.test.ts`, `.agents/AGENTS.md`)**:
   - Added vertex decimation before `polyclip-ts` boolean union on dense multi-island cities (fixing a Cloudflare Free Tier 10 ms CPU `503` on **Porto Alegre**).
   - Added unit regression test for `mergeTilePolygons` seam dissolution and live contract test verifying full stitched bounds for both **Lisboa** and **Porto Alegre** (`8/8` passing).
   - Enforced the **Regression Test Requirement** in `.agents/AGENTS.md` so every bug fix ships with an automated regression test.
 
 ## [2.55.4] - 2026-12-30
+
 ### Fixed
+
 - **Dissolve Internal Tile-Seam Lines on Split City Polygons (`worker/overture.ts`, `polyclip-ts`)**:
   - Replaced raw `MultiPolygon` concatenation in `mergeTilePolygons` with exact 2D polygon boolean union (`polyclip-ts`), removing internal buffered vector-tile seam lines across multi-tile cities like **Lisboa**, **Loures**, and **Porto Alegre** and bumping the `/api/neighborhoods` edge cache to `v8`.
 
 ## [2.54.3] - 2026-12-30
+
 ### Fixed
+
 - **Merge Split PMTiles City Polygons Across Tile Boundaries (`worker/overture.ts`)**:
   - Merged `Polygon` / `MultiPolygon` fragments sharing the same Overture `division_id` across adjacent z10/z12 vector tiles (instead of keeping only the largest single-tile piece), fixing vertical tile-seam clipping on cities like **Lisboa** and **Loures**, and bumped the `/api/neighborhoods` edge cache key to `v7`.
 
 ## [2.54.2] - 2026-12-30
+
 ### Fixed
+
 - **Full-City Street Grid Coverage on 9:16 Share Card (`apps/mobile/src/utils/cityShareGeometry.ts`, `apps/mobile/src/components/CityShareModal.tsx`)**:
   - Removed the early `22,000`-segment cutoff that dropped road chunks after the southwest corner of large cities like Barcelona, simplified sub-18 m curve micro-vertices so all 16 chunks load cleanly across the entire city, and clipped explored/unvisited streets to the city boundary polygon via Skia `<Group clip={boundaryPath}>`.
 
 ## [2.54.1] - 2026-12-30
+
 ### Changed
+
 - **City Share Card Street Grid (`apps/mobile/src/utils/cityShareGeometry.ts`, `apps/mobile/src/components/CityShareModal.tsx`)**:
   - Removed the solid gray polygon fill inside the city boundary and automatically fetch + render the city's actual unvisited street network in delicate gray (clipped to the city boundary and cached in-memory) beneath the lush green explored streets.
 
 ## [2.54.0] - 2026-12-30
+
 ### Added
+
 - **9:16 City Progress Share Card for Instagram Stories (`apps/mobile/src/components/CityShareModal.tsx`, `apps/mobile/src/utils/cityShareGeometry.ts`, `apps/mobile/app/(tabs)/analytics.tsx`, `tests/cityShareGeometry.test.ts`, locales)**:
   - Added a **Share** button to the **Current City** spotlight card and every city row in the **Progress** tab.
   - Renders a clean 9:16 Cartógrafo de Bolso Story poster (selectable **Paper atlas** or **Dark field** themes, zero blue GPS dot or UI clutter) showing the city's gold boundary polygon, unvisited street grid, lush green explored streets, `%` progress bar, `covered / total km`, Explorer Level, and `rotas.cc` watermark, exported via Skia `makeImageFromView` to PNG and shared via the native iOS Share Sheet (`expo-sharing`).
 
 ## [2.53.0] - 2026-12-30
+
 ### Added
+
 - **Automatic Background City Coverage Discovery (`apps/mobile/src/utils/cityCoverageRunner.ts`, `apps/mobile/src/api/stravaBackfill.ts`, `apps/mobile/app/(tabs)/analytics.tsx`, `apps/mobile/app/_layout.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:
   - Extracted an OOM-safe, chunked background city discovery & street coverage runner that automatically executes right after Strava historical backfill completes (and on app startup / Progress mount whenever activities exist with empty cached cities).
   - Streams each computed city (starting with the largest cluster, e.g. Barcelona) immediately into SQLite, D1 cloud, and the Progress tab map & list via `citySyncVersion`, so city borders and discovery percentages populate automatically without any manual recompute button.
 
 ## [2.52.2] - 2026-12-30
+
 ### Changed
+
 - **Automatic First-Time Strava Sync (`apps/mobile/app/(tabs)/settings.tsx`, `apps/mobile/src/api/stravaBackfill.ts`, `apps/mobile/src/store/useMobileStore.ts`)**:
   - Removed the manual **Import Strava history** button from Settings. Connecting Strava for the first time now automatically kicks off the background historical backfill (persisting `stravaBackfilledAthleteId` once complete), while the live Strava webhook handles all new activities automatically going forward.
 
 ## [2.53.0] - 2026-12-30
+
 ### Added
+
 - **Unified RPG Progression System, Explorer Ranks, Weekly Streaks & Achievement Explanations (`packages/core/src/progression.ts`, `apps/mobile/src/utils/achievements.ts`, `apps/mobile/src/utils/quests.ts`, `apps/mobile/src/components/QuestsAndBadgesModal.tsx`, `apps/mobile/src/components/BadgeCelebrationModal.tsx`, `worker/gamification.ts`, `migrations/0006_gamification_state.sql`, `docs/GAMIFICATION_AND_PROGRESSION_DESIGN.md`, `tests/progression.test.ts`, locales)**:
   - Replaced the flat `100 XP/level` hybrid calculation with a shared polynomial RPG curve ($\Delta\text{XP}(L) = \text{round}_{50}(150 \times L^{1.35})$) in `@rotas/core`, unifying XP across new Fog-of-War streets (`+120 XP/km`), Mastery badge level-up bonuses (`+150` to `+2,500 XP`), cat encounters (`+75` / `+150 XP`), daily/weekly quests, and sport-adjusted distance (`+15 XP/km`).
-  - Added 8 **Cartographer Guild Explorer Ranks** (*Street wanderer* → *World chronicler*), Strava-style **Weekly Streaks** with earnable **Streak Freezes** (1 freeze per 4 consecutive weeks, max 2 stored), and rebalanced `city_mastery` early milestones (`1%`, `2%`, `5%`...) for large cities.
+  - Added 8 **Cartographer Guild Explorer Ranks** (_Street wanderer_ → _World chronicler_), Strava-style **Weekly Streaks** with earnable **Streak Freezes** (1 freeze per 4 consecutive weeks, max 2 stored), and rebalanced `city_mastery` early milestones (`1%`, `2%`, `5%`...) for large cities.
   - Added explanatory subtitles to every Quest and Mastery Badge row, upgraded `BadgeCelebrationModal` inspection mode with track descriptions, lore quotes, next-level XP previews, and a 5-tier **Bronze → Legend** milestone roadmap, and made both the Explorer Level banner (**XP Guide & Breakdown**) and Companion coins (**Companion Codex** for Cappuccino & Limoncello) tappable.
   - Added Cloudflare D1 migration `0006_gamification_state.sql` and authenticated `GET`/`POST /api/gamification` endpoints for cloud-syncing quest XP, claimed periods, and streak freezes.
 

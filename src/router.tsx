@@ -14,7 +14,7 @@ const rootRoute = createRootRoute({
   component: () => {
     return (
       <PostHogProvider>
-        <div className="flex flex-col h-screen w-screen bg-gray-50 text-gray-900 font-sans antialiased overflow-hidden">
+        <div className="flex flex-col h-screen w-screen bg-canvas text-ink font-sans antialiased overflow-hidden">
           <Outlet />
           <PwaToast />
         </div>

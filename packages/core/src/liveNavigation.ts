@@ -170,22 +170,3 @@ export function formatCueDistance(meters: number): string {
   const rounded = Math.max(5, Math.round(meters / 5) * 5);
   return `${rounded} m`;
 }
-
-/**
- * Speaks a turn cue offline via Web Speech API and triggers a brief haptic pulse if supported.
- */
-export function speakTurnCue(text: string, lang = 'en-US'): void {
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(100);
-    }
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = lang;
-    utter.rate = 1.02;
-    window.speechSynthesis.speak(utter);
-  } catch {
-    // Voice guidance is progressive enhancement
-  }
-}

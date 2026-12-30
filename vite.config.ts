@@ -9,6 +9,9 @@ export default defineConfig(({ mode }) => {
   const isTest = mode === 'test' || Boolean(process.env.VITEST);
 
   return {
+    resolve: {
+      dedupe: ['react', 'react-dom'],
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -25,8 +28,8 @@ export default defineConfig(({ mode }) => {
           name: 'Rotas',
           short_name: 'Rotas',
           description: 'Explore Every Inch — route planning, Fog of War, and live GPS tracking.',
-          theme_color: '#f4f1ea',
-          background_color: '#f4f1ea',
+          theme_color: '#F7F4EE',
+          background_color: '#F7F4EE',
           display: 'standalone',
           icons: [
             {

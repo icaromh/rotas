@@ -29,6 +29,7 @@
   "dependencies": {
     "@mapbox/polyline": "^1.2.1",
     "@mapbox/vector-tile": "^3.0.0",
+    "@rotas/core": "workspace:*",
     "@tailwindcss/vite": "^4.3.1",
     "@tanstack/react-query": "^5.101.2",
     "@tanstack/react-router": "^1.170.16",

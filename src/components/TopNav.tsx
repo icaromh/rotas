@@ -57,7 +57,7 @@ export const TopNav: React.FC<Props> = ({
       <nav
         className={`${
           floatingMobile ? 'hidden md:flex' : 'flex'
-        } min-h-14 md:h-16 pt-[env(safe-area-inset-top)] md:pt-0 bg-[#f4f1ea] border-b border-[#e5e0d4] items-center justify-between px-3 md:px-6 z-[9999] shrink-0 shadow-sm relative`}
+        } min-h-14 md:h-16 pt-[env(safe-area-inset-top)] md:pt-0 bg-canvas border-b border-border-subtle items-center justify-between px-3 md:px-6 z-[9999] shrink-0 shadow-sm relative`}
       >
         <div className="flex items-center gap-4 md:gap-7 min-w-0">
           <Link
@@ -65,39 +65,39 @@ export const TopNav: React.FC<Props> = ({
             className="flex items-center gap-2 hover:opacity-85 transition-opacity shrink-0"
           >
             <img src="/logo.svg" alt="Rotas Logo" className="h-7 md:h-8 w-auto drop-shadow-sm" />
-            <span className="text-lg md:text-2xl font-extrabold text-gray-800 tracking-tight">
+            <span className="text-lg md:text-2xl font-extrabold text-ink tracking-tight">
               Rotas
             </span>
           </Link>
 
           {/* 4-item unified primary navigation (Desktop only; mobile uses MobileBottomNav) */}
-          <div className="hidden md:flex items-center gap-5 text-sm font-medium text-gray-600">
+          <div className="hidden md:flex items-center gap-5 text-sm font-medium text-ink-secondary">
             <Link
               to="/"
               activeOptions={{ exact: true }}
-              activeProps={{ className: 'text-[#4a6b46] font-semibold' }}
-              className="hover:text-[#4a6b46] transition-colors whitespace-nowrap"
+              activeProps={{ className: 'text-brand font-semibold' }}
+              className="hover:text-brand transition-colors whitespace-nowrap"
             >
               {t('nav.planner')}
             </Link>
             <Link
               to="/live"
-              activeProps={{ className: 'text-[#4a6b46] font-semibold' }}
-              className="hover:text-[#4a6b46] transition-colors whitespace-nowrap"
+              activeProps={{ className: 'text-brand font-semibold' }}
+              className="hover:text-brand transition-colors whitespace-nowrap"
             >
               {t('nav.live')}
             </Link>
             <Link
               to="/analytics"
-              activeProps={{ className: 'text-[#4a6b46] font-semibold' }}
-              className="hover:text-[#4a6b46] transition-colors whitespace-nowrap"
+              activeProps={{ className: 'text-brand font-semibold' }}
+              className="hover:text-brand transition-colors whitespace-nowrap"
             >
               {t('nav.analytics')}
             </Link>
             <Link
               to="/settings"
-              activeProps={{ className: 'text-[#4a6b46] font-semibold' }}
-              className="hover:text-[#4a6b46] transition-colors whitespace-nowrap"
+              activeProps={{ className: 'text-brand font-semibold' }}
+              className="hover:text-brand transition-colors whitespace-nowrap"
             >
               {t('nav.settings')}
             </Link>
@@ -120,7 +120,7 @@ export const TopNav: React.FC<Props> = ({
               type="button"
               id="nav-signin-btn"
               onClick={() => setIsAuthOpen(true)}
-              className="min-h-[40px] md:min-h-0 text-xs font-semibold text-gray-700 hover:text-[#4a6b46] bg-white/90 hover:bg-white border border-gray-200 px-3.5 py-2 md:px-3 md:py-1.5 rounded-full transition-colors cursor-pointer"
+              className="min-h-[40px] md:min-h-0 text-xs font-semibold text-ink hover:text-brand bg-surface hover:bg-surface-muted border border-border-subtle px-3.5 py-2 md:px-3 md:py-1.5 rounded-full transition-colors cursor-pointer"
             >
               {t('auth.signInShort')}
             </button>
@@ -133,39 +133,39 @@ export const TopNav: React.FC<Props> = ({
                 title={user.name || user.email}
                 aria-label={user.name || user.email}
                 aria-expanded={isUserMenuOpen}
-                className="w-10 h-10 md:w-8 md:h-8 rounded-full bg-[#4a6b46] hover:bg-[#3d593a] text-white text-xs font-extrabold flex items-center justify-center uppercase shrink-0 cursor-pointer transition-colors ring-2 ring-transparent focus-visible:ring-[#4a6b46]/40 outline-none"
+                className="w-10 h-10 md:w-8 md:h-8 rounded-full bg-brand hover:bg-[#324c37] text-white text-xs font-extrabold flex items-center justify-center uppercase shrink-0 cursor-pointer transition-colors ring-2 ring-transparent focus-visible:ring-brand/40 outline-none"
               >
                 {(user.name || user.email).slice(0, 2)}
               </button>
 
               {isUserMenuOpen && (
-                <div className="absolute top-full mt-2 right-0 w-56 bg-white rounded-2xl shadow-xl border border-gray-200 p-3 z-[9999] flex flex-col gap-1.5">
-                  <div className="flex flex-col pb-2 border-b border-gray-100">
+                <div className="absolute top-full mt-2 right-0 w-56 bg-surface rounded-2xl shadow-xl border border-border-subtle p-3 z-[9999] flex flex-col gap-1.5">
+                  <div className="flex flex-col pb-2 border-b border-border-subtle">
                     {user.name && (
-                      <span className="text-sm font-bold text-gray-900 truncate">{user.name}</span>
+                      <span className="text-sm font-bold text-ink truncate">{user.name}</span>
                     )}
-                    <span className="text-xs text-gray-500 truncate" title={user.email}>
+                    <span className="text-xs text-ink-secondary truncate" title={user.email}>
                       {user.email}
                     </span>
                   </div>
                   <Link
                     to="/settings"
                     onClick={() => setIsUserMenuOpen(false)}
-                    className="text-xs font-semibold text-gray-700 hover:text-[#4a6b46] hover:bg-gray-50 px-2.5 py-2 rounded-lg transition-colors"
+                    className="text-xs font-semibold text-ink hover:text-brand hover:bg-canvas px-2.5 py-2 rounded-lg transition-colors"
                   >
                     {t('nav.settings')}
                   </Link>
                   <Link
                     to="/about"
                     onClick={() => setIsUserMenuOpen(false)}
-                    className="text-xs font-semibold text-gray-700 hover:text-[#4a6b46] hover:bg-gray-50 px-2.5 py-2 rounded-lg transition-colors"
+                    className="text-xs font-semibold text-ink hover:text-brand hover:bg-canvas px-2.5 py-2 rounded-lg transition-colors"
                   >
                     {t('nav.about')}
                   </Link>
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="text-left text-xs font-semibold text-red-600 hover:bg-red-50 px-2.5 py-2 rounded-lg transition-colors cursor-pointer"
+                    className="text-left text-xs font-semibold text-danger hover:bg-danger-soft px-2.5 py-2 rounded-lg transition-colors cursor-pointer"
                   >
                     {t('auth.signOut')}
                   </button>
@@ -180,7 +180,7 @@ export const TopNav: React.FC<Props> = ({
       {floatingMobile && (
         <div className="md:hidden fixed top-[calc(env(safe-area-inset-top)+12px)] right-3 z-[1003] flex items-center gap-2 pointer-events-auto">
           {!hideLayersButton && (
-            <div className="bg-white/95 backdrop-blur-md rounded-full shadow-lg border border-gray-200/80 p-0.5">
+            <div className="bg-canvas/95 backdrop-blur-md rounded-full shadow-lg border border-border-subtle p-0.5">
               <ActivityOverlayMenu
                 onPathsFetched={onStravaPathsFetched}
                 showPaths={showStravaPaths}
@@ -195,7 +195,7 @@ export const TopNav: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setIsAuthOpen(true)}
-              className="h-11 px-4 rounded-full bg-white/95 backdrop-blur-md shadow-lg border border-gray-200/80 text-xs font-extrabold text-gray-800 cursor-pointer"
+              className="h-11 px-4 rounded-full bg-canvas/95 backdrop-blur-md shadow-lg border border-border-subtle text-xs font-extrabold text-ink cursor-pointer"
             >
               {t('auth.signInShort')}
             </button>
@@ -205,7 +205,7 @@ export const TopNav: React.FC<Props> = ({
               onClick={() => setIsUserMenuOpen((prev) => !prev)}
               title={user.name || user.email}
               aria-label={user.name || user.email}
-              className="w-11 h-11 rounded-full bg-[#4a6b46] text-white text-xs font-extrabold flex items-center justify-center uppercase shadow-lg border-2 border-white cursor-pointer"
+              className="w-11 h-11 rounded-full bg-brand text-white text-xs font-extrabold flex items-center justify-center uppercase shadow-lg border-2 border-canvas cursor-pointer"
             >
               {(user.name || user.email).slice(0, 2)}
             </button>
@@ -216,32 +216,30 @@ export const TopNav: React.FC<Props> = ({
       {floatingMobile && isUserMenuOpen && user && (
         <div
           ref={userMenuRef}
-          className="md:hidden fixed top-[calc(env(safe-area-inset-top)+64px)] right-3 w-56 bg-white rounded-2xl shadow-2xl border border-gray-200 p-3 z-[1005] flex flex-col gap-1.5"
+          className="md:hidden fixed top-[calc(env(safe-area-inset-top)+64px)] right-3 w-56 bg-surface rounded-2xl shadow-2xl border border-border-subtle p-3 z-[1005] flex flex-col gap-1.5"
         >
-          <div className="flex flex-col pb-2 border-b border-gray-100">
-            {user.name && (
-              <span className="text-sm font-bold text-gray-900 truncate">{user.name}</span>
-            )}
-            <span className="text-xs text-gray-500 truncate">{user.email}</span>
+          <div className="flex flex-col pb-2 border-b border-border-subtle">
+            {user.name && <span className="text-sm font-bold text-ink truncate">{user.name}</span>}
+            <span className="text-xs text-ink-secondary truncate">{user.email}</span>
           </div>
           <Link
             to="/settings"
             onClick={() => setIsUserMenuOpen(false)}
-            className="text-sm font-semibold text-gray-700 hover:bg-gray-50 px-3 py-2.5 rounded-xl"
+            className="text-sm font-semibold text-ink hover:bg-canvas px-3 py-2.5 rounded-xl"
           >
             {t('nav.settings')}
           </Link>
           <Link
             to="/about"
             onClick={() => setIsUserMenuOpen(false)}
-            className="text-sm font-semibold text-gray-700 hover:bg-gray-50 px-3 py-2.5 rounded-xl"
+            className="text-sm font-semibold text-ink hover:bg-canvas px-3 py-2.5 rounded-xl"
           >
             {t('nav.about')}
           </Link>
           <button
             type="button"
             onClick={handleSignOut}
-            className="text-left text-sm font-semibold text-red-600 hover:bg-red-50 px-3 py-2.5 rounded-xl cursor-pointer"
+            className="text-left text-sm font-semibold text-danger hover:bg-danger-soft px-3 py-2.5 rounded-xl cursor-pointer"
           >
             {t('auth.signOut')}
           </button>
