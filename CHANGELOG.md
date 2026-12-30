@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.55.4] - 2026-12-30
+### Fixed
+- **Dissolve Internal Tile-Seam Lines on Split City Polygons (`worker/overture.ts`, `polyclip-ts`)**:
+  - Replaced raw `MultiPolygon` concatenation in `mergeTilePolygons` with exact 2D polygon boolean union (`polyclip-ts`), removing internal buffered vector-tile seam lines across multi-tile cities like **Lisboa**, **Loures**, and **Porto Alegre** and bumping the `/api/neighborhoods` edge cache to `v8`.
+
 ## [2.54.3] - 2026-12-30
 ### Fixed
 - **Merge Split PMTiles City Polygons Across Tile Boundaries (`worker/overture.ts`)**:

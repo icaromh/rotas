@@ -1,6 +1,7 @@
 import { PMTiles } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
+import { union as polygonUnion } from 'polyclip-ts';
 
 function pointInRing(lng: number, lat: number, ring: number[][]): boolean {
   let inside = false;
@@ -577,16 +578,28 @@ export function ringAreaKm2(ring: number[][]): number {
 }
 
 /**
- * Merges two Polygon / MultiPolygon geometries belonging to the same Overture division_id
- * across adjacent PMTiles vector tiles so cities straddling a tile boundary (e.g. Lisboa,
- * Loures) are returned complete rather than clipped to a single tile.
+ * Dissolves two Polygon / MultiPolygon geometries belonging to the same Overture division_id
+ * across adjacent PMTiles vector tiles via exact 2D polygon union (`polyclip-ts`), removing
+ * internal buffered tile-seam lines so cities like Lisboa, Loures, and Porto Alegre render
+ * as a single seamless outer boundary.
  */
 export function mergeTilePolygons(
   a: { type: 'Polygon' | 'MultiPolygon'; coordinates: any },
   b: { type: 'Polygon' | 'MultiPolygon'; coordinates: any },
-): { type: 'MultiPolygon'; coordinates: number[][][][] } {
-  const polysA: number[][][][] = a.type === 'Polygon' ? [a.coordinates] : a.coordinates;
-  const polysB: number[][][][] = b.type === 'Polygon' ? [b.coordinates] : b.coordinates;
+): { type: 'Polygon' | 'MultiPolygon'; coordinates: any } {
+  const polysA: [number, number][][][] = a.type === 'Polygon' ? [a.coordinates] : a.coordinates;
+  const polysB: [number, number][][][] = b.type === 'Polygon' ? [b.coordinates] : b.coordinates;
+  try {
+    const dissolved = polygonUnion(polysA, polysB);
+    if (Array.isArray(dissolved) && dissolved.length > 0) {
+      if (dissolved.length === 1) {
+        return { type: 'Polygon', coordinates: dissolved[0] };
+      }
+      return { type: 'MultiPolygon', coordinates: dissolved };
+    }
+  } catch {
+    // Fallback to raw MultiPolygon concatenation on degenerate rings
+  }
   return {
     type: 'MultiPolygon',
     coordinates: [...polysA, ...polysB],
@@ -711,7 +724,7 @@ export async function fetchNeighborhoodsFromOverture(
         });
       } else {
         const mergedGeom = mergeTilePolygons(existing.feature.geometry, geojson.geometry);
-        const totalArea = existing.areaKm2 + areaKm2;
+        const totalArea = polygonAreaKm2(mergedGeom);
         existing.areaKm2 = totalArea;
         existing.feature.geometry = mergedGeom;
         existing.feature.properties.areaKm2 = Math.round(totalArea * 100) / 100;
@@ -817,7 +830,7 @@ export async function fetchCitiesFromOverture(bbox: [number, number, number, num
         });
       } else {
         const mergedGeom = mergeTilePolygons(existing.feature.geometry, geojson.geometry);
-        const totalArea = existing.areaKm2 + areaKm2;
+        const totalArea = polygonAreaKm2(mergedGeom);
         existing.areaKm2 = totalArea;
         existing.feature.geometry = mergedGeom;
         existing.feature.properties.areaKm2 = Math.round(totalArea * 100) / 100;
@@ -923,7 +936,7 @@ export async function handleNeighborhoodsRequest(
     ];
 
     const cacheKey = new Request(
-      `https://rotas-neighborhoods-cache.internal/v7/${mode}/${quantizedBbox.join(',')}`,
+      `https://rotas-neighborhoods-cache.internal/v8/${mode}/${quantizedBbox.join(',')}`,
       { method: 'GET' },
     );
 
