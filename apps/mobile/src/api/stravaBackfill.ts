@@ -14,7 +14,7 @@ export function stopStravaBackfill(): void {
  * (100 per API call via `summary_polyline`). Achievement popups are suppressed while
  * `stravaBackfill.running` is true, and the local cache refreshes once at the end.
  */
-export async function startStravaBackfill(): Promise<void> {
+export async function startStravaBackfill(athleteId?: number | null): Promise<void> {
   const store = useMobileStore.getState();
   if (store.stravaBackfill.running) return;
 
@@ -76,6 +76,9 @@ export async function startStravaBackfill(): Promise<void> {
     });
 
     if (finishedCleanly) {
+      if (athleteId) {
+        useMobileStore.getState().setStravaBackfilledAthleteId(String(athleteId));
+      }
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       useMobileStore
         .getState()

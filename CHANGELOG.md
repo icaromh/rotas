@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.52.2] - 2026-12-30
+### Changed
+- **Automatic First-Time Strava Sync (`apps/mobile/app/(tabs)/settings.tsx`, `apps/mobile/src/api/stravaBackfill.ts`, `apps/mobile/src/store/useMobileStore.ts`)**:
+  - Removed the manual **Import Strava history** button from Settings. Connecting Strava for the first time now automatically kicks off the background historical backfill (persisting `stravaBackfilledAthleteId` once complete), while the live Strava webhook handles all new activities automatically going forward.
+
 ## [2.53.0] - 2026-12-30
 ### Added
 - **Unified RPG Progression System, Explorer Ranks, Weekly Streaks & Achievement Explanations (`packages/core/src/progression.ts`, `apps/mobile/src/utils/achievements.ts`, `apps/mobile/src/utils/quests.ts`, `apps/mobile/src/components/QuestsAndBadgesModal.tsx`, `apps/mobile/src/components/BadgeCelebrationModal.tsx`, `worker/gamification.ts`, `migrations/0006_gamification_state.sql`, `docs/GAMIFICATION_AND_PROGRESSION_DESIGN.md`, `tests/progression.test.ts`, locales)**:

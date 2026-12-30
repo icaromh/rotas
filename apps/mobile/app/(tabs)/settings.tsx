@@ -115,6 +115,7 @@ export default function SettingsScreen() {
   const lastCloudSyncAt = useMobileStore((s) => s.lastCloudSyncAt);
   const setLastCloudSyncAt = useMobileStore((s) => s.setLastCloudSyncAt);
   const stravaBackfill = useMobileStore((s) => s.stravaBackfill);
+  const setStravaBackfilledAthleteId = useMobileStore((s) => s.setStravaBackfilledAthleteId);
   const clearRecentSearches = useMobileStore((s) => s.clearRecentSearches);
   const setCurrentCityBoundary = useMobileStore((s) => s.setCurrentCityBoundary);
   const showToast = useMobileStore((s) => s.showToast);
@@ -141,20 +142,28 @@ export default function SettingsScreen() {
       return;
     }
     let active = true;
-    const refresh = () => {
+    const refresh = (triggerAutoBackfill = false) => {
       void fetchStravaStatus()
         .then((st) => {
-          if (active) setStravaStatus(st);
+          if (!active) return;
+          setStravaStatus(st);
+          if (st.connected && st.athleteId) {
+            const store = useMobileStore.getState();
+            const alreadyBackfilled = store.stravaBackfilledAthleteId === String(st.athleteId);
+            if ((triggerAutoBackfill || !alreadyBackfilled) && !store.stravaBackfill.running) {
+              void startStravaBackfill(st.athleteId);
+            }
+          }
         })
         .catch(() => {});
     };
-    refresh();
+    refresh(false);
     const appSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refresh();
+      if (state === 'active') refresh(false);
     });
     const urlSub = Linking.addEventListener('url', ({ url }) => {
       if (url.toLowerCase().includes('strava=connected')) {
-        refresh();
+        refresh(true);
         showToast(t('mobile.stravaConnectedToast'), 'success');
       }
     });
@@ -192,6 +201,8 @@ export default function SettingsScreen() {
             setStravaBusy(true);
             try {
               await disconnectStrava();
+              stopStravaBackfill();
+              setStravaBackfilledAthleteId(null);
               setStravaStatus((prev) =>
                 prev ? { ...prev, connected: false, athleteId: null, connectedAt: null } : null,
               );
@@ -498,49 +509,34 @@ export default function SettingsScreen() {
                       </Pressable>
                     )}
                   </View>
-                  {stravaStatus.connected ? (
-                    stravaBackfill.running ? (
-                      <View style={styles.backfillCard}>
-                        <View style={styles.switchRow}>
-                          <View style={styles.loadingRow}>
-                            <ActivityIndicator size="small" color={COLORS.brandPrimary} />
-                            <Text style={styles.syncStatusPrimary}>
-                              {t('mobile.stravaBackfillRunning')}
-                            </Text>
-                          </View>
-                          <Pressable
-                            onPress={() => {
-                              void Haptics.selectionAsync();
-                              stopStravaBackfill();
-                            }}
-                            style={styles.backfillStopBtn}
-                          >
-                            <Text style={styles.backfillStopText}>{t('draw.cancel')}</Text>
-                          </Pressable>
+                  {stravaStatus.connected && stravaBackfill.running ? (
+                    <View style={styles.backfillCard}>
+                      <View style={styles.switchRow}>
+                        <View style={styles.loadingRow}>
+                          <ActivityIndicator size="small" color={COLORS.brandPrimary} />
+                          <Text style={styles.syncStatusPrimary}>
+                            {t('mobile.stravaBackfillRunning')}
+                          </Text>
                         </View>
-                        <Text style={styles.syncStatusSub}>
-                          {t('mobile.stravaBackfillProgress', {
-                            imported: stravaBackfill.importedCount,
-                            batch: stravaBackfill.page,
-                          })}
-                        </Text>
-                      </View>
-                    ) : (
-                      <View style={{ gap: 6 }}>
                         <Pressable
                           onPress={() => {
-                            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                            void startStravaBackfill();
+                            void Haptics.selectionAsync();
+                            stopStravaBackfill();
                           }}
-                          style={styles.secondaryBtn}
+                          style={styles.backfillStopBtn}
                         >
-                          <Text style={styles.secondaryText}>{t('mobile.stravaBackfillBtn')}</Text>
+                          <Text style={styles.backfillStopText}>{t('draw.cancel')}</Text>
                         </Pressable>
-                        {stravaBackfill.error ? (
-                          <Text style={styles.dangerText}>{stravaBackfill.error}</Text>
-                        ) : null}
                       </View>
-                    )
+                      <Text style={styles.syncStatusSub}>
+                        {t('mobile.stravaBackfillProgress', {
+                          imported: stravaBackfill.importedCount,
+                          batch: stravaBackfill.page,
+                        })}
+                      </Text>
+                    </View>
+                  ) : stravaStatus.connected && stravaBackfill.error ? (
+                    <Text style={styles.dangerText}>{stravaBackfill.error}</Text>
                   ) : null}
                 </>
               ) : null}

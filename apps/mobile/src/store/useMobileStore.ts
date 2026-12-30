@@ -103,6 +103,7 @@ interface MobileStore {
   claimedQuests: Record<string, string[]>;
   pendingSyncCount: number;
   lastCloudSyncAt: string | null;
+  stravaBackfilledAthleteId: string | null;
   stravaBackfill: StravaBackfillState;
   liveExplore: boolean;
   livePaused: boolean;
@@ -150,6 +151,7 @@ interface MobileStore {
   mergeCloudGamification: (cloud: CloudGamificationState) => void;
   setPendingSyncCount: (count: number) => void;
   setLastCloudSyncAt: (iso: string | null) => void;
+  setStravaBackfilledAthleteId: (athleteId: string | null) => void;
   setStravaBackfill: (patch: Partial<StravaBackfillState>) => void;
   setLiveExplore: (live: boolean) => void;
   setLivePaused: (paused: boolean) => void;
@@ -203,6 +205,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
   claimedQuests: {},
   pendingSyncCount: 0,
   lastCloudSyncAt: null,
+  stravaBackfilledAthleteId: null,
   stravaBackfill: {
     running: false,
     page: 0,
@@ -367,6 +370,7 @@ export const useMobileStore = create<MobileStore>((set) => ({
           : s.noveltyPenalty,
       language: prefs.language || s.language,
       lastCloudSyncAt: prefs.lastCloudSyncAt || s.lastCloudSyncAt,
+      stravaBackfilledAthleteId: prefs.stravaBackfilledAthleteId || s.stravaBackfilledAthleteId,
       questXp:
         prefs.questXp !== undefined && Number.isFinite(Number(prefs.questXp))
           ? Math.max(0, Math.floor(Number(prefs.questXp)))
@@ -462,6 +466,10 @@ export const useMobileStore = create<MobileStore>((set) => ({
   setLastCloudSyncAt: (lastCloudSyncAt) => {
     set({ lastCloudSyncAt });
     void savePref('lastCloudSyncAt', lastCloudSyncAt ?? '').catch(() => {});
+  },
+  setStravaBackfilledAthleteId: (stravaBackfilledAthleteId) => {
+    set({ stravaBackfilledAthleteId });
+    void savePref('stravaBackfilledAthleteId', stravaBackfilledAthleteId ?? '').catch(() => {});
   },
   setStravaBackfill: (patch) => set((s) => ({ stravaBackfill: { ...s.stravaBackfill, ...patch } })),
   setLiveExplore: (liveExplore) =>
