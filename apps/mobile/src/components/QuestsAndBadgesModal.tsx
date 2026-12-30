@@ -15,6 +15,8 @@ import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import {
   computeUnifiedXp,
+  cumulativeXpForLevel,
+  EXPLORER_RANKS,
   MAX_STREAK_FREEZES,
   resolveLevelFromXp,
   XP_RATES,
@@ -782,6 +784,83 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
                 ))}
               </View>
 
+              {/* Explorer Ranks Progression */}
+              <View style={styles.guideCard}>
+                <Text style={styles.eyebrow}>{t('progression.allRanksTitle')}</Text>
+                <View style={styles.rankList}>
+                  {EXPLORER_RANKS.map((rank) => {
+                    const isCurrent = rank.id === levelState.rank.id;
+                    const isUnlocked = levelState.level > (rank.maxLevel ?? Infinity);
+                    const isUpcoming = levelState.level < rank.minLevel;
+                    const levelRangeText =
+                      rank.maxLevel !== null
+                        ? t('progression.rankLevelRange', {
+                            min: rank.minLevel,
+                            max: rank.maxLevel,
+                          })
+                        : t('progression.rankLevelPlus', { min: rank.minLevel });
+                    const milestoneXp = cumulativeXpForLevel(rank.minLevel);
+                    const milestoneLabel =
+                      milestoneXp >= 1000
+                        ? `${(milestoneXp / 1000).toFixed(1).replace(/\.0$/, '')}k XP`
+                        : `${milestoneXp.toLocaleString()} XP`;
+
+                    return (
+                      <View
+                        key={rank.id}
+                        style={[
+                          styles.rankRow,
+                          isCurrent && [styles.rankRowCurrent, { borderColor: rank.accentColor }],
+                        ]}
+                      >
+                        {isUnlocked ? (
+                          <View style={[styles.rankCrest, { backgroundColor: rank.accentColor }]}>
+                            <Ionicons name="checkmark" size={16} color={COLORS.textInverse} />
+                          </View>
+                        ) : isCurrent ? (
+                          <View style={[styles.rankCrest, styles.rankCrestCurrent]}>
+                            <Ionicons name="shield-checkmark" size={18} color={rank.accentColor} />
+                          </View>
+                        ) : (
+                          <View style={[styles.rankCrest, styles.rankCrestLocked]}>
+                            <Ionicons
+                              name="lock-closed-outline"
+                              size={15}
+                              color={COLORS.textTertiary}
+                            />
+                          </View>
+                        )}
+
+                        <View style={styles.rankInfo}>
+                          <View style={styles.rankTitleRow}>
+                            <Text
+                              style={[
+                                styles.rankTitle,
+                                isCurrent && styles.rankTitleCurrent,
+                                isUpcoming && styles.rankTitleLocked,
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {t(`progression.ranks.${rank.id}`)}
+                            </Text>
+                            {isCurrent && (
+                              <View style={styles.rankCurrentPill}>
+                                <Text style={styles.rankCurrentPillText}>
+                                  {t('progression.currentRankTag')}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text style={styles.rankLevelText}>{levelRangeText}</Text>
+                        </View>
+
+                        {isUpcoming && <Text style={styles.rankMilestoneXp}>{milestoneLabel}</Text>}
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+
               {/* Weekly Streak & Streak Freezes */}
               <View style={styles.guideCard}>
                 <Text style={styles.eyebrow}>{t('progression.weeklyStreakTitle')}</Text>
@@ -1231,6 +1310,82 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: COLORS.brandPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  rankList: {
+    gap: 8,
+  },
+  rankRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderRadius: RADIUS.row,
+  },
+  rankRowCurrent: {
+    backgroundColor: COLORS.bgCanvas,
+    borderWidth: 1,
+  },
+  rankCrest: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rankCrestCurrent: {
+    backgroundColor: COLORS.bgSurface,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  rankCrestLocked: {
+    backgroundColor: COLORS.bgSurfaceMuted,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  rankInfo: {
+    flex: 1,
+    gap: 1,
+  },
+  rankTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  rankTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    flexShrink: 1,
+  },
+  rankTitleCurrent: {
+    fontWeight: '700',
+  },
+  rankTitleLocked: {
+    color: COLORS.textSecondary,
+  },
+  rankCurrentPill: {
+    backgroundColor: COLORS.brandPrimarySoft,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADIUS.pill,
+  },
+  rankCurrentPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.brandPrimary,
+  },
+  rankLevelText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  rankMilestoneXp: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
     fontVariant: ['tabular-nums'],
   },
   streakSummaryRow: {
