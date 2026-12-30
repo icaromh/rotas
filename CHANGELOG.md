@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.54.0] - 2026-12-30
+### Added
+- **9:16 City Progress Share Card for Instagram Stories (`apps/mobile/src/components/CityShareModal.tsx`, `apps/mobile/src/utils/cityShareGeometry.ts`, `apps/mobile/app/(tabs)/analytics.tsx`, `tests/cityShareGeometry.test.ts`, locales)**:
+  - Added a **Share** button to the **Current City** spotlight card and every city row in the **Progress** tab.
+  - Renders a clean 9:16 Cartógrafo de Bolso Story poster (selectable **Paper atlas** or **Dark field** themes, zero blue GPS dot or UI clutter) showing the city's gold boundary polygon, unvisited street grid, lush green explored streets, `%` progress bar, `covered / total km`, Explorer Level, and `rotas.cc` watermark, exported via Skia `makeImageFromView` to PNG and shared via the native iOS Share Sheet (`expo-sharing`).
+
 ## [2.53.0] - 2026-12-30
 ### Added
 - **Automatic Background City Coverage Discovery (`apps/mobile/src/utils/cityCoverageRunner.ts`, `apps/mobile/src/api/stravaBackfill.ts`, `apps/mobile/app/(tabs)/analytics.tsx`, `apps/mobile/app/_layout.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:

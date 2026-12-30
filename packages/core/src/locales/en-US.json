@@ -704,5 +704,16 @@
       "encounters": "+{{daily}} XP Cappuccino · +{{rare}} XP Limoncello",
       "distance": "+{{xp}} XP per km (0.4x on bike)"
     }
+  },
+  "shareCard": {
+    "title": "Share city progress",
+    "themePaper": "Paper atlas",
+    "themeDark": "Dark field",
+    "streetsExplored": "Streets explored",
+    "tagline": "Every street unlocked",
+    "shareButton": "Share to Stories",
+    "dialogTitle": "{{city}} exploration progress",
+    "unavailable": "Sharing is not available on this device.",
+    "error": "Could not create share image."
   }
 }

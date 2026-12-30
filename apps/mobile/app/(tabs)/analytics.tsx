@@ -46,6 +46,7 @@ import {
   masteryBadgesToSlides,
 } from '../../src/components/BadgeCelebrationModal';
 import { QuestsAndBadgesModal } from '../../src/components/QuestsAndBadgesModal';
+import { CityShareModal } from '../../src/components/CityShareModal';
 import { runBackgroundCityDiscovery } from '../../src/utils/cityCoverageRunner';
 import { COLORS, RADIUS } from '../../src/theme/tokens';
 import {
@@ -406,6 +407,7 @@ export default function AnalyticsScreen() {
   const [cities, setCities] = useState<CachedCityAnalyticsRow[]>([]);
   const [activeTab, setActiveTab] = useState<'cities' | 'recent'>('cities');
   const [badgesModalOpen, setBadgesModalOpen] = useState(false);
+  const [shareCity, setShareCity] = useState<CachedCityAnalyticsRow | null>(null);
   const [celebrationIndex, setCelebrationIndex] = useState<number | null>(null);
   const [recentImpacts, setRecentImpacts] = useState<RecentActivityImpact[]>([]);
   const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
@@ -1126,18 +1128,32 @@ export default function AnalyticsScreen() {
                 >
                   <View style={styles.spotlightHeader}>
                     <Text style={styles.spotlightCaption}>{t('progress.currentCity')}</Text>
-                    <Pressable
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        void Haptics.selectionAsync();
-                        router.push('/(tabs)/planner' as Href);
-                      }}
-                      style={styles.planNearbyPill}
-                      hitSlop={6}
-                    >
-                      <Ionicons name="navigate-outline" size={12} color="#ffffff" />
-                      <Text style={styles.planNearbyText}>{t('progress.planNearby')}</Text>
-                    </Pressable>
+                    <View style={styles.spotlightActions}>
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          void Haptics.selectionAsync();
+                          setShareCity(currentCity);
+                        }}
+                        style={styles.shareIconBtn}
+                        hitSlop={6}
+                        accessibilityLabel={t('shareCard.title')}
+                      >
+                        <Ionicons name="share-outline" size={14} color={COLORS.brandPrimary} />
+                      </Pressable>
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          void Haptics.selectionAsync();
+                          router.push('/(tabs)/planner' as Href);
+                        }}
+                        style={styles.planNearbyPill}
+                        hitSlop={6}
+                      >
+                        <Ionicons name="navigate-outline" size={12} color="#ffffff" />
+                        <Text style={styles.planNearbyText}>{t('progress.planNearby')}</Text>
+                      </Pressable>
+                    </View>
                   </View>
                   <View style={styles.spotlightTitleRow}>
                     <Text style={styles.spotlightCityName} numberOfLines={1}>
@@ -1251,10 +1267,30 @@ export default function AnalyticsScreen() {
                         style={[styles.card, active && styles.cardActive]}
                       >
                         <View style={styles.cardTop}>
-                          <Text style={styles.cityName}>{c.divisionName}</Text>
-                          <Text style={[styles.pctPill, { backgroundColor: colorForPct(pct) }]}>
-                            {pct.toFixed(1)}%
+                          <Text style={[styles.cityName, { flex: 1 }]} numberOfLines={1}>
+                            {c.divisionName}
                           </Text>
+                          <View style={styles.cardTopRight}>
+                            <Text style={[styles.pctPill, { backgroundColor: colorForPct(pct) }]}>
+                              {pct.toFixed(1)}%
+                            </Text>
+                            <Pressable
+                              onPress={(e) => {
+                                e.stopPropagation();
+                                void Haptics.selectionAsync();
+                                setShareCity(c);
+                              }}
+                              style={styles.rowShareBtn}
+                              hitSlop={8}
+                              accessibilityLabel={t('shareCard.title')}
+                            >
+                              <Ionicons
+                                name="share-outline"
+                                size={15}
+                                color={COLORS.textSecondary}
+                              />
+                            </Pressable>
+                          </View>
                         </View>
                         <Text style={styles.cardSub}>
                           {(c.coveredMeters / 1000).toFixed(1)} /{' '}
@@ -1352,6 +1388,28 @@ export default function AnalyticsScreen() {
           setBadgesModalOpen(false);
           setTimeout(() => setCelebrationIndex(idx), 180);
         }}
+      />
+
+      <CityShareModal
+        visible={shareCity !== null}
+        city={shareCity}
+        countryFlag={countryFlag(shareCity?.country)}
+        countryName={countryLabel(shareCity?.country, i18n.language)}
+        explorerLevel={progressStats.explorerLevel}
+        activities={activities}
+        coveredSegments={
+          shareCity &&
+          selectedStreets?.cityKey === normalizeName(shareCity.divisionName || shareCity.divisionId)
+            ? selectedStreets.covered
+            : undefined
+        }
+        uncoveredSegments={
+          shareCity &&
+          selectedStreets?.cityKey === normalizeName(shareCity.divisionName || shareCity.divisionId)
+            ? selectedStreets.uncovered
+            : undefined
+        }
+        onClose={() => setShareCity(null)}
       />
 
       <BadgeCelebrationModal
@@ -1491,7 +1549,31 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderSubtle,
   },
   cardActive: { borderColor: COLORS.brandPrimary, backgroundColor: COLORS.brandPrimarySoft },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  cardTopRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowShareBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: COLORS.bgSurfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spotlightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  shareIconBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: COLORS.bgSurface,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   cityName: { fontSize: 15, fontWeight: '600', color: COLORS.textPrimary },
   pctPill: {
     color: COLORS.textInverse,

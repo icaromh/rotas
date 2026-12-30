@@ -704,5 +704,16 @@
       "encounters": "+{{daily}} XP Cappuccino · +{{rare}} XP Limoncello",
       "distance": "+{{xp}} XP por km (0,4x en bici)"
     }
+  },
+  "shareCard": {
+    "title": "Compartir ciudad",
+    "themePaper": "Atlas claro",
+    "themeDark": "Campo oscuro",
+    "streetsExplored": "Calles exploradas",
+    "tagline": "Cada calle descubierta",
+    "shareButton": "Compartir en Stories",
+    "dialogTitle": "Progreso en {{city}}",
+    "unavailable": "Compartir no está disponible en este dispositivo.",
+    "error": "No se pudo generar la imagen."
   }
 }

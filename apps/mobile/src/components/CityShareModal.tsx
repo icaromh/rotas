@@ -1,0 +1,522 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Dimensions,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { Canvas, ImageFormat, makeImageFromView, Path, Skia } from '@shopify/react-native-skia';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import * as Haptics from 'expo-haptics';
+import { useTranslation } from 'react-i18next';
+import type { LocalActivity } from '@rotas/core';
+import type { CachedCityAnalyticsRow } from '../storage/db';
+import { projectCityShareArtwork } from '../utils/cityShareGeometry';
+import { COLORS, RADIUS } from '../theme/tokens';
+
+type ShareTheme = 'paper' | 'dark';
+
+interface CityShareModalProps {
+  visible: boolean;
+  city: CachedCityAnalyticsRow | null;
+  countryFlag: string;
+  countryName: string;
+  explorerLevel: number;
+  activities: LocalActivity[];
+  coveredSegments?: [[number, number], [number, number]][];
+  uncoveredSegments?: [[number, number], [number, number]][];
+  onClose: () => void;
+}
+
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
+// Fit a true 9:16 vertical Story card comfortably inside the iOS pageSheet preview
+const CARD_W = Math.min(SCREEN_W - 44, Math.floor((SCREEN_H - 250) * (9 / 16)));
+const CARD_H = Math.round(CARD_W * (16 / 9));
+const CANVAS_W = CARD_W - 32;
+const CANVAS_H = Math.round(CARD_H * 0.56);
+
+function buildSkiaPathFromLines(lines: Array<Array<[number, number]>>, close = false) {
+  const builder = Skia.PathBuilder.Make();
+  for (const pts of lines) {
+    if (pts.length < 2) continue;
+    builder.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) {
+      builder.lineTo(pts[i][0], pts[i][1]);
+    }
+    if (close) builder.close();
+  }
+  return builder.build();
+}
+
+export const CityShareModal: React.FC<CityShareModalProps> = ({
+  visible,
+  city,
+  countryFlag,
+  countryName,
+  explorerLevel,
+  activities,
+  coveredSegments,
+  uncoveredSegments,
+  onClose,
+}) => {
+  const { t } = useTranslation();
+  const [theme, setTheme] = useState<ShareTheme>('paper');
+  const [sharing, setSharing] = useState(false);
+  const cardRef = useRef<any>(null);
+
+  const artwork = useMemo(() => {
+    if (!visible || !city) return null;
+    const projected = projectCityShareArtwork({
+      geometry: city.geometry,
+      bbox: city.bbox,
+      activities,
+      coveredSegments,
+      uncoveredSegments,
+      width: CANVAS_W,
+      height: CANVAS_H,
+      padding: 14,
+    });
+    return {
+      boundaryPath: buildSkiaPathFromLines(projected.boundaryRings, true),
+      uncoveredPath: buildSkiaPathFromLines(projected.uncoveredLines, false),
+      exploredPath: buildSkiaPathFromLines(projected.exploredLines, false),
+      hasBoundary: projected.hasBoundary,
+    };
+  }, [visible, city, activities, coveredSegments, uncoveredSegments]);
+
+  if (!visible || !city) return null;
+
+  const pct = city.totalMeters > 0 ? (city.coveredMeters / city.totalMeters) * 100 : 0;
+  const coveredKm = (city.coveredMeters / 1000).toFixed(1);
+  const totalKm = (city.totalMeters / 1000).toFixed(1);
+
+  const isDark = theme === 'dark';
+  const cardBg = isDark ? '#1C1B18' : COLORS.bgCanvas;
+  const cardBorder = isDark ? 'rgba(255,255,255,0.12)' : COLORS.borderSubtle;
+  const titleColor = isDark ? '#F7F4EE' : COLORS.textPrimary;
+  const subColor = isDark ? '#A8A29E' : COLORS.textSecondary;
+  const accentPct = isDark ? '#4ade80' : COLORS.brandPrimary;
+  const barTrack = isDark ? 'rgba(255,255,255,0.14)' : COLORS.bgSurfaceMuted;
+  const mapBg = isDark ? '#141311' : '#FFFFFF';
+  const polyFill = isDark ? 'rgba(255,255,255,0.05)' : '#F2EFE8';
+  const polyStroke = COLORS.rewardGold;
+  const uncoveredColor = isDark ? 'rgba(255,255,255,0.13)' : 'rgba(154,148,138,0.34)';
+  const exploredColor = isDark ? '#22c55e' : '#16a34a';
+
+  const handleShareImage = async () => {
+    if (sharing || !cardRef.current) return;
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setSharing(true);
+    try {
+      const snapshot = await makeImageFromView(cardRef);
+      if (!snapshot) {
+        throw new Error('Could not capture city progress card.');
+      }
+      const pngBytes = snapshot.encodeToBytes(ImageFormat.PNG, 100);
+      if (!pngBytes || pngBytes.length === 0) {
+        throw new Error('Could not encode share image.');
+      }
+      const safeName = (city.divisionName || 'city')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      const file = new File(Paths.cache, `rotas-${safeName || 'city'}-progress.png`);
+      file.write(pngBytes);
+
+      const canShare = await Sharing.isAvailableAsync();
+      if (!canShare) {
+        Alert.alert(t('shareCard.title'), t('shareCard.unavailable'));
+        return;
+      }
+      await Sharing.shareAsync(file.uri, {
+        mimeType: 'image/png',
+        UTI: 'public.png',
+        dialogTitle: t('shareCard.dialogTitle', { city: city.divisionName }),
+      });
+    } catch (err) {
+      Alert.alert(t('shareCard.title'), err instanceof Error ? err.message : t('shareCard.error'));
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {t('shareCard.title')}
+          </Text>
+          <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}>
+            <Ionicons name="close" size={18} color={COLORS.textPrimary} />
+          </Pressable>
+        </View>
+
+        {/* Theme Switcher */}
+        <View style={styles.themeSegWrap}>
+          {(
+            [
+              { id: 'paper', label: t('shareCard.themePaper') },
+              { id: 'dark', label: t('shareCard.themeDark') },
+            ] as const
+          ).map((opt) => {
+            const active = theme === opt.id;
+            return (
+              <Pressable
+                key={opt.id}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setTheme(opt.id);
+                }}
+                style={[styles.themeSegBtn, active && styles.themeSegBtnActive]}
+              >
+                <Text style={[styles.themeSegText, active && styles.themeSegTextActive]}>
+                  {opt.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* 9:16 Story Card Preview (captured cleanly via Skia makeImageFromView) */}
+        <View style={styles.previewStage}>
+          <View
+            ref={cardRef}
+            collapsable={false}
+            style={[
+              styles.storyCard,
+              {
+                width: CARD_W,
+                height: CARD_H,
+                backgroundColor: cardBg,
+                borderColor: cardBorder,
+              },
+            ]}
+          >
+            {/* Card Header */}
+            <View style={styles.cardHeader}>
+              <Text style={[styles.cardEyebrow, { color: subColor }]} numberOfLines={1}>
+                {countryFlag} {countryName.toUpperCase()}
+              </Text>
+              <View style={styles.cardTitleRow}>
+                <Text style={[styles.cardCityName, { color: titleColor }]} numberOfLines={1}>
+                  {city.divisionName}
+                </Text>
+                <Text style={[styles.cardPct, { color: accentPct }]} numberOfLines={1}>
+                  {pct.toFixed(1)}%
+                </Text>
+              </View>
+              <View style={[styles.cardBarTrack, { backgroundColor: barTrack }]}>
+                <View
+                  style={[
+                    styles.cardBarFill,
+                    {
+                      width: `${Math.max(2, Math.min(100, pct))}%`,
+                      backgroundColor: exploredColor,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+
+            {/* Hero City Map Artwork (NO blue GPS dot, NO UI chrome) */}
+            <View
+              style={[
+                styles.mapFrame,
+                {
+                  width: CANVAS_W,
+                  height: CANVAS_H,
+                  backgroundColor: mapBg,
+                  borderColor: cardBorder,
+                },
+              ]}
+            >
+              {artwork && (
+                <Canvas style={{ width: CANVAS_W, height: CANVAS_H }}>
+                  {artwork.hasBoundary && (
+                    <Path path={artwork.boundaryPath} color={polyFill} style="fill" />
+                  )}
+                  <Path
+                    path={artwork.uncoveredPath}
+                    color={uncoveredColor}
+                    style="stroke"
+                    strokeWidth={1.1}
+                    strokeCap="round"
+                  />
+                  <Path
+                    path={artwork.exploredPath}
+                    color={exploredColor}
+                    style="stroke"
+                    strokeWidth={2.2}
+                    strokeCap="round"
+                    strokeJoin="round"
+                  />
+                  {artwork.hasBoundary && (
+                    <Path
+                      path={artwork.boundaryPath}
+                      color={polyStroke}
+                      style="stroke"
+                      strokeWidth={1.8}
+                      strokeJoin="round"
+                    />
+                  )}
+                </Canvas>
+              )}
+            </View>
+
+            {/* Bottom Stats & Watermark */}
+            <View style={styles.cardFooter}>
+              <View style={styles.cardStatsRow}>
+                <View>
+                  <Text style={[styles.cardStatLabel, { color: subColor }]} numberOfLines={1}>
+                    {t('shareCard.streetsExplored')}
+                  </Text>
+                  <Text style={[styles.cardStatValue, { color: titleColor }]} numberOfLines={1}>
+                    {coveredKm} / {totalKm} km
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.cardLevelPill,
+                    {
+                      backgroundColor: isDark ? 'rgba(217, 155, 38, 0.18)' : COLORS.rewardGoldSoft,
+                    },
+                  ]}
+                >
+                  <Ionicons name="shield-checkmark" size={12} color={COLORS.rewardGold} />
+                  <Text
+                    style={[
+                      styles.cardLevelText,
+                      { color: isDark ? COLORS.rewardGold : COLORS.rewardGoldText },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {t('progress.explorerLevel', { level: explorerLevel })}
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.cardWatermarkRow, { borderTopColor: cardBorder }]}>
+                <Text style={[styles.cardBrand, { color: titleColor }]}>rotas.cc</Text>
+                <Text style={[styles.cardTagline, { color: subColor }]} numberOfLines={1}>
+                  {t('shareCard.tagline')}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* Share CTA */}
+        <View style={styles.footerActions}>
+          <Pressable
+            onPress={() => void handleShareImage()}
+            disabled={sharing}
+            style={({ pressed }) => [
+              styles.sharePrimaryBtn,
+              (pressed || sharing) && { opacity: 0.85 },
+            ]}
+          >
+            {sharing ? (
+              <ActivityIndicator size="small" color={COLORS.textInverse} />
+            ) : (
+              <>
+                <Ionicons name="share-outline" size={18} color={COLORS.textInverse} />
+                <Text style={styles.sharePrimaryText}>{t('shareCard.shareButton')}</Text>
+              </>
+            )}
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: COLORS.bgCanvas,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderSubtle,
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    letterSpacing: -0.3,
+  },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgSurfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  themeSegWrap: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.bgSurfaceMuted,
+    borderRadius: RADIUS.pill,
+    padding: 3,
+    gap: 3,
+    marginHorizontal: 16,
+    marginTop: 12,
+  },
+  themeSegBtn: {
+    flex: 1,
+    height: 32,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  themeSegBtnActive: {
+    backgroundColor: COLORS.bgInk,
+  },
+  themeSegText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  themeSegTextActive: {
+    color: COLORS.textInverse,
+  },
+  previewStage: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+  },
+  storyCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 16,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+  },
+  cardHeader: {
+    gap: 6,
+  },
+  cardEyebrow: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+  },
+  cardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  cardCityName: {
+    flex: 1,
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+  },
+  cardPct: {
+    fontSize: 24,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  cardBarTrack: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  cardBarFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  mapFrame: {
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  cardFooter: {
+    gap: 10,
+  },
+  cardStatsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  cardStatLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  cardStatValue: {
+    fontSize: 14,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    marginTop: 2,
+  },
+  cardLevelPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: RADIUS.pill,
+  },
+  cardLevelText: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  cardWatermarkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 8,
+    borderTopWidth: 1,
+  },
+  cardBrand: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  cardTagline: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  footerActions: {
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    paddingTop: 6,
+  },
+  sharePrimaryBtn: {
+    height: 48,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.brandPrimary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  sharePrimaryText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.textInverse,
+  },
+});
