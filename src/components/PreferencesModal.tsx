@@ -13,18 +13,18 @@ interface Props {
 
 export const PreferencesModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  
-  const bufferMeters = useAppStore(state => state.bufferMeters);
-  const setBufferMeters = useAppStore(state => state.setBufferMeters);
-  const safetyPreference = useAppStore(state => state.safetyPreference);
-  const setSafetyPreference = useAppStore(state => state.setSafetyPreference);
-  const avoidCompleted = useAppStore(state => state.avoidCompleted);
-  const setAvoidCompleted = useAppStore(state => state.setAvoidCompleted);
-  const closeLoop = useAppStore(state => state.closeLoop);
-  const setCloseLoop = useAppStore(state => state.setCloseLoop);
-  const mapTheme = useAppStore(state => state.mapTheme);
-  const setMapTheme = useAppStore(state => state.setMapTheme);
-  const sportMode = useAppStore(state => state.sportMode);
+
+  const bufferMeters = useAppStore((state) => state.bufferMeters);
+  const setBufferMeters = useAppStore((state) => state.setBufferMeters);
+  const safetyPreference = useAppStore((state) => state.safetyPreference);
+  const setSafetyPreference = useAppStore((state) => state.setSafetyPreference);
+  const avoidCompleted = useAppStore((state) => state.avoidCompleted);
+  const setAvoidCompleted = useAppStore((state) => state.setAvoidCompleted);
+  const closeLoop = useAppStore((state) => state.closeLoop);
+  const setCloseLoop = useAppStore((state) => state.setCloseLoop);
+  const mapTheme = useAppStore((state) => state.mapTheme);
+  const setMapTheme = useAppStore((state) => state.setMapTheme);
+  const sportMode = useAppStore((state) => state.sportMode);
   const { t } = useTranslation();
   const posthog = usePostHog();
 
@@ -61,7 +61,13 @@ export const PreferencesModal: React.FC<Props> = ({ isOpen, onClose }) => {
             <SettingsIcon size={20} />
             {t('preferences.title')}
           </h2>
-          <Button id="close-preferences" onClick={onClose} variant="icon-ghost" size="icon-sm" className="p-1">
+          <Button
+            id="close-preferences"
+            onClick={onClose}
+            variant="icon-ghost"
+            size="icon-sm"
+            className="p-1"
+          >
             <XIcon size={20} />
           </Button>
         </div>
@@ -70,14 +76,20 @@ export const PreferencesModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <div className="flex flex-col gap-2">
             <label className="text-sm font-bold text-gray-800 flex justify-between">
               {t('preferences.routeBuffer')}
-              <span id="buffer-value-display" className="text-[#4a6b46]">{bufferMeters}{t('preferences.meters')}</span>
+              <span id="buffer-value-display" className="text-[#4a6b46]">
+                {bufferMeters}
+                {t('preferences.meters')}
+              </span>
             </label>
-            <p className="text-xs text-gray-500 leading-relaxed mb-1">{t('preferences.bufferHelp')}</p>
-            <input 
-              type="range" 
-              id="buffer-slider" 
-              min="0" max="100" 
-              value={bufferMeters} 
+            <p className="text-xs text-gray-500 leading-relaxed mb-1">
+              {t('preferences.bufferHelp')}
+            </p>
+            <input
+              type="range"
+              id="buffer-slider"
+              min="0"
+              max="100"
+              value={bufferMeters}
               onChange={(e) => setBufferMeters(parseInt(e.target.value, 10))}
               className="w-full accent-[#4a6b46] cursor-pointer"
             />
@@ -89,10 +101,14 @@ export const PreferencesModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
           {sportMode !== 'walk' && (
             <div id="safety-preference-container" className="flex flex-col gap-2">
-              <label className="text-sm font-bold text-gray-800">{t('preferences.safety.title')}</label>
-              <p className="text-xs text-gray-500 leading-relaxed mb-1">{t('preferences.safety.help')}</p>
+              <label className="text-sm font-bold text-gray-800">
+                {t('preferences.safety.title')}
+              </label>
+              <p className="text-xs text-gray-500 leading-relaxed mb-1">
+                {t('preferences.safety.help')}
+              </p>
               <div className="relative bg-gray-50 rounded-lg border border-gray-200">
-                <select 
+                <select
                   id="safety-select"
                   value={safetyPreference}
                   onChange={(e) => setSafetyPreference(e.target.value as any)}
@@ -109,7 +125,10 @@ export const PreferencesModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
           <div className="flex items-start justify-between gap-4 pt-2 border-t border-gray-100">
             <div className="flex flex-col gap-0.5">
-              <label htmlFor="avoid-completed-toggle" className="text-sm font-bold text-gray-800 cursor-pointer">
+              <label
+                htmlFor="avoid-completed-toggle"
+                className="text-sm font-bold text-gray-800 cursor-pointer"
+              >
                 {t('preferences.avoidCompleted')}
               </label>
               <p className="text-xs text-gray-500 leading-relaxed">
@@ -131,7 +150,10 @@ export const PreferencesModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
           <div className="flex items-start justify-between gap-4 pt-2 border-t border-gray-100">
             <div className="flex flex-col gap-0.5">
-              <label htmlFor="close-loop-toggle" className="text-sm font-bold text-gray-800 cursor-pointer">
+              <label
+                htmlFor="close-loop-toggle"
+                className="text-sm font-bold text-gray-800 cursor-pointer"
+              >
                 {t('sidebar.tune.closeLoop')}
               </label>
               <p className="text-xs text-gray-500 leading-relaxed">
@@ -183,9 +205,9 @@ export const PreferencesModal: React.FC<Props> = ({ isOpen, onClose }) => {
           </div>
         </div>
 
-        <Button 
-          id="save-preferences" 
-          onClick={handleSave} 
+        <Button
+          id="save-preferences"
+          onClick={handleSave}
           variant="primary"
           size="lg"
           fullWidth

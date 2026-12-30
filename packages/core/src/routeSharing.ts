@@ -14,13 +14,13 @@ export function encodeRoute(path: Point[]): string {
   if (!path || path.length === 0) {
     return '';
   }
-  
+
   // mapbox/polyline expects [lat, lng] arrays
-  const coordinates: [number, number][] = path.map(p => [p.lat, p.lng]);
-  
+  const coordinates: [number, number][] = path.map((p) => [p.lat, p.lng]);
+
   // precision of 5 is standard (1 meter accuracy)
   const encodedPolyline = polyline.encode(coordinates, 5);
-  
+
   // Compress it further for massive routes to prevent HTTP 431 errors
   return LZString.compressToEncodedURIComponent(encodedPolyline);
 }
@@ -32,16 +32,16 @@ export function decodeRoute(encoded: string): Point[] {
   if (!encoded) {
     return [];
   }
-  
+
   try {
     let polylineStr = '';
-    
+
     // Ensure we fully decode any remaining URL encoding (like %2B back to +)
     let safeEncoded = decodeURIComponent(encoded);
-    
+
     // URLs may lose their '+' encoding and convert to spaces, fix them
     safeEncoded = safeEncoded.replace(/ /g, '+');
-    
+
     // LZString compressToEncodedURIComponent strictly uses A-Za-z0-9+-$
     // If the encoded string contains typical polyline ascii characters like ?, @, \, {, }
     // It means this is an old uncompressed URL. We must NOT pass it to decompress.
@@ -50,11 +50,11 @@ export function decodeRoute(encoded: string): Point[] {
     } else {
       polylineStr = LZString.decompressFromEncodedURIComponent(safeEncoded) || safeEncoded;
     }
-    
+
     const coordinates = polyline.decode(polylineStr, 5);
-    return coordinates.map(coord => ({
+    return coordinates.map((coord) => ({
       lat: coord[0],
-      lng: coord[1]
+      lng: coord[1],
     }));
   } catch (err) {
     console.error('Failed to decode route from URL:', err);

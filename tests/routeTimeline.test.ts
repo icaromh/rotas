@@ -37,7 +37,7 @@ describe('routeTimeline utilities', () => {
     expect(slice.currentPosition).not.toBeNull();
     expect(slice.currentPosition!.lat).toBeCloseTo(
       (straightPath[0].lat + straightPath[1].lat) / 2,
-      5
+      5,
     );
     expect(slice.traveledPath).toHaveLength(2);
     expect(slice.remainingPath).toHaveLength(3);

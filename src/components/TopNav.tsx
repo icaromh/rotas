@@ -60,7 +60,10 @@ export const TopNav: React.FC<Props> = ({
         } min-h-14 md:h-16 pt-[env(safe-area-inset-top)] md:pt-0 bg-[#f4f1ea] border-b border-[#e5e0d4] items-center justify-between px-3 md:px-6 z-[9999] shrink-0 shadow-sm relative`}
       >
         <div className="flex items-center gap-4 md:gap-7 min-w-0">
-          <Link to="/" className="flex items-center gap-2 hover:opacity-85 transition-opacity shrink-0">
+          <Link
+            to="/"
+            className="flex items-center gap-2 hover:opacity-85 transition-opacity shrink-0"
+          >
             <img src="/logo.svg" alt="Rotas Logo" className="h-7 md:h-8 w-auto drop-shadow-sm" />
             <span className="text-lg md:text-2xl font-extrabold text-gray-800 tracking-tight">
               Rotas
@@ -216,7 +219,9 @@ export const TopNav: React.FC<Props> = ({
           className="md:hidden fixed top-[calc(env(safe-area-inset-top)+64px)] right-3 w-56 bg-white rounded-2xl shadow-2xl border border-gray-200 p-3 z-[1005] flex flex-col gap-1.5"
         >
           <div className="flex flex-col pb-2 border-b border-gray-100">
-            {user.name && <span className="text-sm font-bold text-gray-900 truncate">{user.name}</span>}
+            {user.name && (
+              <span className="text-sm font-bold text-gray-900 truncate">{user.name}</span>
+            )}
             <span className="text-xs text-gray-500 truncate">{user.email}</span>
           </div>
           <Link

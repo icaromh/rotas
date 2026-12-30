@@ -3,6 +3,7 @@ import { handleNeighborhoodsRequest, handleRoadsRequest } from './overture';
 import { handleAuthRequest } from './auth';
 import { handleActivitiesRequest } from './activities';
 import { handleCoverageRequest } from './coverage';
+import { handleGamificationRequest } from './gamification';
 import { handlePlanRequest } from './planner';
 import { handleLiveTrackRequest } from './liveTrack';
 import { handleStravaAuthRequest, handleStravaWebhookRequest } from './strava';
@@ -95,6 +96,10 @@ export default {
 
     if (url.pathname === '/api/coverage' || url.pathname === '/api/coverage/recompute') {
       return withCors(await handleCoverageRequest(request, env.DB, url.pathname), request);
+    }
+
+    if (url.pathname === '/api/gamification') {
+      return withCors(await handleGamificationRequest(request, env.DB), request);
     }
 
     if (url.pathname === '/api/plan') {

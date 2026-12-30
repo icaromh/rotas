@@ -68,8 +68,7 @@ function pointInRing(lat: number, lng: number, ring: { lat: number; lng: number 
     const yi = ring[i].lat;
     const xj = ring[j].lng;
     const yj = ring[j].lat;
-    const intersect =
-      (yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+    const intersect = yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
     if (intersect) inside = !inside;
   }
   return inside;
@@ -82,7 +81,7 @@ function pointInRing(lat: number, lng: number, ring: { lat: number; lng: number 
  */
 export function findCompletedBlocks(
   elements: any[],
-  completedSegmentKeys: Set<string>
+  completedSegmentKeys: Set<string>,
 ): GeoJSON.Feature<GeoJSON.Polygon>[] {
   if (completedSegmentKeys.size < 3) return [];
 
@@ -117,7 +116,7 @@ export function findCompletedBlocks(
       const vVert = vertices.get(kv)!;
       const lengthM = haversineMeters(
         { lat: uVert.lat, lng: uVert.lng },
-        { lat: vVert.lat, lng: vVert.lng }
+        { lat: vVert.lat, lng: vVert.lng },
       );
       if (lengthM < 0.5) continue;
 
@@ -185,7 +184,7 @@ export function findCompletedBlocks(
   }
 
   const uncompletedEdges = Array.from(edgesMap.values()).filter(
-    (e) => !completedSegmentKeys.has(e.edgeKey)
+    (e) => !completedSegmentKeys.has(e.edgeKey),
   );
 
   const visited = new Uint8Array(halfEdges.length);

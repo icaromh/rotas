@@ -32,7 +32,7 @@ const MAX_POINTS_PER_ACTIVITY = 600;
  */
 export function simplifyCoordinates(
   coords: [number, number][],
-  maxPoints = MAX_POINTS_PER_ACTIVITY
+  maxPoints = MAX_POINTS_PER_ACTIVITY,
 ): [number, number][] {
   if (coords.length <= maxPoints) return coords;
   const result: [number, number][] = [coords[0]];
@@ -122,7 +122,10 @@ export function parseGeoJson(jsonText: string, fallbackName: string): LocalActiv
     if (!geometry) return;
     if (geometry.type === 'LineString' && Array.isArray(geometry.coordinates)) {
       const coords = geometry.coordinates
-        .filter((c: any) => Array.isArray(c) && c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]))
+        .filter(
+          (c: any) =>
+            Array.isArray(c) && c.length >= 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]),
+        )
         .map((c: any) => [Number(c[0]), Number(c[1])] as [number, number]);
       if (coords.length >= 2) {
         activities.push({
@@ -223,7 +226,7 @@ export async function parseActivityFiles(files: FileList | File[]): Promise<Loca
  * Converts stored LocalActivities into a GeoJSON FeatureCollection for Leaflet.
  */
 export function activitiesToFeatureCollection(
-  activities: LocalActivity[]
+  activities: LocalActivity[],
 ): ActivityFeatureCollection {
   return {
     type: 'FeatureCollection',

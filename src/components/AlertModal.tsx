@@ -58,14 +58,13 @@ export const AlertModal: React.FC<Props> = ({ isOpen, message, onClose, title })
       <div
         className="rounded-3xl overflow-hidden"
         style={{
-          background: 'linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(244,241,234,0.97) 100%)',
+          background:
+            'linear-gradient(135deg, rgba(255,255,255,0.97) 0%, rgba(244,241,234,0.97) 100%)',
           boxShadow: '0 25px 60px rgba(0,0,0,0.2), 0 0 0 1px rgba(255,255,255,0.5)',
         }}
       >
         {/* Header bar */}
-        <div
-          className="flex items-center justify-between px-6 pt-6 pb-3"
-        >
+        <div className="flex items-center justify-between px-6 pt-6 pb-3">
           {/* Warning icon + title */}
           <div className="flex items-center gap-3">
             <div
@@ -104,7 +103,16 @@ export const AlertModal: React.FC<Props> = ({ isOpen, message, onClose, title })
             aria-label={t('common.close')}
             className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-all focus:outline-none focus:ring-2 focus:ring-gray-300"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
@@ -113,10 +121,7 @@ export const AlertModal: React.FC<Props> = ({ isOpen, message, onClose, title })
 
         {/* Body */}
         <div className="px-6 pb-2">
-          <p
-            id="alert-modal-message"
-            className="text-sm text-gray-600 leading-relaxed"
-          >
+          <p id="alert-modal-message" className="text-sm text-gray-600 leading-relaxed">
             {message}
           </p>
         </div>

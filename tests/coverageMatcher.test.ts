@@ -17,26 +17,26 @@ describe('coverageMatcher', () => {
   it('marks a street segment completed when a GPS track runs along it within tolerance', () => {
     const grid = buildActivitySegmentGrid([
       [
-        [41.3870, 2.1680],
-        [41.3880, 2.1680], // ~111m north
+        [41.387, 2.168],
+        [41.388, 2.168], // ~111m north
       ],
     ]);
 
     // Same street shifted ~8m east (GPS jitter)
-    const completed = isSegmentCompleted(41.3870, 2.16809, 41.3880, 2.16809, grid, 15);
+    const completed = isSegmentCompleted(41.387, 2.16809, 41.388, 2.16809, grid, 15);
     expect(completed).toBe(true);
   });
 
   it('does not mark a parallel street 50m away as completed', () => {
     const grid = buildActivitySegmentGrid([
       [
-        [41.3870, 2.1680],
-        [41.3880, 2.1680],
+        [41.387, 2.168],
+        [41.388, 2.168],
       ],
     ]);
 
     // ~50m east
-    const completed = isSegmentCompleted(41.3870, 2.1686, 41.3880, 2.1686, grid, 15);
+    const completed = isSegmentCompleted(41.387, 2.1686, 41.388, 2.1686, grid, 15);
     expect(completed).toBe(false);
   });
 
@@ -49,20 +49,20 @@ describe('coverageMatcher', () => {
     ]);
 
     // Short 15m North-South stub right on top of the East-West intersection
-    const completed = isSegmentCompleted(41.38743, 2.1680, 41.38757, 2.1680, grid, 15);
+    const completed = isSegmentCompleted(41.38743, 2.168, 41.38757, 2.168, grid, 15);
     expect(completed).toBe(false);
   });
 
   it('ignores GPS pause/teleport jumps longer than 150m', () => {
     const grid = buildActivitySegmentGrid([
       [
-        [41.3870, 2.1680],
-        [41.3920, 2.1680], // ~556m single-segment jump (metro/GPS pause)
+        [41.387, 2.168],
+        [41.392, 2.168], // ~556m single-segment jump (metro/GPS pause)
       ],
     ]);
 
     expect(grid.segmentCount).toBe(0);
-    const completed = isSegmentCompleted(41.3880, 2.1680, 41.3890, 2.1680, grid, 15);
+    const completed = isSegmentCompleted(41.388, 2.168, 41.389, 2.168, grid, 15);
     expect(completed).toBe(false);
   });
 });

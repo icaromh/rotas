@@ -12,9 +12,9 @@ Because Rotas tracks every street a user walks or rides (including right outside
 1. **Never expose raw GPS tracks or home coordinates to friends by default.**
    - Social profiles and leaderboards only share **aggregated stats**: City completion %, unique km explored, weekly km, active streak, and unlocked badges.
 2. **Opt-in visibility tiers** (configurable in Settings → Privacy):
-   - `private` *(default)*: Invisible in search; no friend stats shared.
+   - `private` _(default)_: Invisible in search; no friend stats shared.
    - `friends_only`: Only mutually accepted friends see your city %, weekly km, streak, and badges.
-   - `city_leaderboard`: Also appears on public city rankings (e.g., *"Top Explorers in Barcelona"*) using display name / `@handle` only.
+   - `city_leaderboard`: Also appears on public city rankings (e.g., _"Top Explorers in Barcelona"_) using display name / `@handle` only.
 3. **No unrequested public feeds:** Focus on **asynchronous friendly competition** (rankings + milestones), not endless scrolling feeds.
 
 ---
@@ -22,15 +22,17 @@ Because Rotas tracks every street a user walks or rides (including right outside
 ## 2. Core Features & User Experience
 
 ### A. Friends & Profiles
+
 - **Unique `@handle` + Display Name + Mascot Avatar** (users can unlock custom Siamese cat mascot accessories/frames via badges!).
 - **Frictionless Friend Invites:**
   - **Invite Link / QR Code:** Single-use or revocable capability link (`https://www.rotas.cc/add/<token>`) that opens the app directly to accept.
   - **Handle Search:** Exact `@handle` lookup (no scraping email lists).
 - **Friend Profile Sheet (native `pageSheet`):**
-  - Head-to-head comparison card: *"You vs. Ana in Barcelona: 10.3% vs. 14.8%"*.
+  - Head-to-head comparison card: _"You vs. Ana in Barcelona: 10.3% vs. 14.8%"_.
   - Shared cities list, current streak, total unique km, and unlocked badges.
 
 ### B. Leaderboards & Rankings (Inside the **Progress** Tab)
+
 Add a 3rd pill inside the **Progress** sheet (`Cities` | `Badges` | **`Rankings`**):
 
 1. **Friends Weekly League (Mon–Sun):**
@@ -43,8 +45,9 @@ Add a 3rd pill inside the **Progress** sheet (`Cities` | `Badges` | **`Rankings`
    - Ranks active daily streaks among friends to encourage consistency.
 
 ### C. Optional Future Delight (Phase 3)
-- **Side-by-Side Fog Compare (Privacy-Safe):** View a blurred/low-zoom neighborhood-level coverage comparison (*"Districts you've explored that your friend hasn't"*) without revealing exact street-level start/end points.
-- **Group Route Sharing:** One-tap *"Send planned route to friend"* directly in-app (instead of only external share links).
+
+- **Side-by-Side Fog Compare (Privacy-Safe):** View a blurred/low-zoom neighborhood-level coverage comparison (_"Districts you've explored that your friend hasn't"_) without revealing exact street-level start/end points.
+- **Group Route Sharing:** One-tap _"Send planned route to friend"_ directly in-app (instead of only external share links).
 
 ---
 
@@ -97,13 +100,13 @@ CREATE TABLE user_social_stats (
 
 ## 4. API Endpoints (All Authenticated, Strict Isolation)
 
-| Endpoint | Method | Purpose |
-| :--- | :--- | :--- |
-| `/api/social/profile` | `GET`, `PATCH` | Set `@handle`, `avatar_id`, and `privacy_mode`. |
-| `/api/social/invite` | `POST` | Create a revocable 256-bit friend invite link (`https://www.rotas.cc/add/<token>`). |
-| `/api/social/friends` | `GET`, `POST`, `DELETE` | List accepted/pending friends, accept/decline requests, unfriend/block. |
-| `/api/social/rankings/weekly` | `GET` | Friends weekly km & streak leaderboard (current `week_key`). |
-| `/api/social/rankings/city/:divisionId` | `GET` | Friends (and optional city-wide) completion `%` ranking for a specific city. |
+| Endpoint                                | Method                  | Purpose                                                                             |
+| :-------------------------------------- | :---------------------- | :---------------------------------------------------------------------------------- |
+| `/api/social/profile`                   | `GET`, `PATCH`          | Set `@handle`, `avatar_id`, and `privacy_mode`.                                     |
+| `/api/social/invite`                    | `POST`                  | Create a revocable 256-bit friend invite link (`https://www.rotas.cc/add/<token>`). |
+| `/api/social/friends`                   | `GET`, `POST`, `DELETE` | List accepted/pending friends, accept/decline requests, unfriend/block.             |
+| `/api/social/rankings/weekly`           | `GET`                   | Friends weekly km & streak leaderboard (current `week_key`).                        |
+| `/api/social/rankings/city/:divisionId` | `GET`                   | Friends (and optional city-wide) completion `%` ranking for a specific city.        |
 
 ---
 

@@ -209,16 +209,14 @@ const STRIDE = 3;
  */
 function triangulateMercatorRing(
   ring: [number, number][],
-  origin: { x: number; y: number }
+  origin: { x: number; y: number },
 ): number[] {
   if (ring.length < 3) return [];
   const pts: { x: number; y: number }[] = [];
   const last = ring[ring.length - 1];
   const first = ring[0];
   const limit =
-    ring.length > 3 && last[0] === first[0] && last[1] === first[1]
-      ? ring.length - 1
-      : ring.length;
+    ring.length > 3 && last[0] === first[0] && last[1] === first[1] ? ring.length - 1 : ring.length;
 
   for (let i = 0; i < limit; i++) {
     const m = lngLatToMerc(ring[i][0], ring[i][1]);
@@ -233,16 +231,18 @@ function triangulateMercatorRing(
   }
   if (area2 < 0) pts.reverse();
 
-  const cross = (a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }) =>
-    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const cross = (
+    a: { x: number; y: number },
+    b: { x: number; y: number },
+    c: { x: number; y: number },
+  ) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 
   const ptInTri = (
     p: { x: number; y: number },
     a: { x: number; y: number },
     b: { x: number; y: number },
-    c: { x: number; y: number }
-  ) =>
-    cross(a, b, p) >= -1e-12 && cross(b, c, p) >= -1e-12 && cross(c, a, p) >= -1e-12;
+    c: { x: number; y: number },
+  ) => cross(a, b, p) >= -1e-12 && cross(b, c, p) >= -1e-12 && cross(c, a, p) >= -1e-12;
 
   const indices = pts.map((_, i) => i);
   const out: number[] = [];
@@ -254,7 +254,9 @@ function triangulateMercatorRing(
       const i0 = indices[(i - 1 + indices.length) % indices.length];
       const i1 = indices[i];
       const i2 = indices[(i + 1) % indices.length];
-      const a = pts[i0], b = pts[i1], c = pts[i2];
+      const a = pts[i0],
+        b = pts[i1],
+        c = pts[i2];
       if (cross(a, b, c) <= 1e-12) continue;
 
       let hasInside = false;
@@ -277,7 +279,9 @@ function triangulateMercatorRing(
   }
 
   if (indices.length === 3) {
-    const a = pts[indices[0]], b = pts[indices[1]], c = pts[indices[2]];
+    const a = pts[indices[0]],
+      b = pts[indices[1]],
+      c = pts[indices[2]];
     out.push(a.x, a.y, b.x, b.y, c.x, c.y);
   }
   return out;
@@ -347,7 +351,7 @@ export class MapLibreFogLayer implements CustomLayerInterface {
     lng: number,
     lat: number,
     radiusMeters = BLOB_RADIUS_METERS,
-    dedupeSet?: Set<string>
+    dedupeSet?: Set<string>,
   ): void {
     if (dedupeSet) {
       // ~6 m spatial grid deduplication so repeated walks over the same street stamp once
@@ -391,7 +395,7 @@ export class MapLibreFogLayer implements CustomLayerInterface {
           lng1 + (lng2 - lng1) * t,
           lat1 + (lat2 - lat1) * t,
           BLOB_RADIUS_METERS,
-          dedupeSet
+          dedupeSet,
         );
       }
     }
@@ -494,7 +498,7 @@ export class MapLibreFogLayer implements CustomLayerInterface {
     gl.bufferData(
       gl.ARRAY_BUFFER,
       new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
-      gl.STATIC_DRAW
+      gl.STATIC_DRAW,
     );
     const aCorner = gl.getAttribLocation(this.blobProg, 'a_corner');
     gl.enableVertexAttribArray(aCorner);
@@ -581,13 +585,16 @@ export class MapLibreFogLayer implements CustomLayerInterface {
         from * 4,
         this.data,
         from,
-        (this.count - this.uploaded) * STRIDE
+        (this.count - this.uploaded) * STRIDE,
       );
     }
     this.uploaded = this.count;
   }
 
-  prerender(glRaw: WebGLRenderingContext | WebGL2RenderingContext, args: CustomRenderMethodInput): void {
+  prerender(
+    glRaw: WebGLRenderingContext | WebGL2RenderingContext,
+    args: CustomRenderMethodInput,
+  ): void {
     if (!this.enabled || !this.gl || !this.blobProg || !this.blobVao) return;
     const gl = this.gl;
     if (!this.origin && this.map) {
@@ -612,7 +619,11 @@ export class MapLibreFogLayer implements CustomLayerInterface {
     if (this.count > 0 || this.polyVertCount > 0) {
       gl.enable(gl.BLEND);
       gl.blendEquation(gl.MAX);
-      const m = translatedMatrix(args.defaultProjectionData.mainMatrix, this.origin.x, this.origin.y);
+      const m = translatedMatrix(
+        args.defaultProjectionData.mainMatrix,
+        this.origin.x,
+        this.origin.y,
+      );
 
       if (this.count > 0) {
         gl.useProgram(this.blobProg);
@@ -642,7 +653,10 @@ export class MapLibreFogLayer implements CustomLayerInterface {
     gl.viewport(0, 0, glRaw.drawingBufferWidth, glRaw.drawingBufferHeight);
   }
 
-  render(_glRaw: WebGLRenderingContext | WebGL2RenderingContext, args: CustomRenderMethodInput): void {
+  render(
+    _glRaw: WebGLRenderingContext | WebGL2RenderingContext,
+    args: CustomRenderMethodInput,
+  ): void {
     if (!this.enabled || !this.gl || !this.map || !this.fogProg || !this.fogVao || !this.origin) {
       return;
     }
@@ -667,7 +681,7 @@ export class MapLibreFogLayer implements CustomLayerInterface {
     gl.bufferData(
       gl.ARRAY_BUFFER,
       new Float32Array([ax, ay, bx, ay, ax, by, ax, by, bx, ay, bx, by]),
-      gl.DYNAMIC_DRAW
+      gl.DYNAMIC_DRAW,
     );
 
     gl.useProgram(this.fogProg);

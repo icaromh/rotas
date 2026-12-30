@@ -9,7 +9,11 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { buildGpxContent, buildRecordedGpxContent, extractTurnWaypoints } from '../src/utils/gpxExport';
+import {
+  buildGpxContent,
+  buildRecordedGpxContent,
+  extractTurnWaypoints,
+} from '../src/utils/gpxExport';
 
 describe('buildGpxContent (GPX export)', () => {
   const samplePath = [
@@ -89,13 +93,13 @@ describe('buildGpxContent (GPX export)', () => {
   it('extracts watch-ready Start, Turn, and Finish <wpt> cues', () => {
     // North -> East (90° right turn) -> West (180° U-turn)
     const turnPath = [
-      { lat: 41.3870, lng: 2.1680 },
-      { lat: 41.3880, lng: 2.1680 }, // ~111m north
-      { lat: 41.3880, lng: 2.1695 }, // ~125m east -> right turn
-      { lat: 41.3880, lng: 2.1680 }, // ~125m west -> U-turn
+      { lat: 41.387, lng: 2.168 },
+      { lat: 41.388, lng: 2.168 }, // ~111m north
+      { lat: 41.388, lng: 2.1695 }, // ~125m east -> right turn
+      { lat: 41.388, lng: 2.168 }, // ~125m west -> U-turn
     ];
     const waypoints = extractTurnWaypoints(turnPath);
-    expect(waypoints.map(w => w.type)).toEqual(['Start', 'Right', 'U-Turn', 'Finish']);
+    expect(waypoints.map((w) => w.type)).toEqual(['Start', 'Right', 'U-Turn', 'Finish']);
 
     const gpx = buildGpxContent(turnPath, 'Eixample Loop');
     expect(gpx).toContain('<wpt lat="41.388" lon="2.168">');
@@ -112,7 +116,7 @@ describe('buildGpxContent (GPX export)', () => {
         { lat: 41.387, lng: 2.168, ts: t0 },
         { lat: 41.388, lng: 2.169, ts: t1 },
       ],
-      { name: 'Evening Walk', sport: 'walk' }
+      { name: 'Evening Walk', sport: 'walk' },
     );
 
     expect(gpx).toContain('<metadata>');

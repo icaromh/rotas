@@ -100,7 +100,7 @@ export async function markActivitiesSynced(ids: string[]): Promise<void> {
  */
 export function mergeCloudAndPendingActivities(
   cloud: LocalActivity[],
-  pending: LocalActivity[]
+  pending: LocalActivity[],
 ): LocalActivity[] {
   if (pending.length === 0) return cloud;
   const seen = new Set(cloud.map((a) => a.id));
@@ -152,7 +152,7 @@ export async function clearStoredActivities(): Promise<void> {
 }
 
 export async function saveActiveLiveSession(
-  session: Omit<ActiveLiveSessionRecord, 'id' | 'updatedAt'>
+  session: Omit<ActiveLiveSessionRecord, 'id' | 'updatedAt'>,
 ): Promise<void> {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
@@ -204,9 +204,9 @@ export async function clearActiveLiveSession(): Promise<void> {
   });
 }
 
-export async function saveCachedCityAnalytics<
-  T extends { divisionId: string; sport: string }
->(cities: T[]): Promise<void> {
+export async function saveCachedCityAnalytics<T extends { divisionId: string; sport: string }>(
+  cities: T[],
+): Promise<void> {
   if (cities.length === 0) return;
   const db = await openDatabase();
   return new Promise((resolve, reject) => {

@@ -37,7 +37,11 @@ export async function loginUser(email: string, password: string): Promise<AuthUs
   return data.user;
 }
 
-export async function registerUser(email: string, password: string, name?: string): Promise<AuthUser> {
+export async function registerUser(
+  email: string,
+  password: string,
+  name?: string,
+): Promise<AuthUser> {
   const res = await fetch('/api/auth/register', {
     method: 'POST',
     credentials: 'include',

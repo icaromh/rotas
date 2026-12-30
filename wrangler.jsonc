@@ -6,20 +6,20 @@
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"],
-    "binding": "ASSETS"
+    "binding": "ASSETS",
   },
   "routes": [
     { "pattern": "rotas.cc/*", "zone_name": "rotas.cc" },
     { "pattern": "www.rotas.cc/*", "zone_name": "rotas.cc" },
-    { "pattern": "rotas.icaromh.com", "custom_domain": true }
+    { "pattern": "rotas.icaromh.com", "custom_domain": true },
   ],
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "rotas-db",
       "database_id": "6c866874-73f9-4a5d-83ce-d72851c7dce1",
-      "migrations_dir": "migrations"
-    }
+      "migrations_dir": "migrations",
+    },
   ],
   "ratelimits": [
     {
@@ -27,22 +27,22 @@
       "namespace_id": "1001",
       "simple": {
         "limit": 20,
-        "period": 60
-      }
+        "period": 60,
+      },
     },
     {
       "name": "PLAN_RATE_LIMITER",
       "namespace_id": "1002",
       "simple": {
         "limit": 30,
-        "period": 60
-      }
-    }
+        "period": 60,
+      },
+    },
   ],
   "observability": {
     "enabled": true,
     "traces": {
-      "enabled": true
-    }
-  }
+      "enabled": true,
+    },
+  },
 }

@@ -5,6 +5,7 @@ export * from './blockCompletion';
 export * from './divisionCoverage';
 export * from './cityProgress';
 export * from './noveltyRouter';
+export * from './progression';
 export {
   computeLiveNavStatus,
   formatCueDistance,

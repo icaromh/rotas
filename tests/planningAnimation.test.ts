@@ -10,8 +10,8 @@ import {
 const SQUARE = [
   { lat: 41.38, lng: 2.16 },
   { lat: 41.38, lng: 2.18 },
-  { lat: 41.40, lng: 2.18 },
-  { lat: 41.40, lng: 2.16 },
+  { lat: 41.4, lng: 2.18 },
+  { lat: 41.4, lng: 2.16 },
 ];
 
 describe('planningAnimation', () => {
@@ -34,10 +34,10 @@ describe('planningAnimation', () => {
     const mockRoads = {
       elements: [
         { type: 'node', id: 1, lat: 41.385, lon: 2.165 },
-        { type: 'node', id: 2, lat: 41.390, lon: 2.170 },
+        { type: 'node', id: 2, lat: 41.39, lon: 2.17 },
         { type: 'node', id: 3, lat: 41.395, lon: 2.175 },
-        { type: 'node', id: 4, lat: 41.500, lon: 2.500 }, // outside
-        { type: 'node', id: 5, lat: 41.510, lon: 2.510 }, // outside
+        { type: 'node', id: 4, lat: 41.5, lon: 2.5 }, // outside
+        { type: 'node', id: 5, lat: 41.51, lon: 2.51 }, // outside
         { type: 'way', id: 10, nodes: [1, 2, 3] },
         { type: 'way', id: 11, nodes: [4, 5] },
       ],

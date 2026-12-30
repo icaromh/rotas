@@ -48,7 +48,7 @@ function pointToCellKey(lat: number, lng: number, cellDeg = STREET_CELL_DEG): st
 export function getActiveCellKeys(
   polylines: [number, number][][],
   viewportBbox?: BboxTuple,
-  cellDeg = STREET_CELL_DEG
+  cellDeg = STREET_CELL_DEG,
 ): string[] {
   const keys = new Set<string>();
 
@@ -98,7 +98,7 @@ export function getActiveCellKeys(
 export function matchRoadElementsToActivities(
   elements: any[],
   activityGrid: ActivitySegmentGrid,
-  toleranceMeters = DEFAULT_STREET_TOLERANCE_METERS
+  toleranceMeters = DEFAULT_STREET_TOLERANCE_METERS,
 ): GeoJSON.Feature[] {
   const nodes = new Map<number, { lat: number; lon: number }>();
   for (const el of elements) {
@@ -126,14 +126,7 @@ export function matchRoadElementsToActivities(
       seenUndirected.add(key);
 
       if (
-        isSegmentCompleted(
-          posU.lat,
-          posU.lon,
-          posV.lat,
-          posV.lon,
-          activityGrid,
-          toleranceMeters
-        )
+        isSegmentCompleted(posU.lat, posU.lon, posV.lat, posV.lon, activityGrid, toleranceMeters)
       ) {
         completedSegmentKeys.add(key);
         features.push({
@@ -183,7 +176,7 @@ async function fetchRoadCellElements(cellKey: string): Promise<any[]> {
 export async function resolveCompletedStreets(
   collection: ActivityFeatureCollection,
   viewportBbox?: BboxTuple,
-  signal?: { cancelled: boolean }
+  signal?: { cancelled: boolean },
 ): Promise<GeoJSON.FeatureCollection> {
   const polylines = extractActivityPolylines(collection);
   if (polylines.length === 0) {
@@ -212,7 +205,7 @@ export async function resolveCompletedStreets(
         if (signal?.cancelled) return;
         const feats = matchRoadElementsToActivities(elements, activityGrid);
         matchedCellCache.set(`${sig}|${cellKey}`, feats);
-      })
+      }),
     );
   }
 

@@ -18,12 +18,7 @@ export const ToastBanner: React.FC = () => {
 
   if (!toast) return null;
 
-  const bg =
-    toast.tone === 'error'
-      ? '#dc2626'
-      : toast.tone === 'success'
-        ? '#4a6b46'
-        : '#111827';
+  const bg = toast.tone === 'error' ? '#dc2626' : toast.tone === 'success' ? '#4a6b46' : '#111827';
   const iconName =
     toast.tone === 'error'
       ? 'alert-circle'

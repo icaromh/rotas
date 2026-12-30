@@ -28,14 +28,13 @@ function haversineSimple(lat1: number, lon1: number, lat2: number, lon2: number)
   const dLat = (lat2 - lat1) * rad;
   const dLon = (lon2 - lon1) * rad;
   const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+    Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 function computeReverseDistances(
   startNode: string,
-  revAdj: Map<string, { from: string; dist: number; cost: number; edge: DirectedChoice }[]>
+  revAdj: Map<string, { from: string; dist: number; cost: number; edge: DirectedChoice }[]>,
 ): {
   distToStart: Map<string, number>;
   nextToStart: Map<string, { to: string; edge: DirectedChoice }>;
@@ -111,7 +110,7 @@ export function solveArcOrienteering(
   startPoint: { lat: number; lng: number },
   targetDistanceMeters: number,
   mode: string,
-  closeLoop = true
+  closeLoop = true,
 ): OrienteeringResult {
   if (sccGraph.order === 0 || edges.length === 0) {
     return { path: [], totalDistanceMeters: 0, newDistanceMeters: 0, repeatedDistanceMeters: 0 };
@@ -132,7 +131,10 @@ export function solveArcOrienteering(
 
   // 2. Build forward and reverse adjacency lists
   const fwdAdj = new Map<string, DirectedChoice[]>();
-  const revAdj = new Map<string, { from: string; dist: number; cost: number; edge: DirectedChoice }[]>();
+  const revAdj = new Map<
+    string,
+    { from: string; dist: number; cost: number; edge: DirectedChoice }[]
+  >();
   sccGraph.forEachNode((n) => {
     fwdAdj.set(n, []);
     revAdj.set(n, []);
@@ -152,7 +154,8 @@ export function solveArcOrienteering(
       id: e.id,
       isCompleted: Boolean(e.isCompleted),
       contraflow: false,
-      outBearing: posU && fwdFirst ? computeBearing(posU.lat, posU.lon, fwdFirst.lat, fwdFirst.lon) : null,
+      outBearing:
+        posU && fwdFirst ? computeBearing(posU.lat, posU.lon, fwdFirst.lat, fwdFirst.lon) : null,
       geometry: e.geometry,
     };
     fwdAdj.get(e.u)!.push(fwdChoice);
@@ -165,7 +168,8 @@ export function solveArcOrienteering(
       id: e.id,
       isCompleted: Boolean(e.isCompleted),
       contraflow: isContra,
-      outBearing: posV && revFirst ? computeBearing(posV.lat, posV.lon, revFirst.lat, revFirst.lon) : null,
+      outBearing:
+        posV && revFirst ? computeBearing(posV.lat, posV.lon, revFirst.lat, revFirst.lon) : null,
       geometry: revGeom,
     };
     fwdAdj.get(e.v)!.push(revChoice);
@@ -287,7 +291,8 @@ export function solveArcOrienteering(
         !bestRun ||
         newDist > bestRun.newDist ||
         (Math.abs(newDist - bestRun.newDist) < 10 &&
-          Math.abs(totalDist - targetDistanceMeters) < Math.abs(bestRun.totalDist - targetDistanceMeters))
+          Math.abs(totalDist - targetDistanceMeters) <
+            Math.abs(bestRun.totalDist - targetDistanceMeters))
       ) {
         bestRun = { steps, totalDist, newDist };
       }

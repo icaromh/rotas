@@ -2,16 +2,16 @@
 
 The wizard has completed a deep integration of PostHog analytics into the Rotas route planner app. PostHog was already partially set up with `posthog-js` installed and a basic provider in `src/lib/posthog.tsx`. The wizard updated the existing provider to use a reverse proxy (`/ingest`), enabled exception capture, and added the `defaults: '2026-01-30'` flag. Vite's dev server proxy was configured to route PostHog calls through `/ingest` to the EU region. Eight business-critical events were instrumented across seven files covering the full user journey: drawing an area, generating a route, sharing it, exporting GPX, and viewing a shared route.
 
-| Event name | Description | File |
-|---|---|---|
-| `route_generated` | User successfully generates a route from the drawn polygon area. | `src/pages/Planner.tsx` |
-| `route_generation_failed` | Route generation failed due to an algorithm or API error. | `src/pages/Planner.tsx` |
-| `route_shared` | User shares a generated route via the share button. | `src/components/Sidebar.tsx` |
-| `gpx_exported` | User exports the generated route as a GPX file. | `src/components/ExportGpxButton.tsx` |
-| `route_preview_toggled` | User toggles the animated route preview on or off. | `src/components/Sidebar.tsx` |
-| `sport_mode_changed` | User changes the sport mode between cycling and walking. | `src/components/Toolbar.tsx` |
-| `preferences_saved` | User saves preferences including buffer size and safety level. | `src/components/PreferencesModal.tsx` |
-| `shared_route_viewed` | A visitor views a shared route via a shared URL. | `src/pages/Preview.tsx` |
+| Event name                | Description                                                      | File                                  |
+| ------------------------- | ---------------------------------------------------------------- | ------------------------------------- |
+| `route_generated`         | User successfully generates a route from the drawn polygon area. | `src/pages/Planner.tsx`               |
+| `route_generation_failed` | Route generation failed due to an algorithm or API error.        | `src/pages/Planner.tsx`               |
+| `route_shared`            | User shares a generated route via the share button.              | `src/components/Sidebar.tsx`          |
+| `gpx_exported`            | User exports the generated route as a GPX file.                  | `src/components/ExportGpxButton.tsx`  |
+| `route_preview_toggled`   | User toggles the animated route preview on or off.               | `src/components/Sidebar.tsx`          |
+| `sport_mode_changed`      | User changes the sport mode between cycling and walking.         | `src/components/Toolbar.tsx`          |
+| `preferences_saved`       | User saves preferences including buffer size and safety level.   | `src/components/PreferencesModal.tsx` |
+| `shared_route_viewed`     | A visitor views a shared route via a shared URL.                 | `src/pages/Preview.tsx`               |
 
 ## Next steps
 

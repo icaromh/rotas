@@ -210,7 +210,8 @@ export const useAppStore = create<AppStore>((set) => {
       set((state) => ({
         liveExplore: live,
         livePaused: live ? false : state.livePaused,
-        liveStartedAt: live && !state.liveStartedAt ? new Date().toISOString() : state.liveStartedAt,
+        liveStartedAt:
+          live && !state.liveStartedAt ? new Date().toISOString() : state.liveStartedAt,
       })),
 
     setLivePaused: (livePaused) => set({ livePaused }),

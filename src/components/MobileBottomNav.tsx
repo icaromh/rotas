@@ -40,7 +40,9 @@ export const MobileBottomNav: React.FC = () => {
                   <line x1="16" y1="6" x2="16" y2="22" />
                 </svg>
               </span>
-              <span className={`text-[11px] leading-none ${isActive ? 'font-extrabold' : 'font-semibold'}`}>
+              <span
+                className={`text-[11px] leading-none ${isActive ? 'font-extrabold' : 'font-semibold'}`}
+              >
                 {t('nav.planner')}
               </span>
             </>
@@ -73,7 +75,9 @@ export const MobileBottomNav: React.FC = () => {
                   <polygon points="3 11 22 2 13 21 11 13 3 11" />
                 </svg>
               </span>
-              <span className={`text-[11px] leading-none ${isActive ? 'font-extrabold' : 'font-semibold'}`}>
+              <span
+                className={`text-[11px] leading-none ${isActive ? 'font-extrabold' : 'font-semibold'}`}
+              >
                 {t('nav.live')}
               </span>
             </>
@@ -108,7 +112,9 @@ export const MobileBottomNav: React.FC = () => {
                   <line x1="6" y1="20" x2="6" y2="14" />
                 </svg>
               </span>
-              <span className={`text-[11px] leading-none ${isActive ? 'font-extrabold' : 'font-semibold'}`}>
+              <span
+                className={`text-[11px] leading-none ${isActive ? 'font-extrabold' : 'font-semibold'}`}
+              >
                 {t('nav.analytics')}
               </span>
             </>
@@ -142,7 +148,9 @@ export const MobileBottomNav: React.FC = () => {
                   <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
                 </svg>
               </span>
-              <span className={`text-[11px] leading-none ${isActive ? 'font-extrabold' : 'font-semibold'}`}>
+              <span
+                className={`text-[11px] leading-none ${isActive ? 'font-extrabold' : 'font-semibold'}`}
+              >
                 {t('nav.settings')}
               </span>
             </>

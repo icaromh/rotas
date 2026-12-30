@@ -21,6 +21,7 @@ export interface QuestItem {
   id: string;
   scope: QuestScope;
   titleKey: string;
+  descKey: string;
   current: number;
   target: number;
   unit?: 'km' | 'm' | 'days' | 'sessions' | 'cats';
@@ -247,10 +248,11 @@ export function computeQuests(input: ComputeQuestsInput): {
       id: 'daily_session',
       scope: 'daily',
       titleKey: 'quests.items.daily_session',
+      descKey: 'quests.itemDescs.daily_session',
       current: sessionsToday,
       target: 1,
       unit: 'sessions',
-      rewardXp: 30,
+      rewardXp: 25,
       status: resolveStatus(sessionsToday, 1, claimedDaily.has('daily_session')),
       icon: 'footsteps-outline',
       tintBg: '#e7f5e5',
@@ -260,10 +262,11 @@ export function computeQuests(input: ComputeQuestsInput): {
       id: 'daily_new_streets',
       scope: 'daily',
       titleKey: 'quests.items.daily_new_streets',
+      descKey: 'quests.itemDescs.daily_new_streets',
       current: Math.round(newKmToday * 1000),
       target: 500,
       unit: 'm',
-      rewardXp: 50,
+      rewardXp: 60,
       status: resolveStatus(
         Math.round(newKmToday * 1000),
         500,
@@ -277,10 +280,11 @@ export function computeQuests(input: ComputeQuestsInput): {
       id: 'daily_distance',
       scope: 'daily',
       titleKey: 'quests.items.daily_distance',
+      descKey: 'quests.itemDescs.daily_distance',
       current: Number(kmToday.toFixed(2)),
       target: 3,
       unit: 'km',
-      rewardXp: 40,
+      rewardXp: 35,
       status: resolveStatus(kmToday, 3, claimedDaily.has('daily_distance')),
       icon: 'navigate-outline',
       tintBg: '#ede9fe',
@@ -290,6 +294,7 @@ export function computeQuests(input: ComputeQuestsInput): {
       id: 'daily_streak',
       scope: 'daily',
       titleKey: 'quests.items.daily_streak',
+      descKey: 'quests.itemDescs.daily_streak',
       current: streakAliveToday,
       target: 1,
       unit: 'days',
@@ -306,6 +311,7 @@ export function computeQuests(input: ComputeQuestsInput): {
       id: 'weekly_distance',
       scope: 'weekly',
       titleKey: 'quests.items.weekly_distance',
+      descKey: 'quests.itemDescs.weekly_distance',
       current: Number(kmThisWeek.toFixed(2)),
       target: 25,
       unit: 'km',
@@ -319,6 +325,7 @@ export function computeQuests(input: ComputeQuestsInput): {
       id: 'weekly_active_days',
       scope: 'weekly',
       titleKey: 'quests.items.weekly_active_days',
+      descKey: 'quests.itemDescs.weekly_active_days',
       current: activeWeekDays.size,
       target: 5,
       unit: 'days',
@@ -332,6 +339,7 @@ export function computeQuests(input: ComputeQuestsInput): {
       id: 'weekly_new_streets',
       scope: 'weekly',
       titleKey: 'quests.items.weekly_new_streets',
+      descKey: 'quests.itemDescs.weekly_new_streets',
       current: Number(newKmThisWeek.toFixed(2)),
       target: 2,
       unit: 'km',
@@ -345,6 +353,7 @@ export function computeQuests(input: ComputeQuestsInput): {
       id: 'weekly_cat',
       scope: 'weekly',
       titleKey: 'quests.items.weekly_cat',
+      descKey: 'quests.itemDescs.weekly_cat',
       current: catsFoundThisWeek,
       target: 1,
       unit: 'cats',

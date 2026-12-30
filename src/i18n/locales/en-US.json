@@ -555,6 +555,34 @@
       "countries_50": "50 countries",
       "world_195": "Complete the world",
       "multisport": "All-rounder"
+    },
+    "tierRoadmapTitle": "Tier milestones",
+    "masteryDesc": {
+      "distance": "Total kilometers covered across all walks, runs, and rides.",
+      "streak": "Longest run of consecutive active days ever reached.",
+      "city_mastery": "Highest percentage of streets explored in a single city.",
+      "cities": "Number of distinct cities where you cleared streets.",
+      "countries": "Distinct countries explored across your map.",
+      "activities": "Total walks, runs, and rides logged or synced.",
+      "encounters": "Sightings of Cappuccino and Limoncello in the fog."
+    },
+    "masteryDetail": {
+      "distance": "Counts every kilometer from your recorded and imported activities. Reach 40,075 km to circle the entire Earth.",
+      "streak": "Based on your all-time longest daily streak, so your badge level is never lost when you take a rest day.",
+      "city_mastery": "Tracks your best-explored city. Focus on unvisited side streets in one city to climb faster.",
+      "cities": "Automatically counts every recognized municipality where your activities clear streets.",
+      "countries": "Unlocks as you record or import activities across international borders, up to all 195 countries.",
+      "activities": "Includes both live recorded sessions and activities synced from Strava or GPX files.",
+      "encounters": "Open the Live tab while moving and pass within 45 m of a cat pin on the map to collect an encounter."
+    },
+    "masteryLore": {
+      "distance": "Every great atlas begins with a single kilometer.",
+      "streak": "Consistency turns neighborhoods into second nature.",
+      "city_mastery": "To know a city truly is to walk its quietest corners.",
+      "cities": "Every skyline holds a new puzzle of streets.",
+      "countries": "Borders fade when your map spans continents.",
+      "activities": "Showing up is the quiet engine of exploration.",
+      "encounters": "The cats know shortcuts no map has ever printed."
     }
   },
   "encounters": {
@@ -569,7 +597,19 @@
     "markerHintDaily": "{{name}} is hiding nearby — walk within 45 m while recording to find him.",
     "markerHintRare": "Rare {{name}} spotted! Walk within 45 m while recording to collect him.",
     "liveBannerDaily": "🐾 You found {{name}}!",
-    "liveBannerRare": "✨ Rare encounter: {{name}}!"
+    "liveBannerRare": "✨ Rare encounter: {{name}}!",
+    "tapToInspect": "Tap to inspect",
+    "comingSoonBadge": "Coming soon",
+    "storyHeading": "Story",
+    "howToFindHeading": "How to find",
+    "codex": {
+      "cappuccinoBio": "The official Rotas cartographer. A bespectacled seal point Siamese who loves quiet side streets, coffee-scented alleys, and checking corners you have not stepped on yet.",
+      "cappuccinoHow": "Spawns once every day on an unvisited spot 300–1,050 m away. Pass within 45 m while recording live to collect him and earn +{{xp}} XP.",
+      "limoncelloBio": "A sunlit, elusive wanderer carrying a golden explorer pack. Limoncello only ventures out on lucky days and prefers farther, uncharted pockets of the city.",
+      "limoncelloHow": "Has a 40% daily chance to spawn 550–1,450 m away on unvisited streets. Pass within 45 m while recording live to spot him and earn +{{xp}} XP.",
+      "mysteryBio": "More companions are wandering beyond the fog — including night-time explorers and park trail specialists.",
+      "mysteryHow": "Stay tuned for upcoming seasonal encounters and Explorer Rank unlocks."
+    }
   },
   "syncSummary": {
     "singleTitle": "Activity complete",
@@ -615,6 +655,54 @@
       "weekly_active_days": "Complete 5 active days",
       "weekly_new_streets": "Discover 2 km new streets",
       "weekly_cat": "Spot a mascot companion"
+    },
+    "itemDescs": {
+      "daily_session": "Record a live walk, run, or ride — or sync one from Strava.",
+      "daily_new_streets": "Cover streets still hidden under Fog of War today.",
+      "daily_distance": "Any combination of walking, running, or cycling counts.",
+      "daily_streak": "Log at least one activity today to extend your daily streak.",
+      "weekly_distance": "Cumulative distance across all activities this week (Mon–Sun).",
+      "weekly_active_days": "Stay moving on at least 5 different days this week.",
+      "weekly_new_streets": "Lift the fog on 2 km of previously unvisited streets this week.",
+      "weekly_cat": "Walk within 45 m of Cappuccino or Limoncello during a live session."
+    }
+  },
+  "progression": {
+    "howXpWorksShort": "XP guide",
+    "xpGuideTitle": "Explorer rank & XP",
+    "totalXpLabel": "{{xp}} total lifetime XP",
+    "nextRankAt": "{{rank}} at Lv.{{level}}",
+    "maxRankReached": "Highest guild rank reached",
+    "yourBreakdown": "Your XP breakdown",
+    "weeklyStreakPill": "{{weeks}}w streak",
+    "weeklyStreakTitle": "Weekly streak & freezes",
+    "currentWeeks": "Current weeks",
+    "bestWeeks": "Best streak",
+    "streakFreezes": "Freezes stored",
+    "weeklyStreakExplain": "Log at least 1 activity each week (Mon–Sun) to grow your weekly streak. Earn 1 streak freeze every 4 consecutive weeks (up to 2 stored) to protect rest or travel weeks.",
+    "ranks": {
+      "street_wanderer": "Street wanderer",
+      "fog_seeker": "Fog seeker",
+      "trail_scout": "Trail scout",
+      "quarter_mapper": "Quarter mapper",
+      "city_pathfinder": "City pathfinder",
+      "horizon_voyager": "Horizon voyager",
+      "grand_cartographer": "Grand cartographer",
+      "world_chronicler": "World chronicler"
+    },
+    "sources": {
+      "newStreets": "New streets discovered",
+      "mastery": "Mastery badge bonuses",
+      "quests": "Daily & weekly quests",
+      "encounters": "Cat encounters",
+      "distance": "Total distance covered"
+    },
+    "rates": {
+      "newStreets": "+{{xp}} XP per new km (0.5x on bike)",
+      "mastery": "+150 to +2,500 XP per badge level-up",
+      "quests": "Claimable daily and weekly goals",
+      "encounters": "+{{daily}} XP Cappuccino · +{{rare}} XP Limoncello",
+      "distance": "+{{xp}} XP per km (0.4x on bike)"
     }
   }
 }

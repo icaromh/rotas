@@ -50,15 +50,17 @@ function makeTriangleCycleGraph(): CustomMultiGraph {
 }
 
 /** Minimal OSM-like overpass payload with two connected ways */
-function makeMinimalOverpassData(
-  polygon: { lat: number; lng: number }[],
-  oneway = false
-) {
+function makeMinimalOverpassData(polygon: { lat: number; lng: number }[], oneway = false) {
   // Lay out 3 nodes inside the polygon
   const elements: any[] = [
     { type: 'node', id: 1, lat: polygon[0].lat + 0.0001, lon: polygon[0].lng + 0.0001 },
     { type: 'node', id: 2, lat: polygon[1].lat - 0.0001, lon: polygon[1].lng - 0.0001 },
-    { type: 'node', id: 3, lat: (polygon[0].lat + polygon[1].lat) / 2, lon: (polygon[0].lng + polygon[1].lng) / 2 },
+    {
+      type: 'node',
+      id: 3,
+      lat: (polygon[0].lat + polygon[1].lat) / 2,
+      lon: (polygon[0].lng + polygon[1].lng) / 2,
+    },
     {
       type: 'way',
       id: 10,
@@ -83,7 +85,7 @@ describe('CustomMultiGraph', () => {
   it('starts empty', () => {
     const g = new CustomMultiGraph();
     expect(g.order).toBe(0); // number of nodes
-    expect(g.size).toBe(0);  // number of directed edges
+    expect(g.size).toBe(0); // number of directed edges
   });
 
   it('addNode – nodes can be added and detected', () => {
@@ -167,9 +169,11 @@ describe('CustomMultiGraph', () => {
 
   it('forEachNode – iterates every node exactly once', () => {
     const g = new CustomMultiGraph();
-    g.addNode('1'); g.addNode('2'); g.addNode('3');
+    g.addNode('1');
+    g.addNode('2');
+    g.addNode('3');
     const seen: string[] = [];
-    g.forEachNode(n => seen.push(n));
+    g.forEachNode((n) => seen.push(n));
     expect(seen.sort()).toEqual(['1', '2', '3']);
   });
 
@@ -178,7 +182,7 @@ describe('CustomMultiGraph', () => {
     g.addDirectedEdge('A', 'B', {});
     g.addDirectedEdge('A', 'C', {});
     const neighbours: string[] = [];
-    g.forEachOutNeighbor('A', n => neighbours.push(n));
+    g.forEachOutNeighbor('A', (n) => neighbours.push(n));
     expect(neighbours.sort()).toEqual(['B', 'C']);
   });
 
@@ -189,8 +193,8 @@ describe('CustomMultiGraph', () => {
     const edges: { src: string; tgt: string }[] = [];
     g.forEachDirectedEdge((_id, _attr, src, tgt) => edges.push({ src, tgt }));
     expect(edges).toHaveLength(2);
-    expect(edges.some(e => e.src === 'X' && e.tgt === 'Y')).toBe(true);
-    expect(edges.some(e => e.src === 'Y' && e.tgt === 'Z')).toBe(true);
+    expect(edges.some((e) => e.src === 'X' && e.tgt === 'Y')).toBe(true);
+    expect(edges.some((e) => e.src === 'Y' && e.tgt === 'Z')).toBe(true);
   });
 });
 
@@ -210,9 +214,9 @@ describe('isPointInPolygon (ray-casting)', () => {
   // A simple 1×1 degree square centred around (0,0)
   const square = [
     { lat: -1, lng: -1 },
-    { lat: -1, lng:  1 },
-    { lat:  1, lng:  1 },
-    { lat:  1, lng: -1 },
+    { lat: -1, lng: 1 },
+    { lat: 1, lng: 1 },
+    { lat: 1, lng: -1 },
   ];
 
   it('returns true for a point clearly inside the polygon', () => {
@@ -233,12 +237,12 @@ describe('isPointInPolygon (ray-casting)', () => {
 
   it('handles a triangle polygon', () => {
     const triangle = [
-      { lat: 0,  lng: 0 },
-      { lat: 2,  lng: 0 },
-      { lat: 1,  lng: 2 },
+      { lat: 0, lng: 0 },
+      { lat: 2, lng: 0 },
+      { lat: 1, lng: 2 },
     ];
     expect(isPointInPolygon({ lat: 1, lng: 0.5 }, triangle)).toBe(true);
-    expect(isPointInPolygon({ lat: 1, lng: 3 },   triangle)).toBe(false);
+    expect(isPointInPolygon({ lat: 1, lng: 3 }, triangle)).toBe(false);
   });
 });
 
@@ -279,12 +283,16 @@ describe('extractLargestSCC (Tarjan)', () => {
     const g = new CustomMultiGraph();
 
     // Large cycle: A ↔ B ↔ C ↔ A
-    g.addDirectedEdge('A', 'B', {}); g.addDirectedEdge('B', 'A', {});
-    g.addDirectedEdge('B', 'C', {}); g.addDirectedEdge('C', 'B', {});
-    g.addDirectedEdge('C', 'A', {}); g.addDirectedEdge('A', 'C', {});
+    g.addDirectedEdge('A', 'B', {});
+    g.addDirectedEdge('B', 'A', {});
+    g.addDirectedEdge('B', 'C', {});
+    g.addDirectedEdge('C', 'B', {});
+    g.addDirectedEdge('C', 'A', {});
+    g.addDirectedEdge('A', 'C', {});
 
     // Tiny isolated cycle: X ↔ Y (no connections to A/B/C)
-    g.addDirectedEdge('X', 'Y', {}); g.addDirectedEdge('Y', 'X', {});
+    g.addDirectedEdge('X', 'Y', {});
+    g.addDirectedEdge('Y', 'X', {});
 
     const scc = extractLargestSCC(g);
     // Must pick the A-B-C component
@@ -339,9 +347,9 @@ describe('buildBaseData (OSM → base edges)', () => {
   // A small polygon near (0, 0)
   const polygon = [
     { lat: -0.01, lng: -0.01 },
-    { lat: -0.01, lng:  0.01 },
-    { lat:  0.01, lng:  0.01 },
-    { lat:  0.01, lng: -0.01 },
+    { lat: -0.01, lng: 0.01 },
+    { lat: 0.01, lng: 0.01 },
+    { lat: 0.01, lng: -0.01 },
   ];
 
   it('returns a nodes map and a baseEdges array', () => {
@@ -369,8 +377,8 @@ describe('buildBaseData (OSM → base edges)', () => {
   it('edges inside the polygon are flagged as isTarget = true', () => {
     const overpassData = {
       elements: [
-        { type: 'node', id: 1, lat: 0, lon: 0 },        // inside polygon
-        { type: 'node', id: 2, lat: 0.001, lon: 0 },    // inside polygon
+        { type: 'node', id: 1, lat: 0, lon: 0 }, // inside polygon
+        { type: 'node', id: 2, lat: 0.001, lon: 0 }, // inside polygon
         { type: 'way', id: 10, nodes: [1, 2], tags: {} },
       ],
     };
@@ -387,7 +395,7 @@ describe('buildBaseData (OSM → base edges)', () => {
     ];
     const overpassData = {
       elements: [
-        { type: 'node', id: 1, lat: 0, lon: 0 },     // far from farPolygon
+        { type: 'node', id: 1, lat: 0, lon: 0 }, // far from farPolygon
         { type: 'node', id: 2, lat: 0.001, lon: 0 },
         { type: 'way', id: 10, nodes: [1, 2], tags: {} },
       ],
@@ -450,9 +458,9 @@ describe('buildBaseData (OSM → base edges)', () => {
   it('does not mark an outside segment as isTarget just because one endpoint touches the polygon', () => {
     const overpassData = {
       elements: [
-        { type: 'node', id: 1, lat: 0, lon: 0 },       // inside
-        { type: 'node', id: 2, lat: 0.0099, lon: 0 },  // near border (inside)
-        { type: 'node', id: 3, lat: 0.03, lon: 0 },    // far outside
+        { type: 'node', id: 1, lat: 0, lon: 0 }, // inside
+        { type: 'node', id: 2, lat: 0.0099, lon: 0 }, // near border (inside)
+        { type: 'node', id: 3, lat: 0.03, lon: 0 }, // far outside
         { type: 'way', id: 10, nodes: [1, 2, 3], tags: {} },
       ],
     };
@@ -606,13 +614,15 @@ describe('solveMCPPAndBuildEulerianGraph (MCPP → Eulerian Graph)', () => {
   it('every node in the resulting Eulerian graph has in-degree == out-degree', () => {
     // Triangle SCC where all edges are required (isTarget=true)
     const nodes = new Map<number, any>([
-      [1, { lat: 0,    lon: 0 }],
-      [2, { lat: 1,    lon: 0 }],
-      [3, { lat: 0.5,  lon: 1 }],
+      [1, { lat: 0, lon: 0 }],
+      [2, { lat: 1, lon: 0 }],
+      [3, { lat: 0.5, lon: 1 }],
     ]);
 
     const scc = new CustomMultiGraph();
-    scc.addNode('1', nodes.get(1)); scc.addNode('2', nodes.get(2)); scc.addNode('3', nodes.get(3));
+    scc.addNode('1', nodes.get(1));
+    scc.addNode('2', nodes.get(2));
+    scc.addNode('3', nodes.get(3));
     // Bidirectional edges (3 pairs) to ensure strong connectivity
     scc.addDirectedEdge('1', '2', { distance: 50, id: 'e1' });
     scc.addDirectedEdge('2', '1', { distance: 50, id: 'e1' });
@@ -675,8 +685,24 @@ describe('solveMCPPAndBuildEulerianGraph (MCPP → Eulerian Graph)', () => {
     scc.addDirectedEdge('2', '1', { distance: 100, id: 'e_done' });
 
     const baseEdges: BaseEdge[] = [
-      { id: 'e_new', u: '1', v: '2', dist: 130, isTarget: true, isCompleted: false, isOneway: false },
-      { id: 'e_done', u: '1', v: '2', dist: 100, isTarget: false, isCompleted: true, isOneway: false },
+      {
+        id: 'e_new',
+        u: '1',
+        v: '2',
+        dist: 130,
+        isTarget: true,
+        isCompleted: false,
+        isOneway: false,
+      },
+      {
+        id: 'e_done',
+        u: '1',
+        v: '2',
+        dist: 100,
+        isTarget: false,
+        isCompleted: true,
+        isOneway: false,
+      },
     ];
 
     const eulerGraph = solveMCPPAndBuildEulerianGraph(nodes, scc, baseEdges, 'walk');
@@ -714,9 +740,7 @@ describe('Full Pipeline Integration (fixtures)', () => {
       return null;
     }
 
-    const { polygon, mode, overpassData } = JSON.parse(
-      fs.readFileSync(fixturePath, 'utf8')
-    );
+    const { polygon, mode, overpassData } = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
 
     // Step 2 – parse OSM data into base edges
     const { nodes, baseEdges } = buildBaseData(overpassData, mode, polygon);
@@ -724,7 +748,7 @@ describe('Full Pipeline Integration (fixtures)', () => {
 
     // Step 3 – extract largest SCC (bidirectional check graph)
     const sccCheckGraph = new CustomMultiGraph();
-    baseEdges.forEach(edge => {
+    baseEdges.forEach((edge) => {
       sccCheckGraph.addNode(edge.u, nodes.get(Number(edge.u)));
       sccCheckGraph.addNode(edge.v, nodes.get(Number(edge.v)));
       sccCheckGraph.addDirectedEdge(edge.u, edge.v, { distance: edge.dist, id: edge.id });
@@ -766,10 +790,7 @@ describe('Full Pipeline Integration (fixtures)', () => {
     for (let i = 0; i < circuit.length - 1; i++) {
       const u = circuit[i];
       const v = circuit[i + 1];
-      expect(
-        eulerGraph.hasDirectedEdge(u, v),
-        `Missing edge ${u} → ${v} at step ${i}`
-      ).toBe(true);
+      expect(eulerGraph.hasDirectedEdge(u, v), `Missing edge ${u} → ${v} at step ${i}`).toBe(true);
     }
   }, 60_000); // generous timeout for the LP solver
 
@@ -840,7 +861,7 @@ describe('contractGraph & bearing utilities', () => {
     const { contractedEdges } = contractGraph(nodes, scc, baseEdges);
     // The 3-segment chain 1-2-3-4 collapses into 1 super-edge (+ 4->5 + 4->1 = 3 super-edges total)
     expect(contractedEdges).toHaveLength(3);
-    const chainEdge = contractedEdges.find(e => e.geometry && e.geometry.length === 2);
+    const chainEdge = contractedEdges.find((e) => e.geometry && e.geometry.length === 2);
     expect(chainEdge).toBeDefined();
     expect(chainEdge!.dist).toBeCloseTo(333, 0);
   });

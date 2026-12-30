@@ -1,6 +1,15 @@
 import React, { useState } from 'react';
 import { useAppStore } from '../store/useAppStore';
-import { StopCircleIcon, PlayCircleIcon, ShareIcon, RefreshIcon, BikeIcon, WalkIcon, SettingsIcon, ChevronDownIcon } from './icons';
+import {
+  StopCircleIcon,
+  PlayCircleIcon,
+  ShareIcon,
+  RefreshIcon,
+  BikeIcon,
+  WalkIcon,
+  SettingsIcon,
+  ChevronDownIcon,
+} from './icons';
 import { Button } from './ui/Button';
 import { ExportGpxButton } from './ExportGpxButton';
 import { encodeRoute } from '../utils/routeSharing';
@@ -39,17 +48,17 @@ export const Sidebar: React.FC<Props> = ({
   currentPathData,
   onReset,
   onSportChange,
-  onTweakRegenerate
+  onTweakRegenerate,
 }) => {
-  const sportMode = useAppStore(state => state.sportMode);
-  const bufferMeters = useAppStore(state => state.bufferMeters);
-  const setBufferMeters = useAppStore(state => state.setBufferMeters);
-  const avoidCompleted = useAppStore(state => state.avoidCompleted);
-  const setAvoidCompleted = useAppStore(state => state.setAvoidCompleted);
-  const closeLoop = useAppStore(state => state.closeLoop);
-  const setCloseLoop = useAppStore(state => state.setCloseLoop);
-  const setActiveLiveRoute = useAppStore(state => state.setActiveLiveRoute);
-  const setLiveExplore = useAppStore(state => state.setLiveExplore);
+  const sportMode = useAppStore((state) => state.sportMode);
+  const bufferMeters = useAppStore((state) => state.bufferMeters);
+  const setBufferMeters = useAppStore((state) => state.setBufferMeters);
+  const avoidCompleted = useAppStore((state) => state.avoidCompleted);
+  const setAvoidCompleted = useAppStore((state) => state.setAvoidCompleted);
+  const closeLoop = useAppStore((state) => state.closeLoop);
+  const setCloseLoop = useAppStore((state) => state.setCloseLoop);
+  const setActiveLiveRoute = useAppStore((state) => state.setActiveLiveRoute);
+  const setLiveExplore = useAppStore((state) => state.setLiveExplore);
   const [isTuneOpen, setIsTuneOpen] = useState(false);
   const [isMobileExpanded, setIsMobileExpanded] = useState(false);
   const { t } = useTranslation();
@@ -111,12 +120,15 @@ export const Sidebar: React.FC<Props> = ({
         console.log(t('sidebar.alerts.shareFailed'), err);
       }
     } else {
-      navigator.clipboard.writeText(shareUrl).then(() => {
-        alert(t('sidebar.alerts.linkCopied'));
-      }).catch(err => {
-        console.error(t('sidebar.alerts.linkFailed'), err);
-        alert(t('sidebar.alerts.linkFailed'));
-      });
+      navigator.clipboard
+        .writeText(shareUrl)
+        .then(() => {
+          alert(t('sidebar.alerts.linkCopied'));
+        })
+        .catch((err) => {
+          console.error(t('sidebar.alerts.linkFailed'), err);
+          alert(t('sidebar.alerts.linkFailed'));
+        });
     }
   };
 
@@ -154,7 +166,9 @@ export const Sidebar: React.FC<Props> = ({
               </span>
             </div>
             <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 tabular-nums mt-0.5">
-              <span className="text-gray-900 font-extrabold">{currentDistanceKm.toFixed(1)} km</span>
+              <span className="text-gray-900 font-extrabold">
+                {currentDistanceKm.toFixed(1)} km
+              </span>
               <span>·</span>
               <span>{h > 0 ? `${h}h ${m}m` : `${m} min`}</span>
             </div>
@@ -194,7 +208,10 @@ export const Sidebar: React.FC<Props> = ({
             {currentNeighborhoodName || t('sidebar.customRoute')}
           </h2>
           {(isSharedView || !onSportChange) && (
-            <span id="sport-tag" className="bg-[#4a6b46]/15 text-[#4a6b46] text-[10px] px-2 py-0.5 rounded-md uppercase tracking-wider font-extrabold shrink-0">
+            <span
+              id="sport-tag"
+              className="bg-[#4a6b46]/15 text-[#4a6b46] text-[10px] px-2 py-0.5 rounded-md uppercase tracking-wider font-extrabold shrink-0"
+            >
               {sportMode === 'bike' ? t('sidebar.sport.bike') : t('sidebar.sport.walk')}
             </span>
           )}
@@ -221,17 +238,27 @@ export const Sidebar: React.FC<Props> = ({
         <div id="results-panel" className="flex-col gap-3 flex">
           <div className="hidden md:grid grid-cols-2 gap-2 bg-white rounded-2xl p-3 border border-gray-100">
             <div className="flex flex-col items-center text-center">
-              <div className="text-xl font-extrabold text-gray-900 tabular-nums" id="result-distance">
-                {currentDistanceKm.toFixed(2)} <span className="text-xs font-medium text-gray-500">km</span>
+              <div
+                className="text-xl font-extrabold text-gray-900 tabular-nums"
+                id="result-distance"
+              >
+                {currentDistanceKm.toFixed(2)}{' '}
+                <span className="text-xs font-medium text-gray-500">km</span>
               </div>
               <div className="text-[11px] text-gray-500 font-medium">{t('sidebar.distance')}</div>
             </div>
             <div className="flex flex-col items-center text-center border-l border-gray-100">
               <div className="text-xl font-extrabold text-gray-900 tabular-nums" id="result-time">
                 {h > 0 ? (
-                  <>{h}<span className="text-xs font-medium text-gray-500">h</span> {m}<span className="text-xs font-medium text-gray-500">m</span></>
+                  <>
+                    {h}
+                    <span className="text-xs font-medium text-gray-500">h</span> {m}
+                    <span className="text-xs font-medium text-gray-500">m</span>
+                  </>
                 ) : (
-                  <>{m} <span className="text-xs font-medium text-gray-500">min</span></>
+                  <>
+                    {m} <span className="text-xs font-medium text-gray-500">min</span>
+                  </>
                 )}
               </div>
               <div className="text-[11px] text-gray-500 font-medium">{t('sidebar.estTime')}</div>
@@ -370,7 +397,8 @@ export const Sidebar: React.FC<Props> = ({
                     <div className="flex justify-between font-semibold text-gray-700">
                       <span>{t('preferences.routeBuffer')}</span>
                       <span className="text-[#4a6b46] tabular-nums">
-                        {bufferMeters}{t('preferences.meters')}
+                        {bufferMeters}
+                        {t('preferences.meters')}
                       </span>
                     </div>
                     <input
@@ -415,7 +443,16 @@ export const Sidebar: React.FC<Props> = ({
             size="md"
             className="flex-1 md:w-full h-11 rounded-xl bg-[#4a6b46] hover:bg-[#3d593a] text-white text-sm font-extrabold shadow-xs justify-center"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <polygon points="3 11 22 2 13 21 11 13 3 11" />
             </svg>
             {t('live.followRoute')}
@@ -476,8 +513,14 @@ export const Sidebar: React.FC<Props> = ({
         </div>
 
         {isSharedView && (
-          <div id="shared-notice" className={isSharedView ? "block" : "hidden"}>
-            <p className="text-sm font-medium text-gray-700">{t('sidebar.sharedNotice.text')} <Link to="/" className="text-[#4a6b46] hover:underline font-bold">{t('sidebar.sharedNotice.link')}</Link>.</p>
+          <div id="shared-notice" className={isSharedView ? 'block' : 'hidden'}>
+            <p className="text-sm font-medium text-gray-700">
+              {t('sidebar.sharedNotice.text')}{' '}
+              <Link to="/" className="text-[#4a6b46] hover:underline font-bold">
+                {t('sidebar.sharedNotice.link')}
+              </Link>
+              .
+            </p>
           </div>
         )}
       </div>

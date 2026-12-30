@@ -8,7 +8,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: 'html',
   expect: {
-    toHaveScreenshot: { maxDiffPixelRatio: 0.05 }
+    toHaveScreenshot: { maxDiffPixelRatio: 0.05 },
   },
   use: {
     baseURL: 'http://localhost:5173',

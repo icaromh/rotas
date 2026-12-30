@@ -58,7 +58,9 @@ async function queryOverpass(query: string): Promise<OverpassResponse> {
 
   if (!response.ok) {
     if (response.status === 429) {
-      throw new Error('All Overpass API instances are rate-limiting right now. Please wait a minute and try again.');
+      throw new Error(
+        'All Overpass API instances are rate-limiting right now. Please wait a minute and try again.',
+      );
     }
     throw new Error(`Overpass proxy returned HTTP ${response.status}.`);
   }
@@ -78,7 +80,7 @@ export interface NeighborhoodGeoJsonResponse {
 }
 
 export async function fetchNeighborhoods(
-  bbox: string
+  bbox: string,
 ): Promise<NeighborhoodGeoJsonResponse | OverpassResponse> {
   const parts = bbox.split(',').map(Number);
 
@@ -97,14 +99,20 @@ export async function fetchNeighborhoods(
 
       if (res.ok) {
         const data = (await res.json()) as NeighborhoodGeoJsonResponse;
-        if (data.type === 'FeatureCollection' && Array.isArray(data.features) && data.features.length > 0) {
+        if (
+          data.type === 'FeatureCollection' &&
+          Array.isArray(data.features) &&
+          data.features.length > 0
+        ) {
           console.log(
-            `[API] Received ${data.features.length} neighborhoods from Overture Maps (${res.headers.get('X-Rotas-Neighborhood-Source') || 'overture'}).`
+            `[API] Received ${data.features.length} neighborhoods from Overture Maps (${res.headers.get('X-Rotas-Neighborhood-Source') || 'overture'}).`,
           );
           return data;
         }
       }
-      console.warn(`[API] /api/neighborhoods returned HTTP ${res.status} or empty — falling back to Overpass.`);
+      console.warn(
+        `[API] /api/neighborhoods returned HTTP ${res.status} or empty — falling back to Overpass.`,
+      );
     } catch (err: any) {
       console.warn(`[API] /api/neighborhoods failed (${err.message}) — falling back to Overpass.`);
     }
@@ -142,14 +150,14 @@ function extractCityFeatures(data: OverpassResponse): DiscoveredCity[] {
     const geomType = f?.geometry?.type;
     if (geomType !== 'Polygon' && geomType !== 'MultiPolygon') continue;
     const name = String(
-      f?.properties?.name || f?.properties?.tags?.name || f?.properties?.['name:en'] || ''
+      f?.properties?.name || f?.properties?.tags?.name || f?.properties?.['name:en'] || '',
     ).trim();
     if (!name) continue;
     const geometry: PolygonGeometry = f.geometry;
     const bbox = computeGeometryBbox(geometry);
     if (!bbox) continue;
     const adminLevel = String(
-      f?.properties?.admin_level || f?.properties?.tags?.admin_level || '8'
+      f?.properties?.admin_level || f?.properties?.tags?.admin_level || '8',
     );
     const id = String(f?.id || f?.properties?.id || `city:${name.toLowerCase()}`);
     cities.push({ id, name, adminLevel, geometry, bbox });
@@ -166,16 +174,14 @@ function bboxAreaDeg2(bbox: BboxTuple): number {
  * Queries `admin_level=8` (standard municipality level across Europe, Americas, etc.) first,
  * then falls back to `admin_level=7|6` only for points not covered by any level-8 boundary.
  */
-export async function fetchCitiesForPoints(
-  points: [number, number][]
-): Promise<DiscoveredCity[]> {
+export async function fetchCitiesForPoints(points: [number, number][]): Promise<DiscoveredCity[]> {
   if (points.length === 0) return [];
 
   const byId = new Map<string, DiscoveredCity>();
 
   const queryBatch = async (
     batch: [number, number][],
-    adminFilter: string
+    adminFilter: string,
   ): Promise<DiscoveredCity[]> => {
     const isInLines = batch
       .map(([lat, lng]) => `  is_in(${lat.toFixed(5)},${lng.toFixed(5)});`)
@@ -208,7 +214,7 @@ export async function fetchCitiesForPoints(
   // Pass 2: Fallback for points in regions where cities are admin_level 6 or 7
   const discoveredSoFar = Array.from(byId.values());
   const uncoveredPoints = points.filter(
-    ([lat, lng]) => !discoveredSoFar.some((c) => pointInGeometry(lat, lng, c.geometry))
+    ([lat, lng]) => !discoveredSoFar.some((c) => pointInGeometry(lat, lng, c.geometry)),
   );
 
   if (uncoveredPoints.length > 0) {
@@ -271,7 +277,7 @@ export async function fetchRoadNetworkBbox(
   bboxTuple: BboxTuple,
   mode: 'bike' | 'walk',
   safety = 'any',
-  preferSource: 'overture' | 'osm' = 'overture'
+  preferSource: 'overture' | 'osm' = 'overture',
 ): Promise<OverpassResponse> {
   const [minLat, minLng, maxLat, maxLng] = bboxTuple;
   const bbox = `${minLat},${minLng},${maxLat},${maxLng}`;
@@ -329,7 +335,7 @@ export async function fetchRoadNetworkBbox(
 }
 
 export async function fetchOfficialBoundaries(
-  bbox: string
+  bbox: string,
 ): Promise<{ data: NeighborhoodGeoJsonResponse | OverpassResponse; source: 'osm' | 'overture' }> {
   // Primary for Analytics: OpenStreetMap official municipal boundaries (unclipped, complete polygons)
   const query = `
@@ -347,7 +353,9 @@ export async function fetchOfficialBoundaries(
       return { data: osmData, source: 'osm' };
     }
   } catch (err: any) {
-    console.warn(`[API] Overpass official boundaries failed (${err.message}) — falling back to Overture.`);
+    console.warn(
+      `[API] Overpass official boundaries failed (${err.message}) — falling back to Overture.`,
+    );
   }
 
   const fallback = await fetchNeighborhoods(bbox);
@@ -359,12 +367,17 @@ export async function fetchRoadNetwork(
   mode: 'bike' | 'walk',
   bufferMeters = 20,
   safety = 'any',
-  preferSource: 'overture' | 'osm' = 'overture'
+  preferSource: 'overture' | 'osm' = 'overture',
 ): Promise<OverpassResponse> {
-  console.log(`[API] fetchRoadNetwork — mode: ${mode}, buffer: ${bufferMeters}m, safety: ${safety}, prefer: ${preferSource}`);
+  console.log(
+    `[API] fetchRoadNetwork — mode: ${mode}, buffer: ${bufferMeters}m, safety: ${safety}, prefer: ${preferSource}`,
+  );
 
   // Build bounding box from polygon vertices + fetch buffer
-  let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+  let minLat = 90,
+    maxLat = -90,
+    minLng = 180,
+    maxLng = -180;
   for (const p of polygon) {
     if (p.lat < minLat) minLat = p.lat;
     if (p.lat > maxLat) maxLat = p.lat;
@@ -411,7 +424,7 @@ export async function fetchRoadNetwork(
         const data = (await res.json()) as OverpassResponse;
         if (Array.isArray(data.elements) && data.elements.length > 0) {
           console.log(
-            `[API] Received ${data.elements.length} elements from Overture Maps (${res.headers.get('X-Rotas-Road-Source') || 'overture'}).`
+            `[API] Received ${data.elements.length} elements from Overture Maps (${res.headers.get('X-Rotas-Road-Source') || 'overture'}).`,
           );
           return data;
         }
@@ -474,9 +487,10 @@ function buildRoadQuery(bbox: string, mode: 'bike' | 'walk', safety: string): st
   }
 
   // Default: walk or bike/any
-  const wayFilter = mode === 'bike'
-    ? `["highway"~"^(primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|cycleway)$"]`
-    : `["highway"~"^(primary|secondary|tertiary|unclassified|residential|living_street|pedestrian)$"]`;
+  const wayFilter =
+    mode === 'bike'
+      ? `["highway"~"^(primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|cycleway)$"]`
+      : `["highway"~"^(primary|secondary|tertiary|unclassified|residential|living_street|pedestrian)$"]`;
 
   return `
     [out:json][timeout:25];

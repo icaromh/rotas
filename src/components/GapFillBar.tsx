@@ -44,7 +44,7 @@ export const GapFillBar: React.FC<Props> = ({
         setIsLocating(false);
         alert(t('gapFill.gpsDenied'));
       },
-      { enableHighAccuracy: true, timeout: 10_000 }
+      { enableHighAccuracy: true, timeout: 10_000 },
     );
   };
 

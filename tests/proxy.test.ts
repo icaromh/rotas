@@ -16,7 +16,12 @@ describe('worker/overpass helpers', () => {
     });
 
     it('allows same-origin requests dynamically', () => {
-      expect(isAllowedOrigin('https://preview.rotas.workers.dev', 'https://preview.rotas.workers.dev/api/overpass')).toBe(true);
+      expect(
+        isAllowedOrigin(
+          'https://preview.rotas.workers.dev',
+          'https://preview.rotas.workers.dev/api/overpass',
+        ),
+      ).toBe(true);
     });
 
     it('allows localhost origins', () => {
@@ -55,16 +60,16 @@ describe('worker/overpass helpers', () => {
   describe('normalizeOverpassQuery & getCacheTtlSeconds', () => {
     it('collapses whitespace for deterministic cache keys', () => {
       expect(normalizeOverpassQuery('data=\n  [out:json];\n  way(1,2,3,4);\n')).toBe(
-        'data= [out:json]; way(1,2,3,4);'
+        'data= [out:json]; way(1,2,3,4);',
       );
     });
 
     it('uses 7-day TTL for neighborhood queries and 24-hour TTL for road networks', () => {
       expect(getCacheTtlSeconds('data=relation["admin_level"~"9|10"](1,2,3,4);')).toBe(
-        NEIGHBORHOOD_CACHE_TTL_SECONDS
+        NEIGHBORHOOD_CACHE_TTL_SECONDS,
       );
       expect(getCacheTtlSeconds('data=way["highway"](1,2,3,4);')).toBe(
-        ROAD_NETWORK_CACHE_TTL_SECONDS
+        ROAD_NETWORK_CACHE_TTL_SECONDS,
       );
     });
   });

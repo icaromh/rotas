@@ -82,6 +82,7 @@ describe('Quests & Badges list engine', () => {
         id: 'q1',
         scope: 'daily',
         titleKey: 'a',
+        descKey: 'a_desc',
         current: 1,
         target: 1,
         rewardXp: 25,
@@ -94,6 +95,7 @@ describe('Quests & Badges list engine', () => {
         id: 'q2',
         scope: 'daily',
         titleKey: 'b',
+        descKey: 'b_desc',
         current: 2,
         target: 10,
         rewardXp: 50,
@@ -106,6 +108,7 @@ describe('Quests & Badges list engine', () => {
         id: 'q3',
         scope: 'daily',
         titleKey: 'c',
+        descKey: 'c_desc',
         current: 8,
         target: 10,
         rewardXp: 30,
@@ -118,6 +121,7 @@ describe('Quests & Badges list engine', () => {
         id: 'q4',
         scope: 'daily',
         titleKey: 'd',
+        descKey: 'd_desc',
         current: 5,
         target: 5,
         rewardXp: 40,
@@ -146,6 +150,8 @@ describe('Quests & Badges list engine', () => {
       currentText: '100',
       targetText: '200',
       milestoneText: '50',
+      nextLevelXpBonus: maxed ? 0 : 150,
+      tierMilestones: [],
     });
 
     const badges: MasteryBadge[] = [

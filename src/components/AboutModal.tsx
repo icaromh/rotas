@@ -36,7 +36,9 @@ export const AboutModal: React.FC<Props> = ({ isOpen, onClose }) => {
         </div>
         <h2 className="text-2xl font-extrabold text-gray-900 tracking-tight flex items-center justify-center gap-2">
           Rotas
-          <span className="bg-[#4a6b46] text-white text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider font-extrabold align-middle">{t('about.beta')}</span>
+          <span className="bg-[#4a6b46] text-white text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider font-extrabold align-middle">
+            {t('about.beta')}
+          </span>
         </h2>
         <p className="text-gray-600 text-sm md:text-base leading-relaxed">
           {t('about.description')}
@@ -46,14 +48,19 @@ export const AboutModal: React.FC<Props> = ({ isOpen, onClose }) => {
             <p className="text-sm font-bold text-gray-800">{t('about.developedBy')}</p>
             <p className="text-xs text-gray-500 mt-0.5">{t('about.openSource')}</p>
           </div>
-          <a href="https://github.com/icaromh/rotas" target="_blank" rel="noreferrer" className="text-sm text-[#4a6b46] hover:text-[#395336] font-bold hover:underline flex items-center gap-1.5 transition-colors">
+          <a
+            href="https://github.com/icaromh/rotas"
+            target="_blank"
+            rel="noreferrer"
+            className="text-sm text-[#4a6b46] hover:text-[#395336] font-bold hover:underline flex items-center gap-1.5 transition-colors"
+          >
             <GitHubIcon size={16} />
             {t('about.viewOnGithub')}
           </a>
         </div>
-        <Button 
-          id="close-about-btn" 
-          onClick={onClose} 
+        <Button
+          id="close-about-btn"
+          onClick={onClose}
           variant="primary"
           size="lg"
           fullWidth

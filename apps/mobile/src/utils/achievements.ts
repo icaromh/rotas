@@ -1,4 +1,12 @@
-import { filterValidCities, haversineMeters, type LocalActivity } from '@rotas/core';
+import {
+  computeWeeklyStreak,
+  filterValidCities,
+  haversineMeters,
+  tierForMasteryLevel,
+  xpBonusForMasteryLevel,
+  type LocalActivity,
+  type WeeklyStreakStats,
+} from '@rotas/core';
 import type { CachedCityAnalyticsRow } from '../storage/db';
 
 export type MasteryTrackId =
@@ -21,6 +29,16 @@ export type MasteryIconName =
   | 'trophy-outline'
   | 'paw-outline';
 
+export interface MasteryTierMilestone {
+  tier: Exclude<MasteryTier, 'locked'>;
+  minLevel: number;
+  maxLevel: number;
+  targetThreshold: number;
+  thresholdText: string;
+  reached: boolean;
+  xpBonus: number;
+}
+
 export interface MasteryBadge {
   id: MasteryTrackId;
   icon: MasteryIconName;
@@ -36,6 +54,8 @@ export interface MasteryBadge {
   currentText: string;
   targetText: string;
   milestoneText: string; // human-readable threshold for current level (e.g. "100 km")
+  nextLevelXpBonus: number;
+  tierMilestones: MasteryTierMilestone[];
 }
 
 export interface MasteryLevelUp {
@@ -51,9 +71,11 @@ export interface MasteryLevelUp {
 export interface ProgressStats {
   currentStreakDays: number;
   longestStreakDays: number;
+  weeklyStreak: WeeklyStreakStats;
   weeklyKm: number;
   weeklyActivities: number;
   totalKm: number;
+  coveredCityMeters: number;
   totalActivities: number;
   citiesCount: number;
   countriesCount: number;
@@ -158,7 +180,8 @@ const MASTERY_TRACKS: MasteryTrackConfig[] = [
   {
     id: 'city_mastery',
     icon: 'ribbon-outline',
-    thresholds: [5, 10, 15, 25, 35, 50, 60, 70, 80, 90, 95, 100],
+    // Early 1% and 2% hooks so large cities (Barcelona, Lisboa, Sao Paulo) reward early exploration
+    thresholds: [1, 2, 5, 10, 15, 25, 35, 50, 65, 80, 90, 100],
     formatValue: (v) => `${Math.round(v)}%`,
   },
   {
@@ -188,13 +211,48 @@ const MASTERY_TRACKS: MasteryTrackConfig[] = [
 ];
 
 export function tierForLevel(level: number, maxLevel: number): MasteryTier {
-  if (level <= 0) return 'locked';
-  if (level >= maxLevel) return 'legend';
-  const ratio = level / maxLevel;
-  if (ratio <= 0.25) return 'bronze';
-  if (ratio <= 0.5) return 'silver';
-  if (ratio <= 0.75) return 'gold';
-  return 'platinum';
+  return tierForMasteryLevel(level, maxLevel);
+}
+
+function buildTierMilestones(
+  cfg: MasteryTrackConfig,
+  currentLevel: number,
+): MasteryTierMilestone[] {
+  const { thresholds, formatValue } = cfg;
+  const maxLevel = thresholds.length;
+  const tierOrder: Exclude<MasteryTier, 'locked'>[] = [
+    'bronze',
+    'silver',
+    'gold',
+    'platinum',
+    'legend',
+  ];
+  const groups = new Map<Exclude<MasteryTier, 'locked'>, number[]>();
+  for (let lv = 1; lv <= maxLevel; lv++) {
+    const t = tierForLevel(lv, maxLevel);
+    if (t === 'locked') continue;
+    const arr = groups.get(t) ?? [];
+    arr.push(lv);
+    groups.set(t, arr);
+  }
+  const milestones: MasteryTierMilestone[] = [];
+  for (const tier of tierOrder) {
+    const levels = groups.get(tier);
+    if (!levels || levels.length === 0) continue;
+    const minLevel = levels[0];
+    const maxLv = levels[levels.length - 1];
+    const targetThreshold = thresholds[minLevel - 1];
+    milestones.push({
+      tier,
+      minLevel,
+      maxLevel: maxLv,
+      targetThreshold,
+      thresholdText: formatValue(targetThreshold),
+      reached: currentLevel >= minLevel,
+      xpBonus: xpBonusForMasteryLevel(minLevel, maxLevel),
+    });
+  }
+  return milestones;
 }
 
 function evaluateTrack(cfg: MasteryTrackConfig, value: number): MasteryBadge {
@@ -219,6 +277,8 @@ function evaluateTrack(cfg: MasteryTrackConfig, value: number): MasteryBadge {
   }
 
   const visuals = getTierVisuals(tier);
+  const nextLevelXpBonus = nextThreshold !== null ? xpBonusForMasteryLevel(level + 1, maxLevel) : 0;
+
   return {
     id: cfg.id,
     icon: cfg.icon,
@@ -234,6 +294,8 @@ function evaluateTrack(cfg: MasteryTrackConfig, value: number): MasteryBadge {
     currentText: cfg.formatValue(value),
     targetText: cfg.formatValue(nextThreshold ?? thresholds[maxLevel - 1]),
     milestoneText: cfg.formatValue(level > 0 ? currentThreshold : thresholds[0]),
+    nextLevelXpBonus,
+    tierMilestones: buildTierMilestones(cfg, level),
   };
 }
 
@@ -324,11 +386,19 @@ export function computeProgressStats(
 
   const validCities = filterValidCities(cities);
   const countriesCount = new Set(validCities.map((c) => c.country!.trim().toUpperCase())).size;
+  const coveredCityMeters = validCities.reduce(
+    (sum, c) => sum + Math.max(0, c.coveredMeters || 0),
+    0,
+  );
   const maxCityPct = validCities.reduce((best, c) => {
     const pct = c.totalMeters > 0 ? (c.coveredMeters / c.totalMeters) * 100 : 0;
     return Math.max(best, pct);
   }, 0);
   const effectiveStreak = Math.max(currentStreakDays, longestStreakDays);
+  const weeklyStreak = computeWeeklyStreak(
+    activities.map((a) => a.importedAt),
+    now,
+  );
 
   const valuesById: Record<MasteryTrackId, number> = {
     distance: totalKm,
@@ -347,9 +417,11 @@ export function computeProgressStats(
   return {
     currentStreakDays,
     longestStreakDays,
+    weeklyStreak,
     weeklyKm,
     weeklyActivities,
     totalKm,
+    coveredCityMeters,
     totalActivities: activities.length,
     citiesCount: validCities.length,
     countriesCount,

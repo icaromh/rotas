@@ -221,7 +221,12 @@ const nameExpr: ExpressionSpecification = [
 ];
 
 function w(stops: [number, number][]): ExpressionSpecification {
-  return ['interpolate', ['exponential', 1.6], ['zoom'], ...stops.flat()] as ExpressionSpecification;
+  return [
+    'interpolate',
+    ['exponential', 1.6],
+    ['zoom'],
+    ...stops.flat(),
+  ] as ExpressionSpecification;
 }
 
 const isCycle: ExpressionSpecification = [
@@ -237,7 +242,7 @@ function roadPair(
   fill: string,
   casing: string,
   widths: [number, number][],
-  minzoom: number
+  minzoom: number,
 ) {
   const filter: ExpressionSpecification = [
     'all',
@@ -273,7 +278,7 @@ function roadPair(
 
 function buildOpenFreeMapVectorStyle(
   p: VectorPalette,
-  options: { extrudeBuildings?: boolean } = {}
+  options: { extrudeBuildings?: boolean } = {},
 ): StyleSpecification {
   const extrudeBuildings = options.extrudeBuildings ?? true;
   const b = p.buildings;
@@ -451,7 +456,7 @@ function buildOpenFreeMapVectorStyle(
           [14, 0.8],
           [18, 7],
         ],
-        14
+        14,
       ),
       ...roadPair(
         'road-minor',
@@ -463,7 +468,7 @@ function buildOpenFreeMapVectorStyle(
           [14, 2.4],
           [18, 13],
         ],
-        12
+        12,
       ),
       ...roadPair(
         'road-mid',
@@ -475,7 +480,7 @@ function buildOpenFreeMapVectorStyle(
           [14, 4],
           [18, 17],
         ],
-        9
+        9,
       ),
       ...roadPair(
         'road-major',
@@ -487,7 +492,7 @@ function buildOpenFreeMapVectorStyle(
           [14, 5],
           [18, 20],
         ],
-        7
+        7,
       ),
       ...roadPair(
         'road-motorway',
@@ -499,7 +504,7 @@ function buildOpenFreeMapVectorStyle(
           [14, 5.5],
           [18, 22],
         ],
-        5
+        5,
       ),
       {
         id: 'cycleway-case',

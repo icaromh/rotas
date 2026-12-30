@@ -11,7 +11,6 @@
  * These tests run in a jsdom environment (see vite.config.ts projects[1]).
  */
 
-
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '../i18n/config';
@@ -38,7 +37,7 @@ describe('AlertModal', () => {
         message="Test message content"
         title="Test Title"
         onClose={vi.fn()}
-      />
+      />,
     );
 
     expect(screen.getByText('Test message content')).toBeTruthy();
@@ -47,12 +46,7 @@ describe('AlertModal', () => {
 
   it('does not render when isOpen=false', () => {
     const { container } = render(
-      <AlertModal
-        isOpen={false}
-        message="Hidden message"
-        title="Hidden Title"
-        onClose={vi.fn()}
-      />
+      <AlertModal isOpen={false} message="Hidden message" title="Hidden Title" onClose={vi.fn()} />,
     );
 
     // The component returns null when isOpen=false
@@ -61,13 +55,7 @@ describe('AlertModal', () => {
 
   it('calls onClose when the X button is clicked', () => {
     const onClose = vi.fn();
-    render(
-      <AlertModal
-        isOpen={true}
-        message="Some alert"
-        onClose={onClose}
-      />
-    );
+    render(<AlertModal isOpen={true} message="Some alert" onClose={onClose} />);
 
     const closeBtn = screen.getByLabelText('Close');
     fireEvent.click(closeBtn);
@@ -77,13 +65,7 @@ describe('AlertModal', () => {
 
   it('calls onClose when the OK button is clicked', () => {
     const onClose = vi.fn();
-    render(
-      <AlertModal
-        isOpen={true}
-        message="Some alert"
-        onClose={onClose}
-      />
-    );
+    render(<AlertModal isOpen={true} message="Some alert" onClose={onClose} />);
 
     const okBtn = screen.getByRole('button', { name: 'OK' });
     fireEvent.click(okBtn);
@@ -93,13 +75,7 @@ describe('AlertModal', () => {
 
   it('calls onClose when Escape key is pressed (dialog close event)', () => {
     const onClose = vi.fn();
-    render(
-      <AlertModal
-        isOpen={true}
-        message="Escape test"
-        onClose={onClose}
-      />
-    );
+    render(<AlertModal isOpen={true} message="Escape test" onClose={onClose} />);
 
     const dialog = screen.getByRole('dialog');
     // Simulate the native dialog 'close' event (triggered by Escape in real browsers)
@@ -110,13 +86,7 @@ describe('AlertModal', () => {
 
   it('displays the correct message text', () => {
     const msg = 'The polygon covers 5.00 km², exceeding the 4 km² limit.';
-    render(
-      <AlertModal
-        isOpen={true}
-        message={msg}
-        onClose={vi.fn()}
-      />
-    );
+    render(<AlertModal isOpen={true} message={msg} onClose={vi.fn()} />);
 
     expect(screen.getByText(msg)).toBeTruthy();
   });
@@ -128,7 +98,7 @@ describe('AlertModal', () => {
         message="Accessible modal"
         title="Accessible Title"
         onClose={vi.fn()}
-      />
+      />,
     );
 
     const dialog = screen.getByRole('dialog');
@@ -138,13 +108,7 @@ describe('AlertModal', () => {
   });
 
   it('renders without a title when title prop is omitted', () => {
-    render(
-      <AlertModal
-        isOpen={true}
-        message="No title modal"
-        onClose={vi.fn()}
-      />
-    );
+    render(<AlertModal isOpen={true} message="No title modal" onClose={vi.fn()} />);
 
     expect(screen.getByText('No title modal')).toBeTruthy();
     // No h2 heading should be rendered

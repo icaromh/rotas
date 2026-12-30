@@ -24,11 +24,13 @@ Builds directly on the privacy-first social architecture in [ROADMAP_SOCIAL_AND_
 ## 2. Gamification & Retention
 
 ### Secret Treasures / Hidden Map Collectibles
+
 - **Fog-gated discovery:** Curated or procedurally placed hidden POIs ("Treasures")—scenic viewpoints, quirky landmarks, bridges, or seasonal drops—stay completely invisible while covered by Fog of War.
 - **Reveal & unlock:** Clearing the fog within a small radius (e.g., 30–50 m) during a recorded or imported activity reveals the treasure on the map with a discovery animation and awards a special badge or seasonal collectible (e.g., mascot accessories/frames).
 - **Zero-server-load friendly:** Regional treasure catalogs can be bundled or fetched as tiny cached JSON/PMTiles per city and checked on-device alongside street matching.
 
 ### Weekly Streaks (Strava-Style)
+
 - **"X weeks in a row" counter:** Complements the existing daily streak with a more sustainable weekly cadence (e.g., at least 1 recorded/imported activity or `X` unique km explored per ISO week, Mon–Sun).
 - **Streak-freeze & grace mechanics:**
   - Earnable **Streak Freezes** (e.g., 1 freeze unlocked every 4 consecutive weeks, capped at 2 stored) or a short Monday morning grace window so travel, illness, or rest weeks don't demoralize casual explorers.
@@ -55,20 +57,22 @@ Moving from a free personal Apple ID signing certificate to a paid **Apple Devel
 ## 4. Android App Feasibility & Porting Assessment
 
 ### What Works Out of the Box (~75–80% of the App)
+
 Most of the mobile codebase is already cross-platform:
+
 - **Core runtime & navigation:** Expo SDK 58, React Native, Expo Router, Zustand stores, and `react-i18next` (`en-US`, `pt-BR`, `es-ES`).
 - **Shared domain logic:** `@rotas/core` (city progress math, badges, GPX/TCX/FIT parsing, Overture routing client, formatting).
 - **Map & persistence:** MapLibre React Native (vector basemaps, GeoJSON overlays, camera controls) and Expo SQLite local activity/progress cache.
 
 ### Key Platform-Specific Gaps to Port
 
-| Area | Current iOS Implementation | Android Equivalent Needed | Effort |
-| :--- | :--- | :--- | :--- |
-| **On-Device Fog & Track Tile Server** | Native Swift `RotasFogTiles` (`NWListener` loopback HTTP server + pure-Swift capsule rasterizer + PNG encoder serving `/fog/`, `/tracks/`, `/city-streets/`) | Native **Kotlin Expo Module** with a loopback `ServerSocket` (or embedded Ktor CIO) + Android `Canvas` / `ByteBuffer` capsule rasterizer & PNG encoder | **High** (core lift) |
-| **Liquid Glass & Tab Navigation** | `expo-glass-effect` (`GlassView`) & `NativeTabs` Liquid Glass floating bar | **Material 3** surfaces (`NavigationBar`, tonal elevation, subtle translucent scrims) with Android edge-to-edge / gesture-bar insets | **Medium** |
-| **Live Activity / Background GPS UI** | `expo-widgets` Dynamic Island & Lock Screen Live Activity | Android **Foreground Service** persistent notification (distance, elapsed time, pause/stop actions) + background location permissions | **Medium** |
-| **On-Device Address Search** | Apple `MKLocalSearch` (`$0`, on-device) | Geocoding fallback (e.g., self-hosted Photon/Pelias or Mapbox/Nominatim proxy via Worker; see [ARCHITECTURE_SCALE_AND_GEODATA.md](./ARCHITECTURE_SCALE_AND_GEODATA.md)) | **Low** |
-| **Health Sync & Sharing** | HealthKit (planned) & iOS Share Sheet | **Health Connect** integration & Android Intent Share Sheet | **Low–Medium** |
+| Area                                  | Current iOS Implementation                                                                                                                                   | Android Equivalent Needed                                                                                                                                               | Effort               |
+| :------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------- |
+| **On-Device Fog & Track Tile Server** | Native Swift `RotasFogTiles` (`NWListener` loopback HTTP server + pure-Swift capsule rasterizer + PNG encoder serving `/fog/`, `/tracks/`, `/city-streets/`) | Native **Kotlin Expo Module** with a loopback `ServerSocket` (or embedded Ktor CIO) + Android `Canvas` / `ByteBuffer` capsule rasterizer & PNG encoder                  | **High** (core lift) |
+| **Liquid Glass & Tab Navigation**     | `expo-glass-effect` (`GlassView`) & `NativeTabs` Liquid Glass floating bar                                                                                   | **Material 3** surfaces (`NavigationBar`, tonal elevation, subtle translucent scrims) with Android edge-to-edge / gesture-bar insets                                    | **Medium**           |
+| **Live Activity / Background GPS UI** | `expo-widgets` Dynamic Island & Lock Screen Live Activity                                                                                                    | Android **Foreground Service** persistent notification (distance, elapsed time, pause/stop actions) + background location permissions                                   | **Medium**           |
+| **On-Device Address Search**          | Apple `MKLocalSearch` (`$0`, on-device)                                                                                                                      | Geocoding fallback (e.g., self-hosted Photon/Pelias or Mapbox/Nominatim proxy via Worker; see [ARCHITECTURE_SCALE_AND_GEODATA.md](./ARCHITECTURE_SCALE_AND_GEODATA.md)) | **Low**              |
+| **Health Sync & Sharing**             | HealthKit (planned) & iOS Share Sheet                                                                                                                        | **Health Connect** integration & Android Intent Share Sheet                                                                                                             | **Low–Medium**       |
 
 **Takeaway:** Android is very feasible without rewriting business logic. The single substantial engineering milestone is porting `RotasFogTiles` to Kotlin; everything else is standard Material 3 UI adaptation and Android foreground-service lifecycle wiring.
 

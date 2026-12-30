@@ -555,6 +555,34 @@
       "countries_50": "50 países",
       "world_195": "Completar el mundo",
       "multisport": "Multideporte"
+    },
+    "tierRoadmapTitle": "Hitos por categoría",
+    "masteryDesc": {
+      "distance": "Total de kilómetros recorridos en caminatas, carreras y rutas en bici.",
+      "streak": "Mayor racha de días activos consecutivos alcanzada.",
+      "city_mastery": "Mayor porcentaje de calles exploradas en una sola ciudad.",
+      "cities": "Número de ciudades distintas donde has explorado calles.",
+      "countries": "Países distintos explorados en tu mapa.",
+      "activities": "Total de caminatas, carreras y rutas registradas o sincronizadas.",
+      "encounters": "Encuentros con Cappuccino y Limoncello en la niebla."
+    },
+    "masteryDetail": {
+      "distance": "Cuenta cada kilómetro de tus actividades grabadas e importadas. Alcanza 40.075 km para dar la vuelta a la Tierra.",
+      "streak": "Basado en tu mayor racha diaria histórica, para que tu nivel nunca se pierda al tomar un día de descanso.",
+      "city_mastery": "Registra tu ciudad mejor explorada. Céntrate en calles no visitadas de una misma ciudad para subir más rápido.",
+      "cities": "Cuenta automáticamente cada municipio reconocido donde tus actividades despejan calles.",
+      "countries": "Se desbloquea al registrar o importar actividades en otros países, hasta los 195 países.",
+      "activities": "Incluye sesiones grabadas en vivo y actividades sincronizadas desde Strava o archivos GPX.",
+      "encounters": "Abre la pestaña En vivo mientras te mueves y pasa a menos de 45 m de un marcador de gato en el mapa para recoger el encuentro."
+    },
+    "masteryLore": {
+      "distance": "Todo gran atlas comienza con un solo kilómetro.",
+      "streak": "La constancia convierte los barrios en hogar.",
+      "city_mastery": "Conocer una ciudad de verdad es recorrer sus rincones más tranquilos.",
+      "cities": "Cada horizonte esconde un nuevo rompecabezas de calles.",
+      "countries": "Las fronteras se desvanecen cuando tu mapa cruza continentes.",
+      "activities": "Salir cada día es el motor silencioso de la exploración.",
+      "encounters": "Los gatos conocen atajos que ningún mapa ha impreso."
     }
   },
   "encounters": {
@@ -569,7 +597,19 @@
     "markerHintDaily": "{{name}} se esconde cerca — acércate a 45 m grabando para encontrarlo.",
     "markerHintRare": "¡{{name}} raro avistado! Acércate a 45 m grabando para coleccionarlo.",
     "liveBannerDaily": "🐾 ¡Encontraste a {{name}}!",
-    "liveBannerRare": "✨ Encuentro raro: ¡{{name}}!"
+    "liveBannerRare": "✨ Encuentro raro: ¡{{name}}!",
+    "tapToInspect": "Toca para ver",
+    "comingSoonBadge": "Próximamente",
+    "storyHeading": "Historia",
+    "howToFindHeading": "Cómo encontrarlo",
+    "codex": {
+      "cappuccinoBio": "El cartógrafo oficial de Rotas. Un gato siamés con gafas redondas que adora las calles tranquilas, los callejones con aroma a café y revisar esquinas donde aún no has pisado.",
+      "cappuccinoHow": "Aparece una vez al día en un punto nuevo a 300–1.050 m de distancia. Pasa a menos de 45 m grabando en vivo para encontrarlo y ganar +{{xp}} XP.",
+      "limoncelloBio": "Un viajero raro y luminoso con su mochila dorada de explorador. Limoncello solo sale en días de suerte y prefiere rincones más lejanos e inexplorados de la ciudad.",
+      "limoncelloHow": "Tiene un 40% de probabilidad diaria de aparecer a 550–1.450 m en calles nuevas. Pasa a menos de 45 m grabando en vivo para encontrarlo y ganar +{{xp}} XP.",
+      "mysteryBio": "Más compañeros vagan más allá de la niebla, incluidos exploradores nocturnos y especialistas en parques y senderos.",
+      "mysteryHow": "Atento a los próximos encuentros de temporada y desbloqueos por rango."
+    }
   },
   "syncSummary": {
     "singleTitle": "Actividad completada",
@@ -615,6 +655,54 @@
       "weekly_active_days": "Completar 5 días activos",
       "weekly_new_streets": "Descubrir 2 km de calles nuevas",
       "weekly_cat": "Encontrar una mascota"
+    },
+    "itemDescs": {
+      "daily_session": "Graba una caminata, carrera o ruta en vivo — o sincroniza desde Strava.",
+      "daily_new_streets": "Recorre calles aún cubiertas por la niebla hoy.",
+      "daily_distance": "Cuenta cualquier combinación de caminar, correr o montar en bici.",
+      "daily_streak": "Registra al menos una actividad hoy para alargar tu racha diaria.",
+      "weekly_distance": "Distancia acumulada en todas las actividades de esta semana (lun–dom).",
+      "weekly_active_days": "Mantente activo en al menos 5 días distintos esta semana.",
+      "weekly_new_streets": "Despeja la niebla en 2 km de calles nuevas esta semana.",
+      "weekly_cat": "Pasa a menos de 45 m de Cappuccino o Limoncello durante una sesión en vivo."
+    }
+  },
+  "progression": {
+    "howXpWorksShort": "Guía XP",
+    "xpGuideTitle": "Rango y XP",
+    "totalXpLabel": "{{xp}} XP total acumulado",
+    "nextRankAt": "{{rank}} en Nv.{{level}}",
+    "maxRankReached": "Rango máximo alcanzado",
+    "yourBreakdown": "Desglose de tu XP",
+    "weeklyStreakPill": "{{weeks}} sem.",
+    "weeklyStreakTitle": "Racha semanal y protecciones",
+    "currentWeeks": "Semanas actuales",
+    "bestWeeks": "Mejor racha",
+    "streakFreezes": "Protecciones",
+    "weeklyStreakExplain": "Registra al menos 1 actividad cada semana (lun–dom) para aumentar tu racha semanal. Gana 1 protección cada 4 semanas seguidas (hasta 2 guardadas) para cubrir descansos o viajes.",
+    "ranks": {
+      "street_wanderer": "Caminante urbano",
+      "fog_seeker": "Buscador de niebla",
+      "trail_scout": "Explorador de sendas",
+      "quarter_mapper": "Cartógrafo de barrio",
+      "city_pathfinder": "Guía de la ciudad",
+      "horizon_voyager": "Viajero del horizonte",
+      "grand_cartographer": "Gran cartógrafo",
+      "world_chronicler": "Cronista del mundo"
+    },
+    "sources": {
+      "newStreets": "Calles nuevas descubiertas",
+      "mastery": "Bonos de medallas",
+      "quests": "Misiones diarias y semanales",
+      "encounters": "Encuentros con gatos",
+      "distance": "Distancia total recorrida"
+    },
+    "rates": {
+      "newStreets": "+{{xp}} XP por km nuevo (0,5x en bici)",
+      "mastery": "+150 a +2.500 XP al subir nivel de medalla",
+      "quests": "Objetivos diarios y semanales reclamables",
+      "encounters": "+{{daily}} XP Cappuccino · +{{rare}} XP Limoncello",
+      "distance": "+{{xp}} XP por km (0,4x en bici)"
     }
   }
 }

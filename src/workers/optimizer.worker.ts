@@ -41,8 +41,10 @@ export class CustomMultiGraph {
     this._outDegrees = new Map();
   }
 
-  get order() { return this._nodes.size; }
-  
+  get order() {
+    return this._nodes.size;
+  }
+
   get size() {
     let count = 0;
     for (const targets of this._outEdges.values()) {
@@ -82,7 +84,7 @@ export class CustomMultiGraph {
     if (!this.hasNode(t)) this.addNode(t);
 
     const edge = { id: String(this._edgeCounter++), source: s, target: t, attributes };
-    
+
     if (!this._outEdges.get(s)!.has(t)) {
       this._outEdges.get(s)!.set(t, []);
     }
@@ -95,10 +97,16 @@ export class CustomMultiGraph {
   hasDirectedEdge(source: string | number, target: string | number) {
     const s = String(source);
     const t = String(target);
-    return this._outEdges.has(s) && this._outEdges.get(s)!.has(t) && this._outEdges.get(s)!.get(t)!.length > 0;
+    return (
+      this._outEdges.has(s) &&
+      this._outEdges.get(s)!.has(t) &&
+      this._outEdges.get(s)!.get(t)!.length > 0
+    );
   }
 
-  forEachDirectedEdge(callback: (edgeId: string, attributes: any, source: string, target: string) => void) {
+  forEachDirectedEdge(
+    callback: (edgeId: string, attributes: any, source: string, target: string) => void,
+  ) {
     for (const [source, targets] of this._outEdges.entries()) {
       for (const [target, edges] of targets.entries()) {
         for (const edge of edges) {
@@ -155,45 +163,45 @@ export function extractLargestSCC(g: CustomMultiGraph): CustomMultiGraph {
   g.forEachNode((startNode) => {
     if (!indices.has(startNode)) {
       const initialNeighbors: string[] = [];
-      g.forEachOutNeighbor(startNode, w => initialNeighbors.push(w));
-      
+      g.forEachOutNeighbor(startNode, (w) => initialNeighbors.push(w));
+
       indices.set(startNode, index);
       lowlinks.set(startNode, index);
       index++;
       stack.push(startNode);
       onStack.add(startNode);
-      
+
       callStack.push({ v: startNode, neighbors: initialNeighbors, nextIdx: 0 });
 
       while (callStack.length > 0) {
         const top = callStack[callStack.length - 1];
         const v = top.v;
-        
+
         if (top.nextIdx < top.neighbors.length) {
           const w = top.neighbors[top.nextIdx++];
-          
+
           if (!indices.has(w)) {
             const wNeighbors: string[] = [];
-            g.forEachOutNeighbor(w, nw => wNeighbors.push(nw));
-            
+            g.forEachOutNeighbor(w, (nw) => wNeighbors.push(nw));
+
             indices.set(w, index);
             lowlinks.set(w, index);
             index++;
             stack.push(w);
             onStack.add(w);
-            
+
             callStack.push({ v: w, neighbors: wNeighbors, nextIdx: 0 });
           } else if (onStack.has(w)) {
             lowlinks.set(v, Math.min(lowlinks.get(v)!, indices.get(w)!));
           }
         } else {
           callStack.pop();
-          
+
           if (callStack.length > 0) {
-             const caller = callStack[callStack.length - 1];
-             lowlinks.set(caller.v, Math.min(lowlinks.get(caller.v)!, lowlinks.get(v)!));
+            const caller = callStack[callStack.length - 1];
+            lowlinks.set(caller.v, Math.min(lowlinks.get(caller.v)!, lowlinks.get(v)!));
           }
-          
+
           if (lowlinks.get(v) === indices.get(v)) {
             const scc: string[] = [];
             let w: string;
@@ -214,19 +222,21 @@ export function extractLargestSCC(g: CustomMultiGraph): CustomMultiGraph {
   for (const scc of sccs) {
     if (scc.length > largest.length) largest = scc;
   }
-  
+
   const largestGraph = new CustomMultiGraph();
   for (const node of largest) {
     largestGraph.addNode(node, g.getNodeAttributes(node));
   }
-  
+
   g.forEachDirectedEdge((_edgeId, attributes, source, target) => {
     if (largestGraph.hasNode(source) && largestGraph.hasNode(target)) {
       largestGraph.addDirectedEdge(source, target, attributes);
     }
   });
-  
-  console.log(`[Worker] Grafo fortemente conectado reduzido para ${largestGraph.order} nós e ${largestGraph.size} arestas.`);
+
+  console.log(
+    `[Worker] Grafo fortemente conectado reduzido para ${largestGraph.order} nós e ${largestGraph.size} arestas.`,
+  );
   return largestGraph;
 }
 
@@ -236,9 +246,9 @@ function haversine(lat1: number, lon1: number, lat2: number, lon2: number): numb
   const rad = Math.PI / 180;
   const dLat = (lat2 - lat1) * rad;
   const dLon = (lon2 - lon1) * rad;
-  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(lat1 * rad) * Math.cos(lat2 * rad) *
-            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c;
 }
@@ -283,13 +293,13 @@ export function turnAngleDeg(b1: number, b2: number): number {
 export function contractGraph(
   nodes: Map<number, any>,
   sccGraph: CustomMultiGraph,
-  baseEdges: BaseEdge[]
+  baseEdges: BaseEdge[],
 ): { contractedEdges: BaseEdge[]; contractedScc: CustomMultiGraph } {
-  const sccEdges = baseEdges.filter(e => sccGraph.hasNode(e.u) && sccGraph.hasNode(e.v));
+  const sccEdges = baseEdges.filter((e) => sccGraph.hasNode(e.u) && sccGraph.hasNode(e.v));
 
   // Build undirected incidence list of baseEdges
   const incident = new Map<string, { edge: BaseEdge; other: string }[]>();
-  sccGraph.forEachNode(n => incident.set(n, []));
+  sccGraph.forEachNode((n) => incident.set(n, []));
   for (const e of sccEdges) {
     incident.get(e.u)!.push({ edge: e, other: e.v });
     incident.get(e.v)!.push({ edge: e, other: e.u });
@@ -343,7 +353,7 @@ export function contractGraph(
 
       let curr = inc.other;
       while (!isAnchor.has(curr)) {
-        const nextInc = incident.get(curr)!.find(x => !visitedEdges.has(x.edge.id));
+        const nextInc = incident.get(curr)!.find((x) => !visitedEdges.has(x.edge.id));
         if (!nextInc) break;
         chainEdges.push(nextInc.edge);
         visitedEdges.add(nextInc.edge.id);
@@ -375,7 +385,7 @@ export function contractGraph(
       }
 
       contractedEdges.push({
-        id: orderedChain.map(e => e.id).join('+'),
+        id: orderedChain.map((e) => e.id).join('+'),
         u: superU,
         v: superV,
         dist: totalDist,
@@ -407,24 +417,34 @@ export function contractGraph(
   }
 
   console.log(
-    `[Worker] Contração topológica: ${sccEdges.length} segmentos → ${contractedEdges.length} super-arestas (${contractedScc.order} nós).`
+    `[Worker] Contração topológica: ${sccEdges.length} segmentos → ${contractedEdges.length} super-arestas (${contractedScc.order} nós).`,
   );
   return { contractedEdges, contractedScc };
 }
 
-export function isPointInPolygon(point: {lat: number, lng: number}, vs: {lat: number, lng: number}[]) {
-  const x = point.lng, y = point.lat;
+export function isPointInPolygon(
+  point: { lat: number; lng: number },
+  vs: { lat: number; lng: number }[],
+) {
+  const x = point.lng,
+    y = point.lat;
   let inside = false;
   for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
-    const xi = vs[i].lng, yi = vs[i].lat;
-    const xj = vs[j].lng, yj = vs[j].lat;
-    const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+    const xi = vs[i].lng,
+      yi = vs[i].lat;
+    const xj = vs[j].lng,
+      yj = vs[j].lat;
+    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
     if (intersect) inside = !inside;
   }
   return inside;
 }
 
-function distanceToSegment(p: {lat: number, lng: number}, v: {lat: number, lng: number}, w: {lat: number, lng: number}) {
+function distanceToSegment(
+  p: { lat: number; lng: number },
+  v: { lat: number; lng: number },
+  w: { lat: number; lng: number },
+) {
   const l2 = (w.lng - v.lng) ** 2 + (w.lat - v.lat) ** 2;
   if (l2 === 0) return Math.sqrt((p.lng - v.lng) ** 2 + (p.lat - v.lat) ** 2);
   let t = ((p.lng - v.lng) * (w.lng - v.lng) + (p.lat - v.lat) * (w.lat - v.lat)) / l2;
@@ -434,7 +454,11 @@ function distanceToSegment(p: {lat: number, lng: number}, v: {lat: number, lng: 
   return Math.sqrt((p.lng - projX) ** 2 + (p.lat - projY) ** 2);
 }
 
-function isPointInOrNearPolygon(point: {lat: number, lng: number}, polygon: {lat: number, lng: number}[], bufferDegrees: number = 0.0002) {
+function isPointInOrNearPolygon(
+  point: { lat: number; lng: number },
+  polygon: { lat: number; lng: number }[],
+  bufferDegrees: number = 0.0002,
+) {
   if (isPointInPolygon(point, polygon)) return true;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     if (distanceToSegment(point, polygon[i], polygon[j]) <= bufferDegrees) return true;
@@ -445,14 +469,16 @@ function isPointInOrNearPolygon(point: {lat: number, lng: number}, polygon: {lat
 export function buildBaseData(
   overpassData: any,
   mode: string,
-  polygon: {lat: number, lng: number}[],
+  polygon: { lat: number; lng: number }[],
   bufferMeters: number = 20,
   completedGrid?: ActivitySegmentGrid,
-  avoidCompleted: boolean = false
+  avoidCompleted: boolean = false,
 ) {
-  console.log(`[Worker] Step 2: Construindo grafo base com bufferMeters: ${bufferMeters}m, avoidCompleted: ${avoidCompleted}`);
+  console.log(
+    `[Worker] Step 2: Construindo grafo base com bufferMeters: ${bufferMeters}m, avoidCompleted: ${avoidCompleted}`,
+  );
   const nodes = new Map<number, any>();
-  
+
   for (const element of overpassData.elements) {
     if (element.type === 'node') {
       nodes.set(element.id, element);
@@ -461,11 +487,12 @@ export function buildBaseData(
 
   const baseEdges: BaseEdge[] = [];
   const bufferDegrees = bufferMeters * 0.00001; // Approx conversion
-  
+
   for (const element of overpassData.elements) {
     if (element.type === 'way' && element.nodes) {
       const rawOneway = element.tags?.oneway;
-      const isOneway = mode === 'walk' ? false : (rawOneway === 'yes' || rawOneway === '1' || rawOneway === '-1');
+      const isOneway =
+        mode === 'walk' ? false : rawOneway === 'yes' || rawOneway === '1' || rawOneway === '-1';
       const isReverseOneway = mode !== 'walk' && rawOneway === '-1';
 
       for (let i = 0; i < element.nodes.length - 1; i++) {
@@ -505,7 +532,7 @@ export function buildBaseData(
           isTarget,
           isCompleted,
           id: `${element.id}_${i}`,
-          isOneway
+          isOneway,
         });
       }
     }
@@ -519,7 +546,9 @@ export function buildBaseData(
 class MinHeap<T> {
   private data: { key: number; val: T }[] = [];
 
-  get size() { return this.data.length; }
+  get size() {
+    return this.data.length;
+  }
 
   push(key: number, val: T) {
     this.data.push({ key, val });
@@ -565,16 +594,25 @@ export function balanceEulerianDegrees(
   nodes: Map<number, any>,
   sccGraph: CustomMultiGraph,
   baseEdges: BaseEdge[],
-  mode: string
+  mode: string,
 ): void {
-  const adj = new Map<string, { to: string; cost: number; dist: number; id: string; geometry?: { lat: number; lon: number }[] }[]>();
-  sccGraph.forEachNode(n => adj.set(n, []));
+  const adj = new Map<
+    string,
+    {
+      to: string;
+      cost: number;
+      dist: number;
+      id: string;
+      geometry?: { lat: number; lon: number }[];
+    }[]
+  >();
+  sccGraph.forEachNode((n) => adj.set(n, []));
 
   for (const e of baseEdges) {
     if (!sccGraph.hasNode(e.u) || !sccGraph.hasNode(e.v)) continue;
     // Use true physical distance (+0.1% tie-breaker) for already-completed inside-polygon streets
     // so we never detour onto a longer route just to avoid a completed street.
-    const transitPenalty = e.isTarget ? 1 : (e.isCompleted ? 1.001 : 5);
+    const transitPenalty = e.isTarget ? 1 : e.isCompleted ? 1.001 : 5;
     adj.get(e.u)!.push({
       to: e.v,
       cost: e.dist * transitPenalty,
@@ -582,7 +620,7 @@ export function balanceEulerianDegrees(
       id: e.id,
       geometry: e.geometry,
     });
-    const revPenalty = ((e.isOneway && mode === 'bike') ? 2000 : 1) * transitPenalty;
+    const revPenalty = (e.isOneway && mode === 'bike' ? 2000 : 1) * transitPenalty;
     adj.get(e.v)!.push({
       to: e.u,
       cost: e.dist * revPenalty,
@@ -593,7 +631,7 @@ export function balanceEulerianDegrees(
   }
 
   const balances = new Map<string, number>();
-  eulerGraph.forEachNode(n => {
+  eulerGraph.forEachNode((n) => {
     const bal = eulerGraph.inDegree(n) - eulerGraph.outDegree(n);
     if (bal !== 0) balances.set(n, bal);
   });
@@ -611,7 +649,13 @@ export function balanceEulerianDegrees(
   for (const src of sources) {
     while (src.amt > 0) {
       const dists = new Map<string, number>();
-      const prev = new Map<string, { from: string; edge: { dist: number; id: string; geometry?: { lat: number; lon: number }[] } }>();
+      const prev = new Map<
+        string,
+        {
+          from: string;
+          edge: { dist: number; id: string; geometry?: { lat: number; lon: number }[] };
+        }
+      >();
       const heap = new MinHeap<string>();
 
       dists.set(src.node, 0);
@@ -634,7 +678,10 @@ export function balanceEulerianDegrees(
           const alt = d + edge.cost;
           if (alt < (dists.get(edge.to) ?? Infinity)) {
             dists.set(edge.to, alt);
-            prev.set(edge.to, { from: u, edge: { dist: edge.dist, id: edge.id, geometry: edge.geometry } });
+            prev.set(edge.to, {
+              from: u,
+              edge: { dist: edge.dist, id: edge.id, geometry: edge.geometry },
+            });
             heap.push(alt, edge.to);
           }
         }
@@ -642,11 +689,23 @@ export function balanceEulerianDegrees(
 
       if (!foundSink) break;
 
-      const path: { from: string; to: string; id: string; dist: number; geometry?: { lat: number; lon: number }[] }[] = [];
+      const path: {
+        from: string;
+        to: string;
+        id: string;
+        dist: number;
+        geometry?: { lat: number; lon: number }[];
+      }[] = [];
       let curr = foundSink;
       while (curr !== src.node) {
         const p = prev.get(curr)!;
-        path.push({ from: p.from, to: curr, id: p.edge.id, dist: p.edge.dist, geometry: p.edge.geometry });
+        path.push({
+          from: p.from,
+          to: curr,
+          id: p.edge.id,
+          dist: p.edge.dist,
+          geometry: p.edge.geometry,
+        });
         curr = p.from;
       }
 
@@ -654,7 +713,11 @@ export function balanceEulerianDegrees(
         const e = path[i];
         eulerGraph.addNode(e.from, sccGraph.getNodeAttributes(e.from) || nodes.get(Number(e.from)));
         eulerGraph.addNode(e.to, sccGraph.getNodeAttributes(e.to) || nodes.get(Number(e.to)));
-        eulerGraph.addDirectedEdge(e.from, e.to, { id: e.id, distance: e.dist, geometry: e.geometry });
+        eulerGraph.addDirectedEdge(e.from, e.to, {
+          id: e.id,
+          distance: e.dist,
+          geometry: e.geometry,
+        });
       }
 
       src.amt--;
@@ -663,12 +726,17 @@ export function balanceEulerianDegrees(
   }
 }
 
-function solveMCPPHeuristic(nodes: Map<number, any>, sccGraph: CustomMultiGraph, baseEdges: BaseEdge[], mode: string): CustomMultiGraph {
+function solveMCPPHeuristic(
+  nodes: Map<number, any>,
+  sccGraph: CustomMultiGraph,
+  baseEdges: BaseEdge[],
+  mode: string,
+): CustomMultiGraph {
   const eulerGraph = new CustomMultiGraph();
 
   // Orient bidirectional target edges toward the direction that keeps vertex balances closest to 0
   const runningBalance = new Map<string, number>();
-  sccGraph.forEachNode(n => runningBalance.set(n, 0));
+  sccGraph.forEachNode((n) => runningBalance.set(n, 0));
 
   for (const e of baseEdges) {
     if (!sccGraph.hasNode(e.u) || !sccGraph.hasNode(e.v)) continue;
@@ -698,25 +766,32 @@ function solveMCPPHeuristic(nodes: Map<number, any>, sccGraph: CustomMultiGraph,
 
   balanceEulerianDegrees(eulerGraph, nodes, sccGraph, baseEdges, mode);
 
-  console.log(`[Worker] Heurística gulosa otimizada gerou um Grafo Euleriano com ${eulerGraph.order} nós e ${eulerGraph.size} arestas.`);
+  console.log(
+    `[Worker] Heurística gulosa otimizada gerou um Grafo Euleriano com ${eulerGraph.order} nós e ${eulerGraph.size} arestas.`,
+  );
   return eulerGraph;
 }
 
-export function solveMCPPAndBuildEulerianGraph(nodes: Map<number, any>, sccGraph: CustomMultiGraph, baseEdges: BaseEdge[], mode: string): CustomMultiGraph {
+export function solveMCPPAndBuildEulerianGraph(
+  nodes: Map<number, any>,
+  sccGraph: CustomMultiGraph,
+  baseEdges: BaseEdge[],
+  mode: string,
+): CustomMultiGraph {
   console.log('[Worker] Step 4: Resolvendo o Mixed Chinese Postman Problem com LP Solver');
-  
-  const sccEdges = baseEdges.filter(e => sccGraph.hasNode(e.u) && sccGraph.hasNode(e.v));
-  
+
+  const sccEdges = baseEdges.filter((e) => sccGraph.hasNode(e.u) && sccGraph.hasNode(e.v));
+
   if (sccEdges.length > 1000) {
     console.log('[Worker] Grafo muito grande. Usando Heurística Gulosa para MCPP...');
     return solveMCPPHeuristic(nodes, sccGraph, baseEdges, mode);
   }
 
   const model: any = {
-    optimize: "cost",
-    opType: "min",
+    optimize: 'cost',
+    opType: 'min',
     constraints: {},
-    variables: {}
+    variables: {},
   };
 
   // Enforce exact integer flows on smaller graphs; larger graphs use LP + exact degree repair
@@ -724,28 +799,28 @@ export function solveMCPPAndBuildEulerianGraph(nodes: Map<number, any>, sccGraph
     model.ints = {};
   }
 
-  sccGraph.forEachNode(node => {
+  sccGraph.forEachNode((node) => {
     model.constraints[`bal_${node}`] = { equal: 0 };
   });
 
-  sccEdges.forEach(e => {
+  sccEdges.forEach((e) => {
     model.constraints[`req_${e.id}`] = { min: e.isTarget ? 1 : 0 };
     // Use true physical distance (+0.1% tie-breaker) for already-completed inside-polygon streets
     // so avoiding them never makes the overall route physically longer.
-    const transitPenalty = e.isTarget ? 1 : (e.isCompleted ? 1.001 : 5);
-    
+    const transitPenalty = e.isTarget ? 1 : e.isCompleted ? 1.001 : 5;
+
     model.variables[`fwd_${e.id}`] = {
       cost: e.dist * transitPenalty,
       [`req_${e.id}`]: 1,
       [`bal_${e.u}`]: -1,
-      [`bal_${e.v}`]: 1
+      [`bal_${e.v}`]: 1,
     };
-    const penalty = ((e.isOneway && mode === 'bike') ? 2000 : 1) * transitPenalty;
+    const penalty = (e.isOneway && mode === 'bike' ? 2000 : 1) * transitPenalty;
     model.variables[`rev_${e.id}`] = {
       cost: e.dist * penalty,
       [`req_${e.id}`]: 1,
       [`bal_${e.v}`]: -1,
-      [`bal_${e.u}`]: 1
+      [`bal_${e.u}`]: 1,
     };
     if (model.ints) {
       model.ints[`fwd_${e.id}`] = 1;
@@ -753,7 +828,9 @@ export function solveMCPPAndBuildEulerianGraph(nodes: Map<number, any>, sccGraph
     }
   });
 
-  console.log('[Worker] Enviando modelo matemático para o Solver LP. Isso pode levar alguns segundos...');
+  console.log(
+    '[Worker] Enviando modelo matemático para o Solver LP. Isso pode levar alguns segundos...',
+  );
   let result: Record<string, number>;
   try {
     result = solver.Solve(model) as Record<string, number>;
@@ -761,17 +838,19 @@ export function solveMCPPAndBuildEulerianGraph(nodes: Map<number, any>, sccGraph
     console.log('[Worker] Falha no LP Solver. Caindo para Heurística Gulosa...', err);
     return solveMCPPHeuristic(nodes, sccGraph, baseEdges, mode);
   }
-  
+
   if (!result.feasible) {
     console.log('[Worker] LP Solver insolúvel. Caindo para Heurística Gulosa...');
     return solveMCPPHeuristic(nodes, sccGraph, baseEdges, mode);
   }
-  
-  console.log(`[Worker] Solver finalizado com sucesso! Custo ótimo (distância): ${(result.result / 1000).toFixed(2)} km`);
+
+  console.log(
+    `[Worker] Solver finalizado com sucesso! Custo ótimo (distância): ${(result.result / 1000).toFixed(2)} km`,
+  );
 
   const eulerGraph = new CustomMultiGraph();
 
-  baseEdges.forEach(e => {
+  baseEdges.forEach((e) => {
     if (!sccGraph.hasNode(e.u) || !sccGraph.hasNode(e.v)) return;
 
     // FWD edges
@@ -804,20 +883,24 @@ export function solveMCPPAndBuildEulerianGraph(nodes: Map<number, any>, sccGraph
   // Repair any vertex degree imbalance caused by LP fractional rounding
   balanceEulerianDegrees(eulerGraph, nodes, sccGraph, baseEdges, mode);
 
-  console.log(`[Worker] Grafo Euleriano construído com ${eulerGraph.order} nós e ${eulerGraph.size} arestas para a rota contínua.`);
+  console.log(
+    `[Worker] Grafo Euleriano construído com ${eulerGraph.order} nós e ${eulerGraph.size} arestas para a rota contínua.`,
+  );
   return eulerGraph;
 }
 
 export function hierholzer(g: CustomMultiGraph): string[] {
-  console.log('[Worker] Step 5: Iniciando algoritmo de Hierholzer (turn-aware) para extrair o Circuito Euleriano');
+  console.log(
+    '[Worker] Step 5: Iniciando algoritmo de Hierholzer (turn-aware) para extrair o Circuito Euleriano',
+  );
   if (g.order === 0) return [];
-  
+
   const circuit: string[] = [];
   const currentPath: { node: string; incomingBearing: number | null }[] = [];
-  
+
   const adj = new Map<string, { target: string; outBearing: number | null }[]>();
   g.forEachNode((node) => adj.set(node, []));
-  
+
   g.forEachDirectedEdge((_edgeId, attr, source, target) => {
     const posU = g.getNodeAttributes(source);
     const posV = g.getNodeAttributes(target);
@@ -828,7 +911,7 @@ export function hierholzer(g: CustomMultiGraph): string[] {
     }
     adj.get(source)!.push({ target, outBearing });
   });
-  
+
   let startNode = g.nodes()[0];
   for (const n of g.nodes()) {
     if (adj.get(n)!.length > 0) {
@@ -836,7 +919,7 @@ export function hierholzer(g: CustomMultiGraph): string[] {
       break;
     }
   }
-  
+
   if (adj.get(startNode)!.length === 0) {
     return [];
   }
@@ -844,7 +927,7 @@ export function hierholzer(g: CustomMultiGraph): string[] {
   currentPath.push({ node: startNode, incomingBearing: null });
   let curr = startNode;
   let currBearing: number | null = null;
-  
+
   while (currentPath.length > 0) {
     const candidates = adj.get(curr)!;
     if (candidates.length > 0) {
@@ -875,7 +958,7 @@ export function hierholzer(g: CustomMultiGraph): string[] {
       currBearing = prev.incomingBearing;
     }
   }
-  
+
   console.log(`[Worker] Circuito final gerado com ${circuit.length} nós no caminho.`);
   return circuit.reverse();
 }
@@ -883,14 +966,14 @@ export function hierholzer(g: CustomMultiGraph): string[] {
 function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: CustomMultiGraph) {
   console.log('[Worker] Verificando conectividade do Grafo Euleriano...');
   const activeNodes = new Set<string>();
-  eulerGraph.forEachNode(n => {
+  eulerGraph.forEachNode((n) => {
     if (eulerGraph.outDegree(n) > 0 || eulerGraph.inDegree(n) > 0) activeNodes.add(n);
   });
 
   if (activeNodes.size === 0) return;
 
   const eulerAdj = new Map<string, string[]>();
-  activeNodes.forEach(n => eulerAdj.set(n, []));
+  activeNodes.forEach((n) => eulerAdj.set(n, []));
   eulerGraph.forEachDirectedEdge((_id, _attr, u, v) => {
     if (activeNodes.has(u) && activeNodes.has(v)) {
       eulerAdj.get(u)!.push(v);
@@ -907,7 +990,7 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
       const q = [n];
       visited.add(n);
       comp.add(n);
-      
+
       let head = 0;
       while (head < q.length) {
         const curr = q[head++];
@@ -929,8 +1012,11 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
   console.log(`[Worker] Grafo Euleriano tem ${components.length} componentes conectados.`);
   if (components.length <= 1) return;
 
-  const sccAdj = new Map<string, {to: string, dist: number, id: string, geometry?: {lat: number, lon: number}[]}[]>();
-  sccGraph.forEachNode(n => sccAdj.set(n, []));
+  const sccAdj = new Map<
+    string,
+    { to: string; dist: number; id: string; geometry?: { lat: number; lon: number }[] }[]
+  >();
+  sccGraph.forEachNode((n) => sccAdj.set(n, []));
   sccGraph.forEachDirectedEdge((id, attr, u, v) => {
     sccAdj.get(u)!.push({ to: v, dist: attr.distance || 1, id, geometry: attr.geometry });
   });
@@ -939,12 +1025,12 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
 
   for (let i = 1; i < components.length; i++) {
     const targetComp = components[i];
-    
+
     const dists = new Map<string, number>();
-    const prev = new Map<string, {node: string, edgeId: string}>();
+    const prev = new Map<string, { node: string; edgeId: string }>();
     const q = new Set<string>();
-    
-    sccGraph.forEachNode(n => {
+
+    sccGraph.forEachNode((n) => {
       if (mainComp.has(n)) {
         dists.set(n, 0);
         q.add(n);
@@ -959,14 +1045,17 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
       let d = Infinity;
       for (const n of q) {
         const dn = dists.get(n)!;
-        if (dn < d) { d = dn; u = n; }
+        if (dn < d) {
+          d = dn;
+          u = n;
+        }
       }
       if (!u || d === Infinity) break;
       q.delete(u);
 
       if (targetComp.has(u)) {
         bestTarget = u;
-        break; 
+        break;
       }
 
       for (const edge of sccAdj.get(u)!) {
@@ -980,12 +1069,24 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
     }
 
     if (bestTarget) {
-      const pathFwd: {u: string, v: string, id: string, dist: number, geometry?: {lat: number, lon: number}[]}[] = [];
+      const pathFwd: {
+        u: string;
+        v: string;
+        id: string;
+        dist: number;
+        geometry?: { lat: number; lon: number }[];
+      }[] = [];
       let curr = bestTarget;
       while (!mainComp.has(curr)) {
         const p = prev.get(curr)!;
-        const edgeInfo = sccAdj.get(p.node)?.find(e => e.to === curr && e.id === p.edgeId);
-        pathFwd.push({ u: p.node, v: curr, id: p.edgeId, dist: edgeInfo?.dist || 0, geometry: edgeInfo?.geometry });
+        const edgeInfo = sccAdj.get(p.node)?.find((e) => e.to === curr && e.id === p.edgeId);
+        pathFwd.push({
+          u: p.node,
+          v: curr,
+          id: p.edgeId,
+          dist: edgeInfo?.dist || 0,
+          geometry: edgeInfo?.geometry,
+        });
         curr = p.node;
       }
       pathFwd.reverse();
@@ -995,10 +1096,13 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
 
       // Run Dijkstra from endNode to startNode to perfectly balance degrees
       const distsBack = new Map<string, number>();
-      const prevBack = new Map<string, {node: string, edgeId: string, dist: number, geometry?: {lat: number, lon: number}[]}>();
+      const prevBack = new Map<
+        string,
+        { node: string; edgeId: string; dist: number; geometry?: { lat: number; lon: number }[] }
+      >();
       const qBack = new Set<string>();
-      
-      sccGraph.forEachNode(n => {
+
+      sccGraph.forEachNode((n) => {
         distsBack.set(n, Infinity);
         qBack.add(n);
       });
@@ -1010,21 +1114,29 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
         let d = Infinity;
         for (const n of qBack) {
           const dn = distsBack.get(n)!;
-          if (dn < d) { d = dn; u = n; }
+          if (dn < d) {
+            d = dn;
+            u = n;
+          }
         }
         if (!u || d === Infinity) break;
         qBack.delete(u);
 
         if (u === startNode) {
           found = true;
-          break; 
+          break;
         }
 
         for (const edge of sccAdj.get(u)!) {
           const alt = d + edge.dist;
           if (alt < (distsBack.get(edge.to) || Infinity)) {
             distsBack.set(edge.to, alt);
-            prevBack.set(edge.to, { node: u, edgeId: edge.id, dist: edge.dist, geometry: edge.geometry });
+            prevBack.set(edge.to, {
+              node: u,
+              edgeId: edge.id,
+              dist: edge.dist,
+              geometry: edge.geometry,
+            });
             qBack.add(edge.to);
           }
         }
@@ -1036,21 +1148,31 @@ function connectEulerianComponents(eulerGraph: CustomMultiGraph, sccGraph: Custo
           const p = prevBack.get(currBack)!;
           eulerGraph.addNode(p.node, sccGraph.getNodeAttributes(p.node));
           eulerGraph.addNode(currBack, sccGraph.getNodeAttributes(currBack));
-          eulerGraph.addDirectedEdge(p.node, currBack, { id: p.edgeId, distance: p.dist, geometry: p.geometry });
+          eulerGraph.addDirectedEdge(p.node, currBack, {
+            id: p.edgeId,
+            distance: p.dist,
+            geometry: p.geometry,
+          });
           currBack = p.node;
         }
-        
+
         for (const e of pathFwd) {
           eulerGraph.addNode(e.u, sccGraph.getNodeAttributes(e.u));
           eulerGraph.addNode(e.v, sccGraph.getNodeAttributes(e.v));
-          eulerGraph.addDirectedEdge(e.u, e.v, { id: e.id, distance: e.dist, geometry: e.geometry });
+          eulerGraph.addDirectedEdge(e.u, e.v, {
+            id: e.id,
+            distance: e.dist,
+            geometry: e.geometry,
+          });
         }
-        
+
         for (const n of targetComp) {
           mainComp.add(n);
         }
       } else {
-        console.warn(`[Worker] Não foi possível encontrar caminho de volta de ${endNode} para ${startNode}! A conectividade falhou para este componente.`);
+        console.warn(
+          `[Worker] Não foi possível encontrar caminho de volta de ${endNode} para ${startNode}! A conectividade falhou para este componente.`,
+        );
       }
     }
   }
@@ -1181,7 +1303,7 @@ export function solvePlanRequest(input: PlanSolverInput): PlanSolverOutput {
       polygon,
       bufferMeters,
       completedGrid,
-      avoidCompleted
+      avoidCompleted,
     );
 
     if (baseEdges.length === 0) {
@@ -1233,7 +1355,7 @@ export function solvePlanRequest(input: PlanSolverInput): PlanSolverOutput {
         startPoint,
         targetDistanceKm * 1000,
         mode,
-        closeLoop
+        closeLoop,
       );
 
       if (orient.path.length < 2) {

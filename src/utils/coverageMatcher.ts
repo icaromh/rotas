@@ -47,7 +47,7 @@ function approxSegmentMeters(lat1: number, lng1: number, lat2: number, lng2: num
   const cosLat = Math.cos(((lat1 + lat2) * 0.5 * Math.PI) / 180);
   return Math.hypot(
     (lat2 - lat1) * METERS_PER_DEG_LAT,
-    (lng2 - lng1) * METERS_PER_DEG_LAT * cosLat
+    (lng2 - lng1) * METERS_PER_DEG_LAT * cosLat,
   );
 }
 
@@ -61,7 +61,7 @@ export function pointToSegmentMeters(
   aLat: number,
   aLng: number,
   bLat: number,
-  bLng: number
+  bLng: number,
 ): number {
   const cosLat = Math.cos((pLat * Math.PI) / 180);
   const metersPerDegLng = METERS_PER_DEG_LAT * cosLat;
@@ -92,7 +92,7 @@ export function pointToSegmentMeters(
 export function buildActivitySegmentGrid(
   polylines: [number, number][][],
   bbox?: BoundingBox,
-  cellDeg = DEFAULT_CELL_DEG
+  cellDeg = DEFAULT_CELL_DEG,
 ): ActivitySegmentGrid {
   const cells = new Map<string, ActivitySegment[]>();
   let segmentCount = 0;
@@ -166,7 +166,7 @@ function isPointCovered(
   roadAxisDeg: number,
   grid: ActivitySegmentGrid,
   toleranceMeters: number,
-  maxAxisDiffDeg: number
+  maxAxisDiffDeg: number,
 ): boolean {
   const cx = Math.floor(lng / grid.cellDeg);
   const cy = Math.floor(lat / grid.cellDeg);
@@ -180,8 +180,7 @@ function isPointCovered(
           continue;
         }
         if (
-          pointToSegmentMeters(lat, lng, seg.lat1, seg.lng1, seg.lat2, seg.lng2) <=
-          toleranceMeters
+          pointToSegmentMeters(lat, lng, seg.lat1, seg.lng1, seg.lat2, seg.lng2) <= toleranceMeters
         ) {
           return true;
         }
@@ -203,7 +202,7 @@ export function isSegmentCompleted(
   grid: ActivitySegmentGrid,
   toleranceMeters = 24,
   minCoverageRatio = 0.7,
-  maxAxisDiffDeg = 45
+  maxAxisDiffDeg = 45,
 ): boolean {
   if (grid.segmentCount === 0) return false;
 

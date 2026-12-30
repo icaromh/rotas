@@ -4,15 +4,20 @@ const LOCALES = ['en-US', 'pt-BR', 'es-ES'];
 
 for (const locale of LOCALES) {
   test.describe(`Visual Regression Tests [${locale}]`, () => {
-
     test.beforeEach(async ({ page }) => {
       // Intercept and mock tile requests with a solid gray PNG
-      await page.route('**/*.basemaps.cartocdn.com/rastertiles/voyager/**/*.png*', async route => {
-        await route.fulfill({
-          contentType: 'image/png',
-          body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mM88x8AAp0BzdNIl+IAAAAASUVORK5CYII=', 'base64')
-        });
-      });
+      await page.route(
+        '**/*.basemaps.cartocdn.com/rastertiles/voyager/**/*.png*',
+        async (route) => {
+          await route.fulfill({
+            contentType: 'image/png',
+            body: Buffer.from(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mM88x8AAp0BzdNIl+IAAAAASUVORK5CYII=',
+              'base64',
+            ),
+          });
+        },
+      );
 
       await page.goto('/');
       await page.evaluate((l) => {
@@ -24,9 +29,7 @@ for (const locale of LOCALES) {
 
     test('Initial Load UI', async ({ page }) => {
       await expect(page).toHaveScreenshot(`initial-ui-${locale}.png`, {
-        mask: [
-          page.locator('.leaflet-control-attribution')
-        ],
+        mask: [page.locator('.leaflet-control-attribution')],
         fullPage: true,
       });
     });
@@ -38,9 +41,7 @@ for (const locale of LOCALES) {
       await expect(settingsModal).toBeVisible();
 
       await expect(page).toHaveScreenshot(`settings-modal-${locale}.png`, {
-        mask: [
-          page.locator('.leaflet-control-attribution')
-        ],
+        mask: [page.locator('.leaflet-control-attribution')],
         fullPage: true,
       });
     });
@@ -52,20 +53,18 @@ for (const locale of LOCALES) {
       }
       // Start drawing
       await page.locator('.leaflet-draw-draw-polygon').first().click();
-      
+
       // Click on map to place two points so all drawing action buttons appear
       await page.waitForTimeout(500);
       await page.locator('.leaflet-container').click({ position: { x: 200, y: 200 }, force: true });
       await page.waitForTimeout(500);
       await page.locator('.leaflet-container').click({ position: { x: 300, y: 200 }, force: true });
-      
+
       const actions = page.locator('.leaflet-draw-actions').first();
       await expect(actions).toBeVisible();
 
       await expect(page).toHaveScreenshot(`drawing-in-progress-ui-${locale}.png`, {
-        mask: [
-          page.locator('.leaflet-control-attribution')
-        ],
+        mask: [page.locator('.leaflet-control-attribution')],
         fullPage: true,
       });
     });
@@ -75,18 +74,14 @@ for (const locale of LOCALES) {
         const latlngs = [
           [41.387, 2.168],
           [41.387, 2.169],
-          [41.388, 2.169]
+          [41.388, 2.169],
         ];
         const layer = (window as any).L.polygon(latlngs);
         (window as any).map.fire('draw:created', { layerType: 'polygon', layer });
       });
 
       await expect(page).toHaveScreenshot(`drawn-polygon-ui-${locale}.png`, {
-        mask: [
-
-          page.locator('.leaflet-tile-pane'),
-          page.locator('.leaflet-control-attribution')
-        ],
+        mask: [page.locator('.leaflet-tile-pane'), page.locator('.leaflet-control-attribution')],
         fullPage: true,
       });
     });
@@ -96,7 +91,7 @@ for (const locale of LOCALES) {
         const latlngs = [
           [41.387, 2.168],
           [41.387, 2.169],
-          [41.388, 2.169]
+          [41.388, 2.169],
         ];
         const layer = (window as any).L.polygon(latlngs);
         (window as any).map.fire('draw:created', { layerType: 'polygon', layer });
@@ -112,11 +107,7 @@ for (const locale of LOCALES) {
       await expect(resultsPanel).toBeVisible({ timeout: 30000 });
 
       await expect(page).toHaveScreenshot(`generated-route-ui-${locale}.png`, {
-        mask: [
-
-          page.locator('.leaflet-tile-pane'),
-          page.locator('.leaflet-control-attribution')
-        ],
+        mask: [page.locator('.leaflet-tile-pane'), page.locator('.leaflet-control-attribution')],
         fullPage: true,
       });
     });

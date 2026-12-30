@@ -7,10 +7,12 @@
 ## 1. Repository & Architecture Overview
 
 ### Current Stack (Web + Backend)
+
 - **Web App (root):** React 19, Vite 8, Tailwind CSS v4, TanStack Router, Zustand, MapLibre GL JS (WebGL2 custom Fog of War shader in `src/map/MapLibreFogLayer.ts`), i18next (`en-US`, `pt-BR`, `es-ES`), IndexedDB (`src/utils/activityStorage.ts`), Vitest (`tests/`).
 - **Backend (`worker/`):** Cloudflare Workers + D1 SQLite (`migrations/`), Overture Maps PMTiles (`/api/roads`, `/api/neighborhoods`), Overpass proxy (`/api/overpass`), Auth (`/api/auth/*`), Activities (`/api/activities`), Coverage (`/api/coverage`).
 
 ### Target Monorepo Layout
+
 Keep the existing root Web + Worker build intact so `.github/workflows/deploy.yml` continues working with zero disruption:
 
 ```text
@@ -56,6 +58,7 @@ rotas/
 ```
 
 ### Global Workspace Rules (All Agents Must Follow)
+
 1. **Never break the existing Web app or CI/CD:** `pnpm run build` and `pnpm run test:run` at the repo root must pass after every phase.
 2. **Localization (`i18n`):** Never hardcode user-visible strings; all copy must exist in `en-US`, `pt-BR`, and `es-ES` using **Sentence case** (only first letter capitalized, plus proper nouns/acronyms like `Rotas`, `Strava`, `GPX`, `GPS`).
 3. **Offline-First:** Live GPS recording, saved activities, and Analytics city boundaries/streets must work 100% offline using local SQLite (`expo-sqlite`) and sync automatically when online.
@@ -72,6 +75,7 @@ rotas/
 **Dependencies:** None (must complete before Phase 2+)
 
 #### Steps
+
 1. **Add Bearer Token Authentication in `worker/auth.ts`:**
    - Update `getAuthenticatedUser(request, db)` to check `Authorization: Bearer <token>` first, falling back to the `rotas_session` cookie (existing web behavior unchanged).
    - Update `/api/auth/login` and `/api/auth/register` responses to also return `{ user, token }` in the JSON body (in addition to `Set-Cookie`) when `X-Rotas-Client: mobile` header is present (or always return `token` over HTTPS).
@@ -93,6 +97,7 @@ rotas/
    - Update root web `src/utils/*` files to re-export from `@rotas/core` so zero web imports break.
 
 #### Success Criteria (Phase 0)
+
 - [ ] `curl -H "Authorization: Bearer <token>" https://<worker>/api/activities` returns `200` with user activities (unit-tested in `tests/auth.test.ts`).
 - [ ] `OPTIONS /api/activities` returns `204` with valid CORS headers.
 - [ ] `packages/core` has zero browser DOM dependencies (`window`, `document`, `localStorage`, `indexedDB`).
@@ -106,6 +111,7 @@ rotas/
 **Dependencies:** Phase 0
 
 #### Steps
+
 1. **Initialize Expo App (`apps/mobile`):**
    - Scaffold Expo (TypeScript) with `expo-router`, `react-native-reanimated`, `react-native-gesture-handler`, `react-native-safe-area-context`, `zustand`, `i18next`, `react-i18next`, `expo-localization`, `expo-secure-store`, `expo-sqlite`, `expo-haptics`, `nativewind` (or StyleSheet matching Rotas design tokens: `#4a6b46` forest green, `#f4f1ea` cream, `#f8f7f5` surface, `rounded-xl`/`rounded-3xl`).
    - Add `"@rotas/core": "workspace:*"` to `apps/mobile/package.json`.
@@ -130,6 +136,7 @@ rotas/
    - Reads `EXPO_PUBLIC_API_BASE_URL` and attaches `Authorization: Bearer <token>` from `expo-secure-store`.
 
 #### Success Criteria (Phase 1)
+
 - [ ] `apps/mobile` typechecks cleanly (`tsc --noEmit`) and starts via `npx expo start`.
 - [ ] 4 native tabs render with localized Sentence-case labels (`en-US`, `pt-BR`, `es-ES`).
 - [ ] Sign-in persists Bearer token in iOS Keychain (`expo-secure-store`) and survives app restart.
@@ -143,6 +150,7 @@ rotas/
 **Dependencies:** Phase 1
 
 #### Steps
+
 1. **Native Vector Map (`apps/mobile/src/map/RotasMap.tsx`):**
    - Integrate `@maplibre/maplibre-react-native` using the shared OpenFreeMap Classic vector style (`@rotas/core`):
      - Zero house numbers (`housenumber` omitted).
@@ -162,8 +170,9 @@ rotas/
    - Native `@gorhom/bottom-sheet` for Draw controls, Gap-Fill (with high-contrast emerald/white rings), A → B Navigate, and unified Route Preview sheet (forest-green **Navigate live** CTA + uniform neutral **Preview**, **GPX**, **Share** buttons).
 
 #### Success Criteria (Phase 2)
+
 - [ ] Map pans/zooms smoothly at 60 fps on physical iPhone with Fog of War enabled and zero visual gaps on walked streets.
-- [ ] Completed city blocks (*quadras*) clear cleanly inside the Skia Fog layer.
+- [ ] Completed city blocks (_quadras_) clear cleanly inside the Skia Fog layer.
 - [ ] User can generate a **Gap-Fill loop**, **Draw Area**, and **A → B Navigate** route on iOS and transition directly into **Navigate live**.
 - [ ] Selected sport (`walk` / `bike`) persists across app restarts.
 
@@ -175,6 +184,7 @@ rotas/
 **Dependencies:** Phase 2
 
 #### Steps
+
 1. **True Locked-Screen Background GPS (`apps/mobile/src/location/backgroundGps.ts`):**
    - Register a background task via `expo-task-manager` + `expo-location` (`Location.startLocationUpdatesAsync`) with:
      - `accuracy: Location.Accuracy.BestForNavigation`
@@ -198,6 +208,7 @@ rotas/
    - **Export GPX (Strava):** calls `@rotas/core` `buildRecordedGpxContent`, writes `.gpx` via `expo-file-system`, and opens native iOS Share Sheet via `expo-sharing` for 1-tap send to Strava.
 
 #### Success Criteria (Phase 3)
+
 - [ ] **15-minute locked-screen field test on physical iPhone:** lock screen, walk 1+ km, unlock — continuous GPS track is recorded with zero gaps and Fog of War is cleared along the entire walk.
 - [ ] Voice turn-by-turn cues speak clearly while the iPhone is locked and playing Spotify/podcasts (ducking audio without stopping playback).
 - [ ] Dynamic Island & Lock Screen Live Activity updates live distance, timer, and next turn cue during recording and terminates cleanly on Stop.
@@ -212,11 +223,12 @@ rotas/
 **Dependencies:** Phase 1, Phase 2
 
 #### Steps
+
 1. **Analytics Screen (`app/(tabs)/analytics.tsx`):**
    - Full-bleed MapLibre map with `place-name` labels hidden and no raw orange GPS paths.
    - Always-visible city boundary polygons + emerald completed streets hydrated instantaneously from SQLite `city_analytics` (works 100% offline).
    - Tapping any city polygon, `%` badge, or list row loads/displays its remaining gray streets and zooms smoothly.
-   - 3-state `@gorhom/bottom-sheet` (`Peek` / `Half` / `Expanded`) with compact KPI strip and Refresh button (using `@rotas/core` city discovery excluding parent comarcas like *Barcelonès*).
+   - 3-state `@gorhom/bottom-sheet` (`Peek` / `Half` / `Expanded`) with compact KPI strip and Refresh button (using `@rotas/core` city discovery excluding parent comarcas like _Barcelonès_).
 2. **Settings Screen (`app/(tabs)/settings.tsx`):**
    - Account sign-in / sign-out + sync status indicator (shows pending offline uploads count).
    - Routing defaults (Walk/Ride, buffer, safety, avoid completed, loop).
@@ -224,6 +236,7 @@ rotas/
    - Language selector (`English`, `Português`, `Español`).
 
 #### Success Criteria (Phase 4)
+
 - [ ] Opening Analytics in Airplane Mode renders cached city boundaries and completed/remaining streets in `< 200 ms`.
 - [ ] Importing a Strava `.zip` or `.gpx` from iOS Files app parses activities, updates Fog of War, and syncs to cloud.
 
@@ -235,6 +248,7 @@ rotas/
 **Dependencies:** Phases 0–4
 
 #### Steps
+
 1. Configure Apple Developer signing (`eas credentials`) and run `eas build --profile preview --platform ios`.
 2. Distribute via **TestFlight** (`eas submit --platform ios`) and run full outdoor QA checklist on physical iPhone.
 3. Prepare App Store Connect metadata:
@@ -243,6 +257,7 @@ rotas/
 4. Build production release (`eas build --profile production --platform ios`) and submit for App Store Review.
 
 #### Success Criteria (Phase 5)
+
 - [ ] Clean iOS `.ipa` builds on EAS with zero native compilation warnings/errors.
 - [ ] TestFlight build installs and passes full outdoor QA checklist (Planner, Live locked-screen recording, Live Activity, Strava GPX export, offline Analytics).
 - [ ] Approved and published on the iOS App Store.
@@ -251,10 +266,10 @@ rotas/
 
 ## 3. Recommended Agent Team Split
 
-| Agent Role | Assigned Phases | Parallelizable With |
-| :--- | :--- | :--- |
-| **Backend & Core Agent** | Phase 0 (`worker/` Bearer auth + CORS, `packages/core`) | Starts first |
-| **Mobile Foundation Agent** | Phase 1 (`apps/mobile` scaffold, Expo Router, SQLite, Auth) | Starts right after Phase 0 |
-| **Mobile Map & Planner Agent** | Phase 2 (MapLibre RN, Skia Fog, Planner sheets) | Runs in parallel with Phase 4 (Settings) |
-| **Native Live & iOS Agent** | Phase 3 (Background GPS, Audio/Voice, `ActivityKit` Live Activity, Strava GPX) | Runs in parallel with Phase 4 (Analytics) |
-| **Release & QA Agent** | Phase 5 (EAS Build, TestFlight, App Store checklist) | Final verification |
+| Agent Role                     | Assigned Phases                                                                | Parallelizable With                       |
+| :----------------------------- | :----------------------------------------------------------------------------- | :---------------------------------------- |
+| **Backend & Core Agent**       | Phase 0 (`worker/` Bearer auth + CORS, `packages/core`)                        | Starts first                              |
+| **Mobile Foundation Agent**    | Phase 1 (`apps/mobile` scaffold, Expo Router, SQLite, Auth)                    | Starts right after Phase 0                |
+| **Mobile Map & Planner Agent** | Phase 2 (MapLibre RN, Skia Fog, Planner sheets)                                | Runs in parallel with Phase 4 (Settings)  |
+| **Native Live & iOS Agent**    | Phase 3 (Background GPS, Audio/Voice, `ActivityKit` Live Activity, Strava GPX) | Runs in parallel with Phase 4 (Analytics) |
+| **Release & QA Agent**         | Phase 5 (EAS Build, TestFlight, App Store checklist)                           | Final verification                        |

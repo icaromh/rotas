@@ -55,7 +55,13 @@ let cachedCloudTile: HTMLCanvasElement | null = null;
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
-  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
   const num = parseInt(full, 16);
   if (Number.isNaN(num)) return [202, 214, 228];
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
@@ -568,10 +574,10 @@ export const FogOverlayLayer = L.Layer.extend({
         if (mask > threshold) {
           // Subtle 2x2 retro purple checkerboard texture (lets unexplored roads show faintly underneath)
           const checker = ((wx & 1) ^ (wy & 1)) === 0;
-          data[idx] = checker ? 52 : 66;     // R (#342754 / #423368)
+          data[idx] = checker ? 52 : 66; // R (#342754 / #423368)
           data[idx + 1] = checker ? 39 : 51; // G
-          data[idx + 2] = checker ? 84 : 104;// B
-          data[idx + 3] = 216;               // ~85% opacity so buildings/roads faintly show through
+          data[idx + 2] = checker ? 84 : 104; // B
+          data[idx + 3] = 216; // ~85% opacity so buildings/roads faintly show through
         } else {
           data[idx + 3] = 0;
         }

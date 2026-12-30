@@ -139,7 +139,7 @@ export function buildGpxContent(path: Point[], routeName = 'Optimized Route'): s
   gpx += '  <trk>\n';
   gpx += `    <name>${escapeXml(routeName)}</name>\n`;
   gpx += '    <trkseg>\n';
-  path.forEach(p => {
+  path.forEach((p) => {
     gpx += `      <trkpt lat="${p.lat}" lon="${p.lng}"></trkpt>\n`;
   });
   gpx += '    </trkseg>\n';
@@ -178,7 +178,7 @@ export interface RecordedTrackPoint {
  */
 export function buildRecordedGpxContent(
   points: RecordedTrackPoint[],
-  options: { name: string; sport: 'walk' | 'bike'; startedAt?: string }
+  options: { name: string; sport: 'walk' | 'bike'; startedAt?: string },
 ): string {
   const startIso =
     options.startedAt ||
@@ -214,7 +214,7 @@ export function buildRecordedGpxContent(
  */
 export async function exportRecordedGpx(
   points: RecordedTrackPoint[],
-  options: { name: string; sport: 'walk' | 'bike'; startedAt?: string }
+  options: { name: string; sport: 'walk' | 'bike'; startedAt?: string },
 ): Promise<void> {
   if (points.length < 2) return;
 

@@ -49,7 +49,7 @@ export interface TimelineSlice {
 export function slicePathAtDistance(
   path: Point[],
   cumulativeKm: number[],
-  distanceKm: number
+  distanceKm: number,
 ): TimelineSlice {
   if (path.length === 0 || cumulativeKm.length !== path.length) {
     return {

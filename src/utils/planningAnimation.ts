@@ -28,8 +28,7 @@ export function pointInPolygon(lat: number, lng: number, polygon: LatLng[]): boo
     const yi = polygon[i].lat;
     const xj = polygon[j].lng;
     const yj = polygon[j].lat;
-    const intersect =
-      yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+    const intersect = yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
     if (intersect) inside = !inside;
   }
   return inside;
@@ -41,7 +40,7 @@ export function pointInPolygon(lat: number, lng: number, polygon: LatLng[]): boo
  */
 export function buildPlanningGraph(
   roadData: { elements?: any[] } | null | undefined,
-  polygon: LatLng[]
+  polygon: LatLng[],
 ): PlanningGraph {
   const segments: StreetSegment[] = [];
   const adj = new Map<number, number[]>();
@@ -100,7 +99,7 @@ export function buildPlanningGraph(
  */
 export function clipHorizontalScanToPolygon(
   polygon: LatLng[],
-  lat: number
+  lat: number,
 ): [[number, number], [number, number]][] {
   if (polygon.length < 3) return [];
   const xs: number[] = [];
@@ -194,7 +193,7 @@ export function createProbeRunners(graph: PlanningGraph, count = 6): ProbeRunner
 export function stepProbeRunners(
   graph: PlanningGraph,
   runners: ProbeRunner[],
-  maxTrailPoints = 10
+  maxTrailPoints = 10,
 ): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
   if (graph.segments.length === 0 || runners.length === 0) {

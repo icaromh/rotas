@@ -33,7 +33,11 @@ import {
   saveCachedCities,
   type CachedCityAnalyticsRow,
 } from '../../src/storage/db';
-import { fetchCloudCoverage, saveCloudCoverage } from '../../src/api/client';
+import {
+  fetchCloudCoverage,
+  fetchCloudGamificationState,
+  saveCloudCoverage,
+} from '../../src/api/client';
 import { API_BASE } from '../../src/api/config';
 import { useMobileStore } from '../../src/store/useMobileStore';
 import { computeProgressStats } from '../../src/utils/achievements';
@@ -390,6 +394,7 @@ export default function AnalyticsScreen() {
   const questXp = useMobileStore((s) => s.questXp);
   const claimedQuests = useMobileStore((s) => s.claimedQuests);
   const claimQuests = useMobileStore((s) => s.claimQuests);
+  const mergeCloudGamification = useMobileStore((s) => s.mergeCloudGamification);
   const livePosition = useMobileStore((s) => s.livePosition);
   const setLivePosition = useMobileStore((s) => s.setLivePosition);
   const lastKnownCenter = useMobileStore((s) => s.lastKnownCenter);
@@ -445,6 +450,19 @@ export default function AnalyticsScreen() {
     });
     return unsub;
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    void fetchCloudGamificationState().then((cloud) => {
+      if (active && cloud) {
+        mergeCloudGamification(cloud);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [user, mergeCloudGamification]);
 
   useEffect(() => {
     let active = true;

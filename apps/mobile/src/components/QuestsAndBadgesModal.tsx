@@ -13,7 +13,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
-import type { LocalActivity } from '@rotas/core';
+import {
+  computeUnifiedXp,
+  MAX_STREAK_FREEZES,
+  resolveLevelFromXp,
+  XP_RATES,
+  type LocalActivity,
+} from '@rotas/core';
 import type { StoredCatEncounterRow } from '../storage/db';
 import { getTierVisuals, type MasteryBadge, type ProgressStats } from '../utils/achievements';
 import type { RecentActivityImpact } from '../utils/cityProgressUpdater';
@@ -22,7 +28,6 @@ import {
   formatQuestProgress,
   formatResetCountdown,
   getQuestPeriodKey,
-  QUEST_XP_PER_LEVEL,
   sortAndFilterBadges,
   type BadgeFilter,
   type QuestItem,
@@ -31,6 +36,7 @@ import {
 import { COLORS, RADIUS } from '../theme/tokens';
 
 type ModalTab = 'daily' | 'weekly' | 'badges';
+type CompanionSheetId = 'cappuccino' | 'limoncello' | 'mystery';
 
 interface QuestsAndBadgesModalProps {
   visible: boolean;
@@ -49,9 +55,10 @@ interface QuestsAndBadgesModalProps {
 const QuestRow: React.FC<{
   quest: QuestItem;
   title: string;
+  description: string;
   claimLabel: string;
   onClaim: () => void;
-}> = ({ quest, title, claimLabel, onClaim }) => {
+}> = ({ quest, title, description, claimLabel, onClaim }) => {
   const isClaimable = quest.status === 'claimable';
   const isClaimed = quest.status === 'claimed';
   const pct = quest.target > 0 ? Math.max(0, Math.min(1, quest.current / quest.target)) : 0;
@@ -77,6 +84,9 @@ const QuestRow: React.FC<{
       <View style={styles.questCenter}>
         <Text style={styles.rowTitle} numberOfLines={1}>
           {title}
+        </Text>
+        <Text style={styles.rowDesc} numberOfLines={2}>
+          {description}
         </Text>
         <View style={styles.thinBarTrack}>
           <View
@@ -121,10 +131,11 @@ const QuestRow: React.FC<{
 const BadgeRow: React.FC<{
   badge: MasteryBadge;
   title: string;
+  description: string;
   tierLabel: string;
   maxLabel: string;
   onPress: () => void;
-}> = ({ badge, title, tierLabel, maxLabel, onPress }) => {
+}> = ({ badge, title, description, tierLabel, maxLabel, onPress }) => {
   const visuals = getTierVisuals(badge.tier);
   const isMaxed = badge.nextThreshold === null;
   const pct = Math.round(badge.progress * 100);
@@ -170,6 +181,10 @@ const BadgeRow: React.FC<{
           </Text>
         </View>
 
+        <Text style={styles.rowDesc} numberOfLines={2}>
+          {description}
+        </Text>
+
         <View style={styles.thinBarTrack}>
           <View
             style={[
@@ -191,6 +206,8 @@ const BadgeRow: React.FC<{
           </Text>
         </View>
       </View>
+
+      <Ionicons name="chevron-forward" size={16} color={COLORS.textTertiary} />
     </Pressable>
   );
 };
@@ -200,13 +217,17 @@ const EncounterCoin: React.FC<{
   count: number;
   rarity: 'normal' | 'rare';
   source: ImageSourcePropType;
-}> = ({ name, count, rarity, source }) => {
+  onPress: () => void;
+}> = ({ name, count, rarity, source, onPress }) => {
   const ringColor = rarity === 'rare' ? COLORS.metalGold : COLORS.metalBronze;
   const innerBg = rarity === 'rare' ? '#FDF5E2' : '#FAF5EB';
   const discovered = count > 0;
 
   return (
-    <View style={styles.coinWrap}>
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.coinWrap, pressed && styles.pressed]}
+    >
       <View style={styles.coinFrame}>
         <View
           style={[
@@ -255,7 +276,7 @@ const EncounterCoin: React.FC<{
       <Text style={styles.coinName} numberOfLines={1}>
         {name}
       </Text>
-    </View>
+    </Pressable>
   );
 };
 
@@ -276,6 +297,8 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
   const [activeTab, setActiveTab] = useState<ModalTab>('daily');
   const [badgeFilter, setBadgeFilter] = useState<BadgeFilter>('all');
   const [nowTick, setNowTick] = useState(() => new Date());
+  const [xpGuideOpen, setXpGuideOpen] = useState(false);
+  const [selectedCompanion, setSelectedCompanion] = useState<CompanionSheetId | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -335,11 +358,37 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
     [progressStats.badges],
   );
 
-  const bonusLevels = Math.floor(questXp / QUEST_XP_PER_LEVEL);
-  const xpInLevel = questXp % QUEST_XP_PER_LEVEL;
-  const effectiveLevel = progressStats.explorerLevel + bonusLevels;
-  const effectiveMaxLevel = Math.max(progressStats.maxExplorerLevel, effectiveLevel);
-  const headerBarPct = Math.round((xpInLevel / QUEST_XP_PER_LEVEL) * 100);
+  const recentNewKmTotal = useMemo(
+    () => recentImpacts.reduce((sum, imp) => sum + Math.max(0, imp.newKm || 0), 0),
+    [recentImpacts],
+  );
+
+  const xpBreakdown = useMemo(
+    () =>
+      computeUnifiedXp({
+        activities,
+        coveredCityMeters: progressStats.coveredCityMeters,
+        recentNewKm: recentNewKmTotal,
+        badges: progressStats.badges,
+        catCounts,
+        questXp,
+      }),
+    [
+      activities,
+      progressStats.coveredCityMeters,
+      recentNewKmTotal,
+      progressStats.badges,
+      catCounts,
+      questXp,
+    ],
+  );
+
+  const levelState = useMemo(() => resolveLevelFromXp(xpBreakdown.totalXp), [xpBreakdown.totalXp]);
+  const headerBarPct = Math.round(levelState.progress * 100);
+  const rankTitle = t(`progression.ranks.${levelState.rank.id}`);
+  const nextRankTitle = levelState.nextRank
+    ? t(`progression.ranks.${levelState.nextRank.id}`)
+    : null;
 
   const handleClaimOne = (quest: QuestItem) => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -364,6 +413,7 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
       key={badge.id}
       badge={badge}
       title={t(`progress.mastery.${badge.id}`)}
+      description={t(`progress.masteryDesc.${badge.id}`)}
       tierLabel={t(`progress.tiers.${badge.tier}`)}
       maxLabel={t('quests.maxTag')}
       onPress={() => {
@@ -392,32 +442,59 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
           </Pressable>
         </View>
 
-        {/* 2. Fixed Global Explorer Level Card (never scrolls) */}
+        {/* 2. Fixed Global Explorer Level Card (tappable for XP Breakdown & Rank Guide) */}
         <View style={styles.topFixedSection}>
-          <View style={styles.explorerBanner}>
+          <Pressable
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setXpGuideOpen(true);
+            }}
+            style={({ pressed }) => [styles.explorerBanner, pressed && styles.pressed]}
+          >
             <View style={styles.explorerBannerTop}>
               <View style={styles.explorerCrest}>
-                <Ionicons name="shield-checkmark" size={18} color={COLORS.rewardGold} />
+                <Ionicons name="shield-checkmark" size={18} color={levelState.rank.accentColor} />
                 <Text style={styles.explorerLevelText} numberOfLines={1}>
-                  {t('progress.explorerLevel', { level: effectiveLevel })}
+                  {rankTitle}
                 </Text>
+                <View style={styles.explorerLvPill}>
+                  <Text style={styles.explorerLvPillText} numberOfLines={1}>
+                    Lv.{levelState.level}
+                  </Text>
+                </View>
               </View>
-              <Text style={styles.explorerSubCount} numberOfLines={1}>
-                {effectiveLevel}/{effectiveMaxLevel}
-              </Text>
+              <View style={styles.explorerInfoHint}>
+                <Text style={styles.explorerSubCount} numberOfLines={1}>
+                  {t('progression.howXpWorksShort')}
+                </Text>
+                <Ionicons name="information-circle-outline" size={15} color={COLORS.textTertiary} />
+              </View>
             </View>
             <View style={styles.explorerBarTrack}>
               <View style={[styles.explorerBarFill, { width: `${headerBarPct}%` }]} />
             </View>
             <View style={styles.explorerXpRow}>
               <Text style={styles.explorerXpText} numberOfLines={1}>
-                {xpInLevel} / {QUEST_XP_PER_LEVEL} XP
+                {levelState.xpInCurrentLevel.toLocaleString()} /{' '}
+                {levelState.xpForNextLevel.toLocaleString()} XP
               </Text>
-              <Text style={styles.explorerNextLvText} numberOfLines={1}>
-                {t('quests.nextLevel', { level: effectiveLevel + 1 })}
-              </Text>
+              <View style={styles.explorerFooterRight}>
+                {progressStats.weeklyStreak.currentWeeks > 0 && (
+                  <Text style={styles.explorerStreakChip} numberOfLines={1}>
+                    {t('progression.weeklyStreakPill', {
+                      weeks: progressStats.weeklyStreak.currentWeeks,
+                    })}
+                    {progressStats.weeklyStreak.freezesAvailable > 0
+                      ? ` · ❄${progressStats.weeklyStreak.freezesAvailable}`
+                      : ''}
+                  </Text>
+                )}
+                <Text style={styles.explorerNextLvText} numberOfLines={1}>
+                  {t('quests.nextLevel', { level: levelState.level + 1 })}
+                </Text>
+              </View>
             </View>
-          </View>
+          </Pressable>
 
           {/* 3. Segmented Tabs (Daily | Weekly | Badges) */}
           <View style={styles.segWrap}>
@@ -506,23 +583,40 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
         <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
           {activeTab === 'badges' ? (
             <>
-              {/* Compact EncounterCoin Strip */}
+              {/* Compact EncounterCoin Strip (tappable for Companion Codex) */}
               <View style={styles.encounterSection}>
-                <Text style={styles.eyebrow}>{t('quests.catEncounters')}</Text>
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={styles.eyebrow}>{t('quests.catEncounters')}</Text>
+                  <Text style={styles.eyebrowHint}>{t('encounters.tapToInspect')}</Text>
+                </View>
                 <View style={styles.encounterRow}>
                   <EncounterCoin
                     name="Cappuccino"
                     count={catCounts.cappuccino}
                     rarity="normal"
                     source={require('../../assets/mascot/splash-mascot.png')}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setSelectedCompanion('cappuccino');
+                    }}
                   />
                   <EncounterCoin
                     name="Limoncello"
                     count={catCounts.limoncello}
                     rarity="rare"
                     source={require('../../assets/mascot/limoncello.png')}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setSelectedCompanion('limoncello');
+                    }}
                   />
-                  <View style={styles.coinWrap}>
+                  <Pressable
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setSelectedCompanion('mystery');
+                    }}
+                    style={({ pressed }) => [styles.coinWrap, pressed && styles.pressed]}
+                  >
                     <View style={styles.coinFrame}>
                       <View style={styles.coinEmptySlot}>
                         <Ionicons name="paw-outline" size={20} color={COLORS.textTertiary} />
@@ -531,7 +625,7 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
                     <Text style={styles.coinNameMuted} numberOfLines={1}>
                       {t('quests.discoverMore')}
                     </Text>
-                  </View>
+                  </Pressable>
                 </View>
               </View>
 
@@ -566,6 +660,7 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
                   key={quest.id}
                   quest={quest}
                   title={t(quest.titleKey)}
+                  description={t(quest.descKey)}
                   claimLabel={t('quests.claim')}
                   onClaim={() => handleClaimOne(quest)}
                 />
@@ -573,6 +668,243 @@ export const QuestsAndBadgesModal: React.FC<QuestsAndBadgesModalProps> = ({
             </View>
           )}
         </ScrollView>
+
+        {/* Explorer Rank & XP Breakdown Sheet */}
+        <Modal
+          visible={xpGuideOpen}
+          animationType="slide"
+          presentationStyle="pageSheet"
+          onRequestClose={() => setXpGuideOpen(false)}
+        >
+          <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+            <View style={styles.header}>
+              <Text style={styles.headerTitle} numberOfLines={1}>
+                {t('progression.xpGuideTitle')}
+              </Text>
+              <Pressable onPress={() => setXpGuideOpen(false)} style={styles.closeBtn} hitSlop={8}>
+                <Ionicons name="close" size={18} color={COLORS.textPrimary} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={styles.guideContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {/* Current Rank Hero */}
+              <View style={styles.explorerBanner}>
+                <View style={styles.explorerBannerTop}>
+                  <View style={styles.explorerCrest}>
+                    <Ionicons
+                      name="shield-checkmark"
+                      size={20}
+                      color={levelState.rank.accentColor}
+                    />
+                    <Text style={styles.explorerLevelText}>{rankTitle}</Text>
+                  </View>
+                  <View style={styles.explorerLvPill}>
+                    <Text style={styles.explorerLvPillText}>Lv.{levelState.level}</Text>
+                  </View>
+                </View>
+                <Text style={styles.guideTotalXp}>
+                  {t('progression.totalXpLabel', {
+                    xp: xpBreakdown.totalXp.toLocaleString(),
+                  })}
+                </Text>
+                <View style={styles.explorerBarTrack}>
+                  <View style={[styles.explorerBarFill, { width: `${headerBarPct}%` }]} />
+                </View>
+                <View style={styles.explorerXpRow}>
+                  <Text style={styles.explorerXpText}>
+                    {levelState.xpInCurrentLevel.toLocaleString()} /{' '}
+                    {levelState.xpForNextLevel.toLocaleString()} XP
+                  </Text>
+                  {nextRankTitle && levelState.nextRank ? (
+                    <Text style={styles.explorerNextLvText}>
+                      {t('progression.nextRankAt', {
+                        rank: nextRankTitle,
+                        level: levelState.nextRank.minLevel,
+                      })}
+                    </Text>
+                  ) : (
+                    <Text style={styles.explorerNextLvText}>{t('progression.maxRankReached')}</Text>
+                  )}
+                </View>
+              </View>
+
+              {/* Your XP Breakdown */}
+              <View style={styles.guideCard}>
+                <Text style={styles.eyebrow}>{t('progression.yourBreakdown')}</Text>
+                {[
+                  {
+                    icon: 'compass-outline' as const,
+                    label: t('progression.sources.newStreets'),
+                    rate: t('progression.rates.newStreets', { xp: XP_RATES.newStreetPerKm }),
+                    value: xpBreakdown.newStreetsXp,
+                  },
+                  {
+                    icon: 'ribbon-outline' as const,
+                    label: t('progression.sources.mastery'),
+                    rate: t('progression.rates.mastery'),
+                    value: xpBreakdown.masteryXp,
+                  },
+                  {
+                    icon: 'checkmark-done-outline' as const,
+                    label: t('progression.sources.quests'),
+                    rate: t('progression.rates.quests'),
+                    value: xpBreakdown.questsXp,
+                  },
+                  {
+                    icon: 'paw-outline' as const,
+                    label: t('progression.sources.encounters'),
+                    rate: t('progression.rates.encounters', {
+                      daily: XP_RATES.catCappuccino,
+                      rare: XP_RATES.catLimoncello,
+                    }),
+                    value: xpBreakdown.encountersXp,
+                  },
+                  {
+                    icon: 'footsteps-outline' as const,
+                    label: t('progression.sources.distance'),
+                    rate: t('progression.rates.distance', { xp: XP_RATES.distancePerKm }),
+                    value: xpBreakdown.distanceXp,
+                  },
+                ].map((row) => (
+                  <View key={row.label} style={styles.breakdownRow}>
+                    <View style={styles.breakdownIcon}>
+                      <Ionicons name={row.icon} size={17} color={COLORS.brandPrimary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.breakdownTitle}>{row.label}</Text>
+                      <Text style={styles.rowDesc}>{row.rate}</Text>
+                    </View>
+                    <Text style={styles.breakdownValue}>+{row.value.toLocaleString()} XP</Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* Weekly Streak & Streak Freezes */}
+              <View style={styles.guideCard}>
+                <Text style={styles.eyebrow}>{t('progression.weeklyStreakTitle')}</Text>
+                <View style={styles.streakSummaryRow}>
+                  <View style={styles.streakStatBox}>
+                    <Text style={styles.streakStatNum}>
+                      {progressStats.weeklyStreak.currentWeeks}
+                    </Text>
+                    <Text style={styles.rowDesc}>{t('progression.currentWeeks')}</Text>
+                  </View>
+                  <View style={styles.streakStatBox}>
+                    <Text style={styles.streakStatNum}>
+                      {progressStats.weeklyStreak.longestWeeks}
+                    </Text>
+                    <Text style={styles.rowDesc}>{t('progression.bestWeeks')}</Text>
+                  </View>
+                  <View style={styles.streakStatBox}>
+                    <Text style={styles.streakStatNum}>
+                      {progressStats.weeklyStreak.freezesAvailable}/{MAX_STREAK_FREEZES}
+                    </Text>
+                    <Text style={styles.rowDesc}>{t('progression.streakFreezes')}</Text>
+                  </View>
+                </View>
+                <Text style={styles.rowDesc}>{t('progression.weeklyStreakExplain')}</Text>
+              </View>
+            </ScrollView>
+          </SafeAreaView>
+        </Modal>
+
+        {/* Companion Codex Sheet */}
+        <Modal
+          visible={selectedCompanion !== null}
+          animationType="slide"
+          presentationStyle="pageSheet"
+          onRequestClose={() => setSelectedCompanion(null)}
+        >
+          <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+            <View style={styles.header}>
+              <Text style={styles.headerTitle} numberOfLines={1}>
+                {selectedCompanion === 'cappuccino'
+                  ? 'Cappuccino'
+                  : selectedCompanion === 'limoncello'
+                    ? 'Limoncello'
+                    : t('quests.discoverMore')}
+              </Text>
+              <Pressable
+                onPress={() => setSelectedCompanion(null)}
+                style={styles.closeBtn}
+                hitSlop={8}
+              >
+                <Ionicons name="close" size={18} color={COLORS.textPrimary} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              contentContainerStyle={styles.guideContent}
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.companionHero}>
+                {selectedCompanion === 'mystery' ? (
+                  <View style={styles.companionMysteryCircle}>
+                    <Ionicons name="paw-outline" size={48} color={COLORS.textTertiary} />
+                  </View>
+                ) : (
+                  <Image
+                    source={
+                      selectedCompanion === 'limoncello'
+                        ? require('../../assets/mascot/limoncello.png')
+                        : require('../../assets/mascot/splash-mascot.png')
+                    }
+                    style={styles.companionArt}
+                    resizeMode="contain"
+                  />
+                )}
+                <View style={styles.companionBadgeRow}>
+                  <View style={styles.xpPill}>
+                    <Text style={styles.xpPillText}>
+                      {selectedCompanion === 'limoncello'
+                        ? t('encounters.rareBadge')
+                        : selectedCompanion === 'cappuccino'
+                          ? t('encounters.dailyBadge')
+                          : t('encounters.comingSoonBadge')}
+                    </Text>
+                  </View>
+                  {selectedCompanion !== 'mystery' && (
+                    <View style={styles.companionCountBadge}>
+                      <Text style={styles.companionCountText}>
+                        {t('encounters.collectedCount', {
+                          count:
+                            selectedCompanion === 'limoncello'
+                              ? catCounts.limoncello
+                              : catCounts.cappuccino,
+                        })}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </View>
+
+              <View style={styles.guideCard}>
+                <Text style={styles.eyebrow}>{t('encounters.storyHeading')}</Text>
+                <Text style={styles.companionBody}>
+                  {selectedCompanion === 'limoncello'
+                    ? t('encounters.codex.limoncelloBio')
+                    : selectedCompanion === 'cappuccino'
+                      ? t('encounters.codex.cappuccinoBio')
+                      : t('encounters.codex.mysteryBio')}
+                </Text>
+              </View>
+
+              <View style={styles.guideCard}>
+                <Text style={styles.eyebrow}>{t('encounters.howToFindHeading')}</Text>
+                <Text style={styles.companionBody}>
+                  {selectedCompanion === 'limoncello'
+                    ? t('encounters.codex.limoncelloHow', { xp: XP_RATES.catLimoncello })
+                    : selectedCompanion === 'cappuccino'
+                      ? t('encounters.codex.cappuccinoHow', { xp: XP_RATES.catCappuccino })
+                      : t('encounters.codex.mysteryHow')}
+                </Text>
+              </View>
+            </ScrollView>
+          </SafeAreaView>
+        </Modal>
       </SafeAreaView>
     </Modal>
   );
@@ -637,6 +969,34 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: COLORS.textInverse,
+  },
+  explorerLvPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  explorerLvPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.rewardGold,
+    fontVariant: ['tabular-nums'],
+  },
+  explorerInfoHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  explorerFooterRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  explorerStreakChip: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#FDE68A',
+    fontVariant: ['tabular-nums'],
   },
   explorerSubCount: {
     fontSize: 12,
@@ -812,6 +1172,126 @@ const styles = StyleSheet.create({
   rowTitle: {
     fontSize: 15,
     fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  rowDesc: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '400',
+    color: COLORS.textSecondary,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  eyebrowHint: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: COLORS.textTertiary,
+  },
+  guideContent: {
+    padding: 16,
+    gap: 14,
+    paddingBottom: 40,
+  },
+  guideTotalXp: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textTertiary,
+    fontVariant: ['tabular-nums'],
+  },
+  guideCard: {
+    backgroundColor: COLORS.bgSurface,
+    borderRadius: RADIUS.card,
+    padding: 14,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+  },
+  breakdownRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  breakdownIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.bgIconNeutral,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  breakdownTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  breakdownValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.brandPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  streakSummaryRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  streakStatBox: {
+    flex: 1,
+    backgroundColor: COLORS.bgCanvas,
+    borderRadius: RADIUS.row,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    gap: 2,
+  },
+  streakStatNum: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  companionHero: {
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 8,
+  },
+  companionArt: {
+    width: 148,
+    height: 148,
+  },
+  companionMysteryCircle: {
+    width: 124,
+    height: 124,
+    borderRadius: 62,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: COLORS.borderSubtle,
+    backgroundColor: COLORS.bgSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  companionBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  companionCountBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.bgSurfaceMuted,
+  },
+  companionCountText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  companionBody: {
+    fontSize: 14,
+    lineHeight: 20,
     color: COLORS.textPrimary,
   },
   rowTitleLocked: {

@@ -17,12 +17,14 @@
 ## Engineering Guides & Critical Guardrails
 
 Before working on mobile iOS, maps/Skia, React hooks, mascot assets, or UI copy, read the detailed guides:
+
 - `docs/AGENT_GUIDE_MOBILE_IOS.md` — Expo SDK 58 / iOS Release builds under pnpm, native 120 Hz Fog of War tiles (`RotasFogTiles`), MapLibre Fabric layering, Overture Maps + contract tests, auth persistence, and deploying to `IcoPhone`.
 - `docs/AGENT_GUIDE_NATIVE_UI_AND_STYLE.md` — Native-first iOS UI rules (no fake drag handles/JS mimics), Liquid Glass `NativeTabs` & `GlassSurface` safe insets, contrast over Fog of War, and brand design tokens.
 - `docs/AGENT_GUIDE_CODE_QUALITY_AND_UX.md` — `oxlint`/`oxfmt` pre-commit checks, `useEffect` safety rules, Sentence Case copy, async button feedback, Fog of War hierarchy, Live/Record, and Analytics standards.
 - `docs/AGENT_GUIDE_MASCOT.md` — Visual Bible, prompt templates, React Native/Expo animation specs, and QA checklist for the official rotas.cc Siamese cat mascot.
 
 Top non-negotiable gotchas:
+
 - **Native-first UI (no fake affordances):** Always prefer real native iOS components (`NativeTabs`, `GlassView`, native `Modal` sheets with `KeyboardAvoidingView`, `Share`, `Alert`, `Haptics`) over custom JS mimics — never render a non-draggable grabber handle on a fixed bottom container.
 - **Liquid Glass tab bar & keyboard insets:** Set `paddingBottom: 120` on scrollable tab screens (`Settings`, `Analytics`) so content clears the floating `NativeTabs` bar, position map docks at `bottom: 98`, and wrap every modal with a `TextInput` in `KeyboardAvoidingView` + `ScrollView`.
 - **Singleton `RotasFogTiles` guard:** Never call `setFogActivities` / `setFogLiveState` from a `<RotasMap>` where `!fogEnabled || isAnalyticsMode` (or Analytics's `activities=[]` wipes historical fog during Live recording), and use a unique `fogGen` source/layer ID on `RasterSource` updates.

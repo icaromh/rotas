@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { haversineMeters, type LocalActivity } from '@rotas/core';
-import type { AuthUser } from '../api/client';
+import type { AuthUser, CloudGamificationState } from '../api/client';
+import { saveCloudGamificationState } from '../api/client';
 import { savePref, type StoredCatEncounterRow } from '../storage/db';
 
 export interface ActiveLiveRoute {
@@ -146,6 +147,7 @@ interface MobileStore {
   setCatEncounters: (encounters: StoredCatEncounterRow[]) => void;
   addCatEncounter: (encounter: StoredCatEncounterRow) => void;
   claimQuests: (periodKey: string, items: Array<{ id: string; rewardXp: number }>) => void;
+  mergeCloudGamification: (cloud: CloudGamificationState) => void;
   setPendingSyncCount: (count: number) => void;
   setLastCloudSyncAt: (iso: string | null) => void;
   setStravaBackfill: (patch: Partial<StravaBackfillState>) => void;
@@ -431,7 +433,30 @@ export const useMobileStore = create<MobileStore>((set) => ({
       const nextXp = s.questXp + gainedXp;
       void savePref('questXp', String(nextXp)).catch(() => {});
       void savePref('claimedQuests', JSON.stringify(nextMap)).catch(() => {});
+      if (s.user) {
+        void saveCloudGamificationState({
+          questXp: nextXp,
+          claimedQuests: nextMap,
+          streakFreezes: 0,
+        }).catch(() => {});
+      }
       return { questXp: nextXp, claimedQuests: nextMap };
+    }),
+  mergeCloudGamification: (cloud) =>
+    set((s) => {
+      const mergedXp = Math.max(s.questXp, Math.max(0, Math.floor(cloud.questXp || 0)));
+      const keys = Array.from(
+        new Set([...Object.keys(s.claimedQuests), ...Object.keys(cloud.claimedQuests || {})]),
+      ).sort();
+      const mergedClaimed: Record<string, string[]> = {};
+      for (const k of keys.slice(-8)) {
+        mergedClaimed[k] = Array.from(
+          new Set([...(s.claimedQuests[k] ?? []), ...(cloud.claimedQuests?.[k] ?? [])]),
+        );
+      }
+      void savePref('questXp', String(mergedXp)).catch(() => {});
+      void savePref('claimedQuests', JSON.stringify(mergedClaimed)).catch(() => {});
+      return { questXp: mergedXp, claimedQuests: mergedClaimed };
     }),
   setPendingSyncCount: (pendingSyncCount) => set({ pendingSyncCount }),
   setLastCloudSyncAt: (lastCloudSyncAt) => {

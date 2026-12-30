@@ -5,11 +5,11 @@
   <p><strong>Explore Every Inch.</strong></p>
   <p>Draw any area on the map and get a perfectly optimised GPX track that covers every single street inside it — ready to ride or run.</p>
 
-  ![Version](https://img.shields.io/badge/version-1.12.1-4a6b46?style=flat-square)
-  ![React](https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react&logoColor=white)
-  ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6?style=flat-square&logo=typescript&logoColor=white)
-  ![PWA](https://img.shields.io/badge/PWA-ready-5a0fc8?style=flat-square&logo=pwa&logoColor=white)
-  ![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.12.1-4a6b46?style=flat-square)
+![React](https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6?style=flat-square&logo=typescript&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-ready-5a0fc8?style=flat-square&logo=pwa&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)
 </div>
 
 ---
@@ -28,18 +28,18 @@ It's built for runners, cyclists, and anyone who wants to systematically explore
 
 ## Features
 
-| Feature | Description |
-|---|---|
-| 🖊️ **Draw or Pick** | Freehand polygon drawing *or* one-click neighbourhood picker powered by OSM administrative boundaries |
+| Feature                      | Description                                                                                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🖊️ **Draw or Pick**          | Freehand polygon drawing _or_ one-click neighbourhood picker powered by OSM administrative boundaries                                           |
 | 🧮 **Eulerian Optimisation** | Solves the [Mixed Chinese Postman Problem](https://en.wikipedia.org/wiki/Route_inspection_problem) to find the shortest path through every edge |
-| 🚴 **Sport Modes** | Cycling and Walking, each with accurate speed/pace estimates |
-| 🗺️ **Animated Preview** | Watch the route animate step-by-step directly on the map |
-| 📤 **GPX Export** | One-click export compatible with Garmin, Wahoo, Komoot, Strava, etc. |
-| 🔗 **Share via URL** | Compressed, shareable links that reconstruct the full route in any browser |
-| 🌍 **i18n** | Full localisation in English, Portuguese (pt-BR) and Spanish (es-ES) with automatic browser language detection |
-| ⚡ **PWA** | Installable, offline-capable Progressive Web App |
-| 🔒 **Safety Preference** | Cyclists can restrict the query to safer roads or dedicated cycling infrastructure |
-| 📏 **Buffer Expansion** | Configurable polygon expansion (0–100 m) to capture streets at the boundary |
+| 🚴 **Sport Modes**           | Cycling and Walking, each with accurate speed/pace estimates                                                                                    |
+| 🗺️ **Animated Preview**      | Watch the route animate step-by-step directly on the map                                                                                        |
+| 📤 **GPX Export**            | One-click export compatible with Garmin, Wahoo, Komoot, Strava, etc.                                                                            |
+| 🔗 **Share via URL**         | Compressed, shareable links that reconstruct the full route in any browser                                                                      |
+| 🌍 **i18n**                  | Full localisation in English, Portuguese (pt-BR) and Spanish (es-ES) with automatic browser language detection                                  |
+| ⚡ **PWA**                   | Installable, offline-capable Progressive Web App                                                                                                |
+| 🔒 **Safety Preference**     | Cyclists can restrict the query to safer roads or dedicated cycling infrastructure                                                              |
+| 📏 **Buffer Expansion**      | Configurable polygon expansion (0–100 m) to capture streets at the boundary                                                                     |
 
 ---
 
@@ -70,44 +70,48 @@ React UI renders polyline + sidebar stats
 ## Technology Stack
 
 ### Frontend
-| Library | Role |
-|---|---|
-| **React 19** | Component UI |
-| **TypeScript 6** | Type safety (`strict: true`) |
-| **Vite 8** | Build tool & dev server |
-| **TailwindCSS 4** | Styling |
-| **Zustand** | Global state (sport mode, preferences) |
+
+| Library             | Role                                                |
+| ------------------- | --------------------------------------------------- |
+| **React 19**        | Component UI                                        |
+| **TypeScript 6**    | Type safety (`strict: true`)                        |
+| **Vite 8**          | Build tool & dev server                             |
+| **TailwindCSS 4**   | Styling                                             |
+| **Zustand**         | Global state (sport mode, preferences)              |
 | **TanStack Router** | File-based routing with Zod-validated search params |
-| **TanStack Query** | Network layer for Overpass API calls |
-| **react-i18next** | Internationalisation |
+| **TanStack Query**  | Network layer for Overpass API calls                |
+| **react-i18next**   | Internationalisation                                |
 
 ### Map & Geo
-| Library | Role |
-|---|---|
-| **Leaflet** | Interactive map |
-| **leaflet-draw** | Polygon drawing tools |
-| **OpenStreetMap / Overpass API** | Road network data |
-| **osmtogeojson** | Converts OSM relations to GeoJSON |
-| **@mapbox/polyline** | GPS path encoding |
-| **lz-string** | URL compression |
+
+| Library                          | Role                              |
+| -------------------------------- | --------------------------------- |
+| **Leaflet**                      | Interactive map                   |
+| **leaflet-draw**                 | Polygon drawing tools             |
+| **OpenStreetMap / Overpass API** | Road network data                 |
+| **osmtogeojson**                 | Converts OSM relations to GeoJSON |
+| **@mapbox/polyline**             | GPS path encoding                 |
+| **lz-string**                    | URL compression                   |
 
 ### Algorithms
-| Algorithm | Purpose |
-|---|---|
-| **Tarjan SCC** (iterative) | Finds the largest connected component |
-| **Mixed Chinese Postman / LP Solver** | Minimises edge repetition |
-| **Dijkstra heuristic** | OOM-safe fallback for large graphs |
-| **Hierholzer's** | Builds the final Eulerian circuit |
+
+| Algorithm                             | Purpose                               |
+| ------------------------------------- | ------------------------------------- |
+| **Tarjan SCC** (iterative)            | Finds the largest connected component |
+| **Mixed Chinese Postman / LP Solver** | Minimises edge repetition             |
+| **Dijkstra heuristic**                | OOM-safe fallback for large graphs    |
+| **Hierholzer's**                      | Builds the final Eulerian circuit     |
 
 ### Infrastructure
-| Tool | Role |
-|---|---|
-| **Cloudflare Workers + Static Assets** | Single deployment serving both the React SPA and `/api/overpass` |
-| **Cloudflare Cache API** | Edge caching + per-endpoint timeouts & fallback for Overpass |
-| **IndexedDB** | Local-first browser storage for imported GPX / TCX / GeoJSON / Strava ZIP activities |
-| **Playwright** | E2E tests + visual regression |
-| **Vitest** | Unit & component tests |
-| **vite-plugin-pwa / Workbox** | Service worker & offline support |
+
+| Tool                                   | Role                                                                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Cloudflare Workers + Static Assets** | Single deployment serving both the React SPA and `/api/overpass`                     |
+| **Cloudflare Cache API**               | Edge caching + per-endpoint timeouts & fallback for Overpass                         |
+| **IndexedDB**                          | Local-first browser storage for imported GPX / TCX / GeoJSON / Strava ZIP activities |
+| **Playwright**                         | E2E tests + visual regression                                                        |
+| **Vitest**                             | Unit & component tests                                                               |
+| **vite-plugin-pwa / Workbox**          | Service worker & offline support                                                     |
 
 ---
 
@@ -132,6 +136,7 @@ src/
 ## Getting Started
 
 ### Prerequisites
+
 - Node.js ≥ 20
 - pnpm ≥ 11
 

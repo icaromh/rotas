@@ -16,7 +16,7 @@ import { encodeRoute, decodeRoute } from '../src/utils/routeSharing';
 
 describe('Route Sharing Utility', () => {
   const samplePath = [
-    { lat: -23.55052, lng: -46.63330 }, // São Paulo
+    { lat: -23.55052, lng: -46.6333 }, // São Paulo
     { lat: -22.90684, lng: -43.17289 }, // Rio de Janeiro
     { lat: -19.91668, lng: -43.93449 }, // Belo Horizonte
   ];

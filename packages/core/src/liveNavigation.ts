@@ -49,7 +49,7 @@ export function computeLiveNavStatus(
   position: LatLng,
   path: LatLng[],
   precomputedCues?: GpxWaypoint[],
-  lastProgressIdx?: number
+  lastProgressIdx?: number,
 ): LiveNavStatus | null {
   if (path.length < 2) return null;
 

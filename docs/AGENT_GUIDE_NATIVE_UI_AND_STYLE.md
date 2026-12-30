@@ -8,14 +8,14 @@ Design system, native iOS platform rules, and visual consistency standards for *
 
 When building iOS UI in React Native / Expo, **always use real native platform components and real gestures first** rather than custom JavaScript approximations:
 
-| UI Pattern | Use This (Native-First) | Avoid This (Custom JS Mimic) |
-| --- | --- | --- |
-| **Bottom Tab Bar** | `NativeTabs` from `expo-router/native-tabs` with native **SF Symbols** (`sf={{ default, selected }}`) and native `.Badge` | Custom absolute-positioned JS tab bars |
-| **Floating Map Controls & Popovers** | `GlassSurface` / `GlassStack` (`expo-glass-effect` `GlassView` + `GlassContainer`) with `isInteractive` | Plain opaque `View` buttons or hand-rolled blur hacks |
-| **Draggable Bottom Sheets** | Real native sheets (`Modal presentationStyle="pageSheet"` / `formSheet`, native detent sheets, or `react-native-gesture-handler` pan-driven sheets) | **Never** render a decorative grabber pill (`handle`) on a fixed `position: 'absolute'` `View` that cannot actually be dragged (e.g., an immovable sheet in Analytics) |
-| **Modals with Text Inputs** | Native `Modal` + `KeyboardAvoidingView` (`behavior={Platform.OS === 'ios' ? 'padding' : 'height'}`) + `ScrollView keyboardShouldPersistTaps="handled"` | Bare `Modal` + `View` where the iOS keyboard covers inputs and action buttons |
-| **Toggles, Alerts, Sharing, Haptics** | Native `Switch`, `Alert.alert`, `Share.share`, `expo-haptics` | Custom JS toggle switches or fake share dialogs |
-| **Live Recording Status** | Native iOS Live Activities & Dynamic Island (`expo-widgets` + `@expo/ui/swift-ui`) | Polling-only in-app banners |
+| UI Pattern                            | Use This (Native-First)                                                                                                                                | Avoid This (Custom JS Mimic)                                                                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bottom Tab Bar**                    | `NativeTabs` from `expo-router/native-tabs` with native **SF Symbols** (`sf={{ default, selected }}`) and native `.Badge`                              | Custom absolute-positioned JS tab bars                                                                                                                                 |
+| **Floating Map Controls & Popovers**  | `GlassSurface` / `GlassStack` (`expo-glass-effect` `GlassView` + `GlassContainer`) with `isInteractive`                                                | Plain opaque `View` buttons or hand-rolled blur hacks                                                                                                                  |
+| **Draggable Bottom Sheets**           | Real native sheets (`Modal presentationStyle="pageSheet"` / `formSheet`, native detent sheets, or `react-native-gesture-handler` pan-driven sheets)    | **Never** render a decorative grabber pill (`handle`) on a fixed `position: 'absolute'` `View` that cannot actually be dragged (e.g., an immovable sheet in Analytics) |
+| **Modals with Text Inputs**           | Native `Modal` + `KeyboardAvoidingView` (`behavior={Platform.OS === 'ios' ? 'padding' : 'height'}`) + `ScrollView keyboardShouldPersistTaps="handled"` | Bare `Modal` + `View` where the iOS keyboard covers inputs and action buttons                                                                                          |
+| **Toggles, Alerts, Sharing, Haptics** | Native `Switch`, `Alert.alert`, `Share.share`, `expo-haptics`                                                                                          | Custom JS toggle switches or fake share dialogs                                                                                                                        |
+| **Live Recording Status**             | Native iOS Live Activities & Dynamic Island (`expo-widgets` + `@expo/ui/swift-ui`)                                                                     | Polling-only in-app banners                                                                                                                                            |
 
 > **Rule of thumb:** If a visual affordance implies an interaction (like a sheet grabber handle, a chevron, or a pill button), it **must** perform that real interaction with native physics — otherwise remove the affordance or replace the container with a real native component.
 
@@ -53,6 +53,7 @@ Maps with Fog of War enabled have a deep slate-blue cloud layer (`rgba(26, 38, 5
 Keep every mobile screen visually cohesive around the warm outdoor editorial palette:
 
 ### Colors
+
 - **Surface / Card Background:** `#f6f4ee` (warm cream)
 - **Secondary Surface / Inactive Chip:** `#eae6dc` (warm sand)
 - **Elevated Input / Active Switch Cell:** `#ffffff`
@@ -64,12 +65,14 @@ Keep every mobile screen visually cohesive around the warm outdoor editorial pal
 - **Navigation Route Line:** `#2563eb` (Waze-width royal blue with white casing and directional `▲` arrows)
 
 ### Shapes & Layout
+
 - **Floating Bottom Cards:** `borderRadius: 26`, horizontal margin `14`, soft shadow (`shadowOpacity: 0.14`, `shadowRadius: 16`).
 - **Primary Action Buttons:** Full pill (`borderRadius: 999`, `height: 48–52`).
 - **Floating Map Buttons:** `46×46` circles (`borderRadius: 23`) grouped inside `<GlassStack spacing={10}>`.
 - **Mode & Distance Chips:** Full pill (`borderRadius: 999`, `height: 36`).
 
 ### Typography & Copy
+
 - **Sentence case everywhere:** Only capitalize the first word and proper nouns (e.g., `"Recording paused"`, `"Enter destination"`, `"Route to here"`). Never Title Case.
 - **Tabular figures for metrics:** Always set `fontVariant: ['tabular-nums']` on live timers, distances, speeds, and pace counters so digits never jitter horizontally.
 - **Zero hardcoded copy:** Every visible string must use `react-i18next` and exist in all three locales (`en-US.json`, `pt-BR.json`, `es-ES.json`) in both `src/i18n/locales/` and `packages/core/src/locales/`.

@@ -72,6 +72,6 @@ describe('RPG Mastery Level System', () => {
 
     const ups = diffMasteryLevelUps(before, after, '29 Dec');
     expect(ups.some((u) => u.id === 'distance' && u.level === 2)).toBe(true);
-    expect(ups.some((u) => u.id === 'city_mastery' && u.level === 2)).toBe(true); // 8% -> 12% crosses 10%
+    expect(ups.some((u) => u.id === 'city_mastery' && u.level === 4)).toBe(true); // 8% (Lv.3) -> 12% (Lv.4, crosses 10%)
   });
 });

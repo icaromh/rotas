@@ -5,6 +5,7 @@ import {
   FlatList,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -20,6 +21,7 @@ import {
   type MasteryBadge,
   type MasteryLevelUp,
   type MasteryTier,
+  type MasteryTierMilestone,
   type MasteryTrackId,
   type MasteryIconName,
 } from '../utils/achievements';
@@ -36,6 +38,8 @@ export interface CelebrationSlide {
   progress?: number;
   currentText?: string;
   targetText?: string;
+  nextLevelXpBonus?: number;
+  tierMilestones?: MasteryTierMilestone[];
 }
 
 export function masteryBadgesToSlides(badges: MasteryBadge[]): CelebrationSlide[] {
@@ -50,6 +54,8 @@ export function masteryBadgesToSlides(badges: MasteryBadge[]): CelebrationSlide[
     progress: b.progress,
     currentText: b.currentText,
     targetText: b.targetText,
+    nextLevelXpBonus: b.nextLevelXpBonus,
+    tierMilestones: b.tierMilestones,
   }));
 }
 
@@ -183,11 +189,16 @@ export const BadgeCelebrationModal: React.FC<BadgeCelebrationModalProps> = ({
             const isMax = item.maxLevel != null && item.level >= item.maxLevel;
 
             return (
-              <View style={[styles.slide, { width: SCREEN_W }]}>
+              <ScrollView
+                style={{ width: SCREEN_W }}
+                contentContainerStyle={[styles.slide, !item.isNewUnlock && styles.slideInspect]}
+                showsVerticalScrollIndicator={false}
+              >
                 {/* Sunburst glow + metallic emblem */}
                 <Animated.View
                   style={[
                     styles.emblemStage,
+                    !item.isNewUnlock && styles.emblemStageCompact,
                     {
                       opacity: glowAnim,
                       transform: [{ scale: scaleAnim }],
@@ -265,7 +276,7 @@ export const BadgeCelebrationModal: React.FC<BadgeCelebrationModalProps> = ({
 
                 <Text style={[styles.tierCaption, { color: visuals.accent }]}>{tierLabel}</Text>
 
-                {/* Celebratory subtitle or progress bar */}
+                {/* Celebratory subtitle or detailed inspection card + tier roadmap */}
                 {item.isNewUnlock ? (
                   <>
                     <Text style={styles.congratsText}>
@@ -279,17 +290,34 @@ export const BadgeCelebrationModal: React.FC<BadgeCelebrationModalProps> = ({
                   </>
                 ) : (
                   <View style={styles.inspectBox}>
+                    <Text style={styles.loreText}>{t(`progress.masteryLore.${item.id}`)}</Text>
+
+                    <View style={styles.detailCard}>
+                      <Text style={styles.detailText}>
+                        {t(`progress.masteryDetail.${item.id}`)}
+                      </Text>
+                    </View>
+
                     {isMax ? (
                       <Text style={styles.congratsText}>{t('progress.maxLevel')}</Text>
                     ) : (
-                      <>
-                        <Text style={styles.inspectText}>
-                          {t('progress.inspectNext', {
-                            current: item.currentText ?? '',
-                            target: item.targetText ?? '',
-                            nextLevel: item.level + 1,
-                          })}
-                        </Text>
+                      <View style={styles.progressSection}>
+                        <View style={styles.progressLabelRow}>
+                          <Text style={styles.inspectText}>
+                            {t('progress.inspectNext', {
+                              current: item.currentText ?? '',
+                              target: item.targetText ?? '',
+                              nextLevel: item.level + 1,
+                            })}
+                          </Text>
+                          {item.nextLevelXpBonus ? (
+                            <View style={styles.nextXpPill}>
+                              <Text style={styles.nextXpPillText}>
+                                +{item.nextLevelXpBonus.toLocaleString()} XP
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
                         <View style={styles.inspectTrack}>
                           <View
                             style={[
@@ -301,11 +329,44 @@ export const BadgeCelebrationModal: React.FC<BadgeCelebrationModalProps> = ({
                             ]}
                           />
                         </View>
-                      </>
+                      </View>
                     )}
+
+                    {item.tierMilestones && item.tierMilestones.length > 0 ? (
+                      <View style={styles.roadmapCard}>
+                        <Text style={styles.roadmapTitle}>{t('progress.tierRoadmapTitle')}</Text>
+                        {item.tierMilestones.map((m) => {
+                          const mv = getTierVisuals(m.tier);
+                          return (
+                            <View key={m.tier} style={styles.roadmapRow}>
+                              <View
+                                style={[
+                                  styles.roadmapDot,
+                                  {
+                                    backgroundColor: m.reached ? mv.bg : 'rgba(255,255,255,0.1)',
+                                    borderColor: mv.border,
+                                  },
+                                ]}
+                              >
+                                {m.reached ? (
+                                  <Ionicons name="checkmark" size={11} color="#ffffff" />
+                                ) : null}
+                              </View>
+                              <Text
+                                style={[styles.roadmapTierName, m.reached && { color: '#ffffff' }]}
+                              >
+                                {t(`progress.tiers.${m.tier}`)}
+                              </Text>
+                              <Text style={styles.roadmapThreshold}>{m.thresholdText}+</Text>
+                              <Text style={styles.roadmapXp}>+{m.xpBonus.toLocaleString()} XP</Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    ) : null}
                   </View>
                 )}
-              </View>
+              </ScrollView>
             );
           }}
         />
@@ -377,10 +438,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.1)',
   },
   slide: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 32,
+    paddingHorizontal: 28,
+    paddingTop: 72,
+    paddingBottom: 80,
+  },
+  slideInspect: {
+    justifyContent: 'flex-start',
   },
   emblemStage: {
     width: 260,
@@ -388,6 +454,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 24,
+  },
+  emblemStageCompact: {
+    width: 210,
+    height: 210,
+    marginBottom: 14,
   },
   glowOuter: {
     position: 'absolute',
@@ -491,17 +562,111 @@ const styles = StyleSheet.create({
     color: '#a8a29e',
   },
   inspectBox: {
-    marginTop: 20,
+    marginTop: 14,
     width: '100%',
-    maxWidth: 280,
+    maxWidth: 340,
+    alignItems: 'center',
+    gap: 12,
+  },
+  loreText: {
+    fontSize: 13,
+    fontStyle: 'italic',
+    lineHeight: 19,
+    color: '#e7e5e4',
+    textAlign: 'center',
+    paddingHorizontal: 8,
+  },
+  detailCard: {
+    width: '100%',
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  detailText: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#d6d3d1',
+    textAlign: 'center',
+  },
+  progressSection: {
+    width: '100%',
+    gap: 8,
+  },
+  progressLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  nextXpPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(217, 155, 38, 0.2)',
+  },
+  nextXpPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#fbbf24',
+    fontVariant: ['tabular-nums'],
+  },
+  inspectText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#d6d3d1',
+    flex: 1,
+  },
+  roadmapCard: {
+    width: '100%',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 14,
+    padding: 12,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.09)',
+  },
+  roadmapTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#a8a29e',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  roadmapRow: {
+    flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  inspectText: {
-    fontSize: 14,
+  roadmapDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roadmapTierName: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#a8a29e',
+  },
+  roadmapThreshold: {
+    fontSize: 12,
     fontWeight: '600',
     color: '#d6d3d1',
-    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  roadmapXp: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#fbbf24',
+    width: 68,
+    textAlign: 'right',
+    fontVariant: ['tabular-nums'],
   },
   inspectTrack: {
     width: '100%',

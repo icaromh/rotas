@@ -136,7 +136,9 @@ export const Settings: React.FC = () => {
 
             {/* Default Sport */}
             <div className="flex items-center justify-between gap-4">
-              <span className="text-sm font-bold text-gray-800">{t('preferences.sport.title')}</span>
+              <span className="text-sm font-bold text-gray-800">
+                {t('preferences.sport.title')}
+              </span>
               <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl border border-gray-200/70">
                 <button
                   type="button"
@@ -207,7 +209,10 @@ export const Settings: React.FC = () => {
             {/* Avoid Completed Streets */}
             <div className="flex items-start justify-between gap-4 pt-3 border-t border-gray-100">
               <div className="flex flex-col gap-0.5">
-                <label htmlFor="settings-avoid-completed" className="text-sm font-bold text-gray-800 cursor-pointer">
+                <label
+                  htmlFor="settings-avoid-completed"
+                  className="text-sm font-bold text-gray-800 cursor-pointer"
+                >
                   {t('preferences.avoidCompleted')}
                 </label>
                 <p className="text-xs text-gray-500">{t('preferences.avoidCompletedHelp')}</p>
@@ -228,7 +233,10 @@ export const Settings: React.FC = () => {
             {/* Close Loop */}
             <div className="flex items-start justify-between gap-4 pt-3 border-t border-gray-100">
               <div className="flex flex-col gap-0.5">
-                <label htmlFor="settings-close-loop" className="text-sm font-bold text-gray-800 cursor-pointer">
+                <label
+                  htmlFor="settings-close-loop"
+                  className="text-sm font-bold text-gray-800 cursor-pointer"
+                >
                   {t('sidebar.tune.closeLoop')}
                 </label>
                 <p className="text-xs text-gray-500">{t('sidebar.tune.closeLoopHelp')}</p>
@@ -265,7 +273,9 @@ export const Settings: React.FC = () => {
               {user ? (
                 <>
                   <div className="flex flex-col min-w-0">
-                    {user.name && <span className="font-bold text-gray-800 truncate">{user.name}</span>}
+                    {user.name && (
+                      <span className="font-bold text-gray-800 truncate">{user.name}</span>
+                    )}
                     <span className="text-gray-500 truncate">{user.email}</span>
                   </div>
                   <button
@@ -321,7 +331,10 @@ export const Settings: React.FC = () => {
             {/* Fog of War + Track Style */}
             <div className="flex items-start justify-between gap-4 pt-3 border-t border-gray-100">
               <div className="flex flex-col gap-0.5">
-                <label htmlFor="settings-fog-mode" className="text-sm font-bold text-gray-800 cursor-pointer">
+                <label
+                  htmlFor="settings-fog-mode"
+                  className="text-sm font-bold text-gray-800 cursor-pointer"
+                >
                   {t('activities.fogOfWar')}
                 </label>
                 <p className="text-xs text-gray-500">{t('activities.fogOfWarHelp')}</p>

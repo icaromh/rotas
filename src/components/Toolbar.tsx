@@ -100,9 +100,7 @@ export const Toolbar: React.FC<Props> = ({
           title={t('gapFill.title')}
           aria-pressed={isGapFillOpen}
           className={`flex items-center justify-center gap-1.5 rounded-full h-9 px-3 text-xs font-bold transition-colors cursor-pointer ${
-            isGapFillOpen
-              ? 'bg-[#4a6b46] text-white shadow-xs'
-              : 'hover:bg-gray-100 text-gray-700'
+            isGapFillOpen ? 'bg-[#4a6b46] text-white shadow-xs' : 'hover:bg-gray-100 text-gray-700'
           }`}
         >
           <img
@@ -123,9 +121,7 @@ export const Toolbar: React.FC<Props> = ({
           title={t('navigate.title')}
           aria-pressed={isNavigateOpen}
           className={`flex items-center justify-center gap-1.5 rounded-full h-9 px-3 text-xs font-bold transition-colors cursor-pointer ${
-            isNavigateOpen
-              ? 'bg-[#4a6b46] text-white shadow-xs'
-              : 'hover:bg-gray-100 text-gray-700'
+            isNavigateOpen ? 'bg-[#4a6b46] text-white shadow-xs' : 'hover:bg-gray-100 text-gray-700'
           }`}
         >
           <svg
@@ -320,9 +316,7 @@ export const Toolbar: React.FC<Props> = ({
                     aria-label={t('preferences.sport.cycling')}
                     aria-pressed={sportMode === 'bike'}
                     className={`flex items-center justify-center h-9 w-11 rounded-xl transition-all cursor-pointer ${
-                      sportMode === 'bike'
-                        ? 'bg-white text-gray-900 shadow-xs'
-                        : 'text-gray-500'
+                      sportMode === 'bike' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500'
                     }`}
                   >
                     <BikeIcon size={18} />
@@ -333,9 +327,7 @@ export const Toolbar: React.FC<Props> = ({
                     aria-label={t('preferences.sport.walking')}
                     aria-pressed={sportMode === 'walk'}
                     className={`flex items-center justify-center h-9 w-11 rounded-xl transition-all cursor-pointer ${
-                      sportMode === 'walk'
-                        ? 'bg-white text-gray-900 shadow-xs'
-                        : 'text-gray-500'
+                      sportMode === 'walk' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500'
                     }`}
                   >
                     <WalkIcon size={18} />

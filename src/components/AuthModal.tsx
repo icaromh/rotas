@@ -60,9 +60,7 @@ export const AuthModal: React.FC<Props> = ({ isOpen, onClose }) => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-4">
-          <p className="text-xs text-gray-500 leading-relaxed">
-            {t('auth.subtitle')}
-          </p>
+          <p className="text-xs text-gray-500 leading-relaxed">{t('auth.subtitle')}</p>
 
           {mode === 'register' && (
             <div className="flex flex-col gap-1">

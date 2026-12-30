@@ -40,7 +40,7 @@ describe('solveArcOrienteering (Phase 3 Gap-Fill)', () => {
       edges,
       { lat: 41.387, lng: 2.168 },
       2500, // 2.5 km budget
-      'walk'
+      'walk',
     );
 
     expect(res.path.length).toBeGreaterThan(2);
@@ -72,7 +72,15 @@ describe('solveArcOrienteering (Phase 3 Gap-Fill)', () => {
       scc.addDirectedEdge(e.v, e.u, { distance: e.dist, id: e.id });
     }
 
-    const res = solveArcOrienteering(nodes, scc, edges, { lat: 41.387, lng: 2.168 }, 1250, 'walk', false);
+    const res = solveArcOrienteering(
+      nodes,
+      scc,
+      edges,
+      { lat: 41.387, lng: 2.168 },
+      1250,
+      'walk',
+      false,
+    );
     expect(res.path.length).toBeGreaterThan(2);
     expect(res.newDistanceMeters).toBe(1200);
     expect(res.totalDistanceMeters).toBe(1200);

@@ -60,7 +60,7 @@ export const NavigateBar: React.FC<Props> = ({
         setIsLocating(false);
         alert(t('gapFill.gpsDenied'));
       },
-      { enableHighAccuracy: true, timeout: 10_000 }
+      { enableHighAccuracy: true, timeout: 10_000 },
     );
   };
 
@@ -113,7 +113,9 @@ export const NavigateBar: React.FC<Props> = ({
               A
             </span>
             <div className="flex flex-col min-w-0">
-              <span className="text-[11px] font-bold text-gray-800">{t('navigate.startLabel')}</span>
+              <span className="text-[11px] font-bold text-gray-800">
+                {t('navigate.startLabel')}
+              </span>
               <span className="text-[10px] text-gray-500 truncate">
                 {start ? t('navigate.pointSet') : t('navigate.clickMap')}
               </span>

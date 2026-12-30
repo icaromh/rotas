@@ -76,7 +76,10 @@ export const RouteTimeline: React.FC<Props> = ({
 
             <div className="flex flex-col min-w-0">
               <div className="flex items-baseline gap-1.5 tabular-nums flex-wrap">
-                <span id="timeline-current-km" className="text-sm md:text-base font-extrabold text-[#991b1b]">
+                <span
+                  id="timeline-current-km"
+                  className="text-sm md:text-base font-extrabold text-[#991b1b]"
+                >
                   {clampedKm.toFixed(2)} km
                 </span>
                 <span className="text-xs font-medium text-gray-400">/</span>
@@ -89,11 +92,17 @@ export const RouteTimeline: React.FC<Props> = ({
               </div>
               <div className="hidden sm:flex items-center gap-3 text-[11px] text-gray-500 font-medium">
                 <span className="flex items-center gap-1">
-                  <span className="inline-block w-2.5 h-1.5 rounded-full bg-[#991b1b]" aria-hidden="true" />
+                  <span
+                    className="inline-block w-2.5 h-1.5 rounded-full bg-[#991b1b]"
+                    aria-hidden="true"
+                  />
                   {t('timeline.traveled')}
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="inline-block w-2.5 h-1.5 rounded-full bg-[#fb7185]" aria-hidden="true" />
+                  <span
+                    className="inline-block w-2.5 h-1.5 rounded-full bg-[#fb7185]"
+                    aria-hidden="true"
+                  />
                   {t('timeline.remaining', { km: remainingKm.toFixed(2) })}
                 </span>
               </div>
@@ -129,7 +138,9 @@ export const RouteTimeline: React.FC<Props> = ({
           <label htmlFor={sliderId} className="sr-only">
             {t('timeline.scrubberLabel')}
           </label>
-          <span className="text-[10px] font-semibold text-gray-400 tabular-nums shrink-0">0 km</span>
+          <span className="text-[10px] font-semibold text-gray-400 tabular-nums shrink-0">
+            0 km
+          </span>
           <input
             ref={sliderRef}
             id={sliderId}

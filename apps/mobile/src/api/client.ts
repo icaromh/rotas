@@ -338,6 +338,53 @@ export async function deleteCloudActivity(id: string): Promise<void> {
   }).catch(() => {});
 }
 
+export interface CloudGamificationState {
+  questXp: number;
+  claimedQuests: Record<string, string[]>;
+  streakFreezes: number;
+}
+
+export async function fetchCloudGamificationState(): Promise<CloudGamificationState | null> {
+  const token = await getAuthToken();
+  if (!token) return null;
+  try {
+    const res = await apiFetch('/api/gamification');
+    if (!res.ok) return null;
+    const data = (await res.json()) as { state?: Partial<CloudGamificationState> };
+    if (!data.state) return null;
+    return {
+      questXp: typeof data.state.questXp === 'number' ? Math.max(0, data.state.questXp) : 0,
+      claimedQuests:
+        data.state.claimedQuests && typeof data.state.claimedQuests === 'object'
+          ? data.state.claimedQuests
+          : {},
+      streakFreezes:
+        typeof data.state.streakFreezes === 'number' ? Math.max(0, data.state.streakFreezes) : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveCloudGamificationState(
+  state: CloudGamificationState,
+): Promise<CloudGamificationState | null> {
+  const token = await getAuthToken();
+  if (!token) return null;
+  try {
+    const res = await apiFetch('/api/gamification', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(state),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { state?: CloudGamificationState };
+    return data.state ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export interface StravaStatus {
   configured: boolean;
   connected: boolean;
