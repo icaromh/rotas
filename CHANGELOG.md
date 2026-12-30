@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.57.0] - 2026-12-30
 ### Changed
 - **Field Atlas Medallions & Redesigned Badge Celebration / Inspection UI (`apps/mobile/src/components/MasteryMedal.tsx`, `apps/mobile/src/utils/medalGeometry.ts`, `apps/mobile/src/components/BadgeCelebrationModal.tsx`, `apps/mobile/src/components/QuestsAndBadgesModal.tsx`, `apps/mobile/src/components/SyncSummaryModal.tsx`, `apps/mobile/src/utils/achievements.ts`, locales)**:
   - Built a reusable GPU-rendered Skia `<MasteryMedal />` with tier-evolving Field Atlas silhouettes (dashed parchment stamp for **Locked**, hammered stitched coin for **Bronze**, faceted compass octagon for **Silver**, 16-scallop cartographer wax seal for **Gold**, heraldic diamond shield for **Platinum**, and 12-point obsidian & 24k gold compass rosette for **Legend**).
