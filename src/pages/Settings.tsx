@@ -66,6 +66,12 @@ export const Settings: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    return () => {
+      backfillAbortRef.current = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!user) return;
     let cancelled = false;
     void fetchStravaStatus().then((st) => {
@@ -125,6 +131,7 @@ export const Settings: React.FC = () => {
           });
           return;
         }
+        if (backfillAbortRef.current) return;
         totalImported += res.imported;
         setBackfillState({ running: true, batch: page, imported: totalImported, error: null });
         if (!res.hasMore || res.fetched === 0) break;
@@ -132,7 +139,9 @@ export const Settings: React.FC = () => {
         await new Promise((r) => setTimeout(r, 350));
       }
 
+      if (backfillAbortRef.current) return;
       const updated = await fetchCloudActivities().catch(() => null);
+      if (backfillAbortRef.current) return;
       if (updated) setActivities(updated);
       setBackfillState({ running: false, batch: page, imported: totalImported, error: null });
       if (totalImported > 0) {
@@ -141,6 +150,7 @@ export const Settings: React.FC = () => {
         setStatusMessage(t('mobile.stravaBackfillDone', { count: 0 }));
       }
     } catch (err) {
+      if (backfillAbortRef.current) return;
       setBackfillState({
         running: false,
         batch: page,
