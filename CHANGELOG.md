@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- **Mandatory PR Performance Reviewer Agent & Skill (`.agents/skills/pr-performance-reviewer/SKILL.md`, `.agents/AGENTS.md`)**:
+  - Added a dedicated read-only `pr-performance-reviewer` workspace skill and mandatory PR review gate in `.agents/AGENTS.md` that automatically audits every opened PR for Skia/Metal GPU budgets, React Native virtualization & hook safety, MapLibre Fabric rules, 2,000+ route OOM guardrails, Cloudflare Worker 10 ms CPU limits, and Web PWA performance, posting a Proof of Safety checklist and `APPROVED_FOR_MERGE` verdict on the PR before merging.
 
 ## [2.58.0] - 2026-12-30
 ### Added
