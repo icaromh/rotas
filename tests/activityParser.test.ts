@@ -234,4 +234,29 @@ describe('activityParser', () => {
     expect(tcxTrackRes).not.toBeNull();
     expect(tcxTrackRes!.importedAt).toBe('2025-11-02T07:45:12.000Z');
   });
+
+  it('detects sport (bike / run / walk) from GPX <type> and TCX Sport attribute', () => {
+    const stravaRideGpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1">
+  <trk>
+    <name>Afternoon Ride</name>
+    <type>cycling</type>
+    <trkseg>
+      <trkpt lat="41.3988" lon="2.1820"></trkpt>
+      <trkpt lat="41.3990" lon="2.1825"></trkpt>
+    </trkseg>
+  </trk>
+</gpx>`;
+    const ride = parseCoreGpx(stravaRideGpx, 'Afternoon_Ride.gpx');
+    expect(ride?.sport).toBe('bike');
+
+    const runGpx = stravaRideGpx.replace('<type>cycling</type>', '<type>running</type>');
+    expect(parseCoreGpx(runGpx, 'run.gpx')?.sport).toBe('run');
+
+    const bikeTcx = `<TrainingCenterDatabase><Activities><Activity Sport="Biking"><Lap><Track>
+      <Trackpoint><Position><LatitudeDegrees>41.38</LatitudeDegrees><LongitudeDegrees>2.17</LongitudeDegrees></Position></Trackpoint>
+      <Trackpoint><Position><LatitudeDegrees>41.39</LatitudeDegrees><LongitudeDegrees>2.18</LongitudeDegrees></Position></Trackpoint>
+    </Track></Lap></Activity></Activities></TrainingCenterDatabase>`;
+    expect(parseCoreTcx(bikeTcx, 'export.tcx')?.sport).toBe('bike');
+  });
 });

@@ -98,6 +98,34 @@ function extractTcxTimestamp(xmlText: string): string {
   return new Date().toISOString();
 }
 
+function normalizeImportedSport(
+  rawType?: string | null,
+  fallbackName?: string,
+): 'bike' | 'run' | 'walk' {
+  const t = (rawType || '').trim().toLowerCase();
+  if (
+    t === '1' ||
+    t.includes('cycl') ||
+    t.includes('bik') ||
+    t.includes('ride') ||
+    t.includes('mtb') ||
+    t.includes('gravel') ||
+    t.includes('pedal')
+  ) {
+    return 'bike';
+  }
+  if (t === '9' || t.includes('run') || t.includes('jog') || t.includes('corrid')) {
+    return 'run';
+  }
+  if (t === '10' || t.includes('walk') || t.includes('hik') || t.includes('caminh')) {
+    return 'walk';
+  }
+  const n = (fallbackName || '').toLowerCase();
+  if (/\b(ride|bike|biking|cycling|mtb|gravel|pedal|bici)\b/.test(n)) return 'bike';
+  if (/\b(run|running|jog|corrida)\b/.test(n)) return 'run';
+  return 'walk';
+}
+
 /**
  * Parses a GPX XML string into a LocalActivity (or null if < 2 points).
  */
@@ -124,9 +152,13 @@ export function parseGpx(xmlText: string, fallbackName: string): LocalActivity |
 
   if (coords.length < 2) return null;
 
+  const typeMatch = xmlText.match(/<type[^>]*>([\s\S]*?)<\/type>/i);
+  const sport = normalizeImportedSport(typeMatch?.[1], name);
+
   return {
     id: generateActivityId(),
     name,
+    sport,
     coordinates: simplifyCoordinates(coords),
     importedAt: extractGpxTimestamp(xmlText),
   };
@@ -156,9 +188,13 @@ export function parseTcx(xmlText: string, fallbackName: string): LocalActivity |
 
   if (coords.length < 2) return null;
 
+  const sportAttrMatch = xmlText.match(/<Activity\b[^>]*\bSport=["']([^"']+)["']/i);
+  const sport = normalizeImportedSport(sportAttrMatch?.[1], name);
+
   return {
     id: generateActivityId(),
     name,
+    sport,
     coordinates: simplifyCoordinates(coords),
     importedAt: extractTcxTimestamp(xmlText),
   };

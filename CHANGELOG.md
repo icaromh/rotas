@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.48.2] - 2026-12-30
+### Fixed
+- **GPX & TCX Sport Detection on Import (`packages/core/src/activityParser.ts`, `tests/activityParser.test.ts`)**:
+  - Parsed GPX `<type>` (including Strava's `<type>cycling</type>`, `<type>running</type>`, numeric type codes, and track-name fallbacks) and TCX `<Activity Sport="...">` attributes so imported bike rides and runs are saved with the right sport (`bike` / `run` / `walk`) instead of defaulting to `walk`.
+
 ## [2.48.1] - 2026-12-30
 ### Fixed
 - **iOS Share `.gpx` "Unmatched Route" Fix (`apps/mobile/app/+native-intent.tsx`, `apps/mobile/app/_layout.tsx`, `apps/mobile/src/store/useMobileStore.ts`)**:
