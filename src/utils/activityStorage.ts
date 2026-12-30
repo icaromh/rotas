@@ -70,6 +70,24 @@ export async function saveStoredActivities(activities: LocalActivity[]): Promise
   });
 }
 
+export async function deleteStoredActivity(id: string): Promise<void> {
+  if (!id) return;
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    store.delete(id);
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error);
+    };
+  });
+}
+
 export async function savePendingActivity(activity: LocalActivity): Promise<LocalActivity> {
   const pendingRecord: LocalActivity = {
     ...activity,

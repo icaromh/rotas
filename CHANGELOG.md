@@ -2,7 +2,15 @@
 
 ## [Unreleased]
 
+## [2.61.0] - 2026-12-31
+### Added
+
+- **Web Parity Phase 3 — Multi-Waypoint Overture Planner & Unified Route Library (`src/components/NavigateBar.tsx`, `src/pages/Planner.tsx`, `src/components/LibraryModal.tsx`, `src/utils/savedRoutesStorage.ts`, `src/components/Sidebar.tsx`, `src/components/TopNav.tsx`)**:
+  - Upgraded Web Explore Navigation (`NavigateBar` + `Planner.tsx`) to support multi-waypoint `A → B → C → …` routes (up to 10 stops), stop removal, loop-back toggle, Cartógrafo de Bolso styling, and unified Cloudflare Worker `POST /api/plan` Overture pedestrian/cycling routing (matching iPhone).
+  - Added a unified **My routes** (`LibraryModal`) accessible from `TopNav` with **Saved plans | Recorded | Imported** tabs, paginated rendering (40 items per page), GPX export, preview launch, and delete support, plus a 1-click **Save** action in the route results sidebar.
+
 ## [2.60.0] - 2026-12-30
+
 ### Added
 
 - **Web Parity Phase 2 — Country-Grouped Progress & Unified Gamification (`packages/core/src/achievements.ts`, `packages/core/src/quests.ts`, `packages/core/src/medalGeometry.ts`, `src/api/gamification.ts`, `src/components/MasteryMedalSvg.tsx`, `src/components/QuestsAndBadgesModal.tsx`, `src/pages/Analytics.tsx`, `src/api/auth.ts`)**:

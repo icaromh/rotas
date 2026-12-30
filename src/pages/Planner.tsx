@@ -37,10 +37,19 @@ export const Planner: React.FC = () => {
   const [gapFillCenter, setGapFillCenter] = useState<{ lat: number; lng: number } | null>(null);
   const [gapFillTargetKm, setGapFillTargetKm] = useState<number>(5);
   const [isNavigateOpen, setIsNavigateOpen] = useState(false);
-  const [navStart, setNavStart] = useState<{ lat: number; lng: number } | null>(null);
-  const [navEnd, setNavEnd] = useState<{ lat: number; lng: number } | null>(null);
-  const [navPicking, setNavPicking] = useState<'start' | 'end'>('end');
+  const [navWaypoints, setNavWaypoints] = useState<({ lat: number; lng: number } | null)[]>([
+    null,
+    null,
+  ]);
+  const [navActiveStopIndex, setNavActiveStopIndex] = useState<number>(1);
+  const [navLoopBack, setNavLoopBack] = useState<boolean>(false);
   const [navPenalty, setNavPenalty] = useState<number>(5);
+  const navStart = navWaypoints[0] ?? null;
+  const navEnd =
+    navWaypoints
+      .slice(1)
+      .reverse()
+      .find((p) => p !== null) ?? null;
   const [isDrawingPolygon, setIsDrawingPolygon] = useState(false);
   const [draftVertexCount, setDraftVertexCount] = useState(0);
   const [hasDrawnPolygon, setHasDrawnPolygon] = useState(false);
@@ -311,17 +320,21 @@ export const Planner: React.FC = () => {
     setIsDrawingPolygon(false);
     setGapFillCenter(null);
     setIsNavigateOpen(true);
-    setNavEnd(null);
-    setNavPicking('end');
+    setNavLoopBack(false);
+    setNavActiveStopIndex(1);
 
     const map = (window as any).map;
     const center = map ? map.getCenter() : { lat: 41.3874, lng: 2.1686 };
-    setNavStart({ lat: center.lat, lng: center.lng });
+    setNavWaypoints([{ lat: center.lat, lng: center.lng }, null]);
 
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          setNavStart({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+          setNavWaypoints((prev) => {
+            const next = [...prev];
+            next[0] = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+            return next;
+          });
         },
         () => {
           // Keep map center fallback silently
@@ -332,25 +345,41 @@ export const Planner: React.FC = () => {
   };
 
   const handleNavigatePointPicked = (pos: { lat: number; lng: number }) => {
-    if (navPicking === 'start') {
-      setNavStart(pos);
-      setNavPicking('end');
-    } else {
-      setNavEnd(pos);
+    setNavWaypoints((prev) => {
+      const next = [...prev];
+      const idx = Math.min(navActiveStopIndex, next.length - 1);
+      next[idx] = pos;
+      return next;
+    });
+    if (navActiveStopIndex === 0) {
+      setNavActiveStopIndex(1);
     }
   };
 
   const handleGenerateNavigate = async () => {
-    if (!navStart || !navEnd) return;
+    const validWaypoints = navWaypoints.filter((p): p is { lat: number; lng: number } =>
+      Boolean(p),
+    );
+    if (validWaypoints.length < 2) return;
+    const effectiveWaypoints =
+      navLoopBack && validWaypoints.length >= 2
+        ? [...validWaypoints, validWaypoints[0]]
+        : validWaypoints;
+
     setIsNavigateOpen(false);
     const activeMode = useAppStore.getState().sportMode;
     const effSafety = useAppStore.getState().safetyPreference;
 
-    // Build a generous bounding box around A and B so the router can swing around walked streets
-    const minLat = Math.min(navStart.lat, navEnd.lat);
-    const maxLat = Math.max(navStart.lat, navEnd.lat);
-    const minLng = Math.min(navStart.lng, navEnd.lng);
-    const maxLng = Math.max(navStart.lng, navEnd.lng);
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    for (const pt of effectiveWaypoints) {
+      if (pt.lat < minLat) minLat = pt.lat;
+      if (pt.lat > maxLat) maxLat = pt.lat;
+      if (pt.lng < minLng) minLng = pt.lng;
+      if (pt.lng > maxLng) maxLng = pt.lng;
+    }
     const padLat = Math.max(0.005, (maxLat - minLat) * 0.45);
     const padLng = Math.max(0.006, (maxLng - minLng) * 0.45);
 
@@ -373,29 +402,96 @@ export const Planner: React.FC = () => {
     setPlanningState({ active: true, polygon: corridorPoly, roads: null });
 
     try {
-      const overpassData = await roadNetworkMutation.mutateAsync({
-        polygon: corridorPoly,
-        mode: activeMode,
-        bufferMeters: 0,
-        safety: effSafety,
-      });
-      lastOverpassDataRef.current = overpassData;
-      setPlanningState({ active: true, polygon: corridorPoly, roads: overpassData });
-
-      const activityPaths = extractActivityPaths();
-      workerRef.current?.postMessage({
+      const isSignedIn = Boolean(useAppStore.getState().user);
+      const bodyPayload: Record<string, unknown> = {
         requestType: 'navigate_ab',
-        overpassData,
-        polygon: corridorPoly,
-        startPoint: navStart,
-        endPoint: navEnd,
-        penaltyMultiplier: navPenalty,
         mode: activeMode,
+        waypoints: effectiveWaypoints,
+        includeFootways: activeMode === 'walk',
+        penaltyMultiplier: navPenalty,
         safety: effSafety,
         avoidCompleted: true,
-        closeLoop: false,
-        activityPaths,
+        closeLoop: navLoopBack,
+      };
+
+      // Signed-in users let the Worker load spatially-bounded tracks directly from D1
+      // (loadUserActivityPaths, capped at 80 rows / 12,000 points). Only send clipped
+      // [lng, lat] tracks (<= 12,000 points) for anonymous/local-only users.
+      if (!isSignedIn && stravaPaths?.features?.length) {
+        const minLatBound = minLat - padLat;
+        const maxLatBound = maxLat + padLat;
+        const minLngBound = minLng - padLng;
+        const maxLngBound = maxLng + padLng;
+        const MAX_CLIENT_POINTS = 12_000;
+        const clippedPaths: [number, number][][] = [];
+        let totalPts = 0;
+
+        for (const f of stravaPaths.features) {
+          if (totalPts >= MAX_CLIENT_POINTS) break;
+          const lines: [number, number][][] =
+            f.geometry?.type === 'LineString'
+              ? [f.geometry.coordinates]
+              : f.geometry?.type === 'MultiLineString'
+                ? f.geometry.coordinates
+                : [];
+          for (const coords of lines) {
+            if (totalPts >= MAX_CLIENT_POINTS) break;
+            let seg: [number, number][] = [];
+            for (const pt of coords) {
+              const lng = pt[0];
+              const lat = pt[1];
+              const inside =
+                lat >= minLatBound &&
+                lat <= maxLatBound &&
+                lng >= minLngBound &&
+                lng <= maxLngBound;
+              if (inside) {
+                seg.push([lng, lat]);
+                totalPts += 1;
+                if (totalPts >= MAX_CLIENT_POINTS) break;
+              } else if (seg.length >= 2) {
+                clippedPaths.push(seg);
+                seg = [];
+              } else {
+                seg = [];
+              }
+            }
+            if (seg.length >= 2) clippedPaths.push(seg);
+          }
+        }
+        if (clippedPaths.length > 0) {
+          bodyPayload.activityPaths = clippedPaths;
+        }
+      }
+
+      const res = await fetch('/api/plan', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyPayload),
       });
+      const data = (await res.json()) as {
+        path?: { lat: number; lng: number }[];
+        distanceKm?: number;
+        newKm?: number;
+        repeatKm?: number;
+        newDistanceKm?: number;
+        repeatedDistanceKm?: number;
+        error?: string;
+      };
+      if (!res.ok || !Array.isArray(data.path) || data.path.length < 2) {
+        throw new Error(data.error || 'Could not compute route.');
+      }
+      setRouteData({
+        path: data.path,
+        distanceKm: data.distanceKm ?? 0,
+        newDistanceKm: data.newKm ?? data.newDistanceKm,
+        repeatedDistanceKm: data.repeatKm ?? data.repeatedDistanceKm,
+        neighborhoodName: currentNeighborhoodNameRef.current,
+      });
+      setLoader({ isLoading: false, title: '', subtitle: '' });
+      setPlanningState({ active: false, polygon: null, roads: null });
+      setIsDoneMode(true);
     } catch (err: any) {
       alert(t('planner.errorGeneration') + ' ' + err.message);
       setLoader({ isLoading: false, title: '', subtitle: '' });
@@ -546,12 +642,35 @@ export const Planner: React.FC = () => {
       />
       <NavigateBar
         isOpen={isNavigateOpen}
-        start={navStart}
-        end={navEnd}
-        picking={navPicking}
+        waypoints={navWaypoints}
+        activeStopIndex={navActiveStopIndex}
+        loopBack={navLoopBack}
         penalty={navPenalty}
-        onPickingChange={setNavPicking}
-        onStartChange={setNavStart}
+        onActiveStopChange={setNavActiveStopIndex}
+        onStartChange={(pos) =>
+          setNavWaypoints((prev) => {
+            const next = [...prev];
+            next[0] = pos;
+            return next;
+          })
+        }
+        onAddStop={() => {
+          setNavWaypoints((prev) => {
+            if (prev.length >= 10) return prev;
+            const next = [...prev, null];
+            setNavActiveStopIndex(next.length - 1);
+            return next;
+          });
+        }}
+        onRemoveStop={(idx) => {
+          setNavWaypoints((prev) => {
+            if (prev.length <= 2) return prev;
+            const next = prev.filter((_, i) => i !== idx);
+            setNavActiveStopIndex((cur) => Math.min(cur, next.length - 1));
+            return next;
+          });
+        }}
+        onLoopBackChange={setNavLoopBack}
         onPenaltyChange={setNavPenalty}
         onClose={() => setIsNavigateOpen(false)}
         onGenerate={handleGenerateNavigate}
