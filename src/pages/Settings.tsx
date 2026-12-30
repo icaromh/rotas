@@ -3,7 +3,15 @@ import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { TopNav } from '../components/TopNav';
 import { AuthModal } from '../components/AuthModal';
+import { SyncSummaryModal } from '../components/SyncSummaryModal';
 import { Button } from '../components/ui/Button';
+import {
+  disconnectStrava,
+  fetchStravaConnectUrl,
+  fetchStravaStatus,
+  runStravaBackfillPage,
+  type StravaConnectionStatus,
+} from '../api/strava';
 import { BikeIcon, ChevronDownIcon, RefreshIcon, WalkIcon } from '../components/icons';
 import { useAppStore } from '../store/useAppStore';
 import { parseActivityFiles, type LocalActivity } from '../utils/activityParser';
@@ -45,7 +53,112 @@ export const Settings: React.FC = () => {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isConfirmingClear, setIsConfirmingClear] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [stravaStatus, setStravaStatus] = useState<StravaConnectionStatus>({ connected: false });
+  const [stravaBusy, setStravaBusy] = useState(false);
+  const [backfillState, setBackfillState] = useState<{
+    running: boolean;
+    batch: number;
+    imported: number;
+    error: string | null;
+  }>({ running: false, batch: 0, imported: 0, error: null });
+  const [syncSummaryCount, setSyncSummaryCount] = useState<number | null>(null);
+  const backfillAbortRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      backfillAbortRef.current = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    void fetchStravaStatus().then((st) => {
+      if (!cancelled) setStravaStatus(st);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const handleConnectStrava = async () => {
+    if (stravaBusy) return;
+    setStravaBusy(true);
+    try {
+      const url = await fetchStravaConnectUrl();
+      if (!url) throw new Error('missing url');
+      window.location.assign(url);
+    } catch {
+      setStatusMessage(t('mobile.stravaConnectError'));
+    } finally {
+      setStravaBusy(false);
+    }
+  };
+
+  const handleDisconnectStrava = async () => {
+    if (stravaBusy) return;
+    if (!window.confirm(t('mobile.stravaDisconnectBody'))) return;
+    setStravaBusy(true);
+    try {
+      const ok = await disconnectStrava();
+      if (ok) {
+        setStravaStatus({ connected: false });
+        setStatusMessage(t('mobile.stravaDisconnectedToast'));
+      }
+    } finally {
+      setStravaBusy(false);
+    }
+  };
+
+  const handleRunBackfill = async () => {
+    if (backfillState.running) return;
+    backfillAbortRef.current = false;
+    setBackfillState({ running: true, batch: 1, imported: 0, error: null });
+    let page = 1;
+    let totalImported = 0;
+
+    try {
+      while (!backfillAbortRef.current) {
+        setBackfillState({ running: true, batch: page, imported: totalImported, error: null });
+        const res = await runStravaBackfillPage(page, 100);
+        if (backfillAbortRef.current) return;
+        if (res.rateLimited) {
+          setBackfillState({
+            running: false,
+            batch: page,
+            imported: totalImported,
+            error: res.error || t('mobile.stravaRateLimited'),
+          });
+          return;
+        }
+        totalImported += res.imported;
+        setBackfillState({ running: true, batch: page, imported: totalImported, error: null });
+        if (!res.hasMore || res.fetched === 0) break;
+        page += 1;
+        await new Promise((r) => setTimeout(r, 350));
+      }
+
+      if (backfillAbortRef.current) return;
+      const updated = await fetchCloudActivities().catch(() => null);
+      if (backfillAbortRef.current) return;
+      if (updated) setActivities(updated);
+      setBackfillState({ running: false, batch: page, imported: totalImported, error: null });
+      if (totalImported > 0) {
+        setSyncSummaryCount(totalImported);
+      } else {
+        setStatusMessage(t('mobile.stravaBackfillDone', { count: 0 }));
+      }
+    } catch (err) {
+      if (backfillAbortRef.current) return;
+      setBackfillState({
+        running: false,
+        batch: page,
+        imported: totalImported,
+        error: err instanceof Error ? err.message : t('mobile.stravaConnectError'),
+      });
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -84,6 +197,7 @@ export const Settings: React.FC = () => {
         }
         setActivities(updated);
         setStatusMessage(t('activities.importSuccess', { count: parsed.length }));
+        setSyncSummaryCount(parsed.length);
       }
     } catch {
       setStatusMessage(t('activities.importError'));
@@ -119,14 +233,85 @@ export const Settings: React.FC = () => {
   return (
     <>
       <TopNav />
-      <main className="flex-1 overflow-y-auto bg-[#f8f7f5] px-4 py-6 md:py-10 custom-scrollbar">
+      <main className="flex-1 overflow-y-auto bg-canvas px-4 py-6 md:py-10 custom-scrollbar">
         <div className="max-w-2xl mx-auto flex flex-col gap-6 pb-24 md:pb-12">
           <div>
-            <h1 className="text-2xl font-extrabold text-gray-900 tracking-tight">
+            <h1 className="text-2xl font-extrabold text-ink tracking-tight">
               {t('settings.title')}
             </h1>
-            <p className="text-sm text-gray-500 mt-1">{t('settings.subtitle')}</p>
+            <p className="text-sm text-ink-secondary mt-1">{t('settings.subtitle')}</p>
           </div>
+
+          {/* Strava Auto-Sync & Historical Backfill (Signed-In Users) */}
+          {user && (
+            <section className="bg-surface rounded-3xl border border-border-subtle shadow-xs p-5 md:p-6 flex flex-col gap-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-extrabold text-ink">{t('mobile.stravaTitle')}</h2>
+                  <p className="text-xs text-ink-secondary mt-0.5">
+                    {stravaStatus.connected
+                      ? t('mobile.stravaConnectedSub')
+                      : t('mobile.stravaDisconnectedSub')}
+                  </p>
+                </div>
+                {stravaStatus.connected ? (
+                  <button
+                    type="button"
+                    disabled={stravaBusy}
+                    onClick={() => void handleDisconnectStrava()}
+                    className="px-3.5 py-1.5 rounded-full bg-danger-soft text-danger hover:bg-danger/15 text-xs font-extrabold shrink-0 disabled:opacity-50 cursor-pointer"
+                  >
+                    {t('mobile.stravaDisconnectBtn')}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={stravaBusy}
+                    onClick={() => void handleConnectStrava()}
+                    className="px-4 py-1.5 rounded-full bg-[#FC4C02] hover:bg-[#e04400] text-white text-xs font-extrabold shrink-0 disabled:opacity-50 cursor-pointer"
+                  >
+                    {t('mobile.stravaConnectBtn')}
+                  </button>
+                )}
+              </div>
+
+              {stravaStatus.connected && (
+                <div className="pt-3 border-t border-border-subtle flex flex-col gap-2">
+                  {backfillState.running ? (
+                    <div className="flex items-center justify-between gap-3 bg-canvas rounded-2xl p-3 border border-border-subtle">
+                      <span className="text-xs font-semibold text-ink">
+                        {t('mobile.stravaBackfillProgress', {
+                          imported: backfillState.imported,
+                          batch: backfillState.batch,
+                        })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          backfillAbortRef.current = true;
+                          setBackfillState((prev) => ({ ...prev, running: false }));
+                        }}
+                        className="px-3 py-1 rounded-full bg-surface-muted hover:bg-border-subtle text-ink text-xs font-bold shrink-0 cursor-pointer"
+                      >
+                        {t('draw.cancel')}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleRunBackfill()}
+                      className="self-start px-4 py-2 rounded-full bg-surface-muted hover:bg-border-subtle text-ink text-xs font-extrabold transition-colors cursor-pointer"
+                    >
+                      {t('mobile.stravaBackfillBtn')}
+                    </button>
+                  )}
+                  {backfillState.error && (
+                    <p className="text-xs font-semibold text-danger">{backfillState.error}</p>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
           {/* 1. Routing Defaults */}
           <section className="bg-white rounded-3xl border border-gray-200/80 shadow-xs p-5 md:p-6 flex flex-col gap-5">
@@ -474,6 +659,9 @@ export const Settings: React.FC = () => {
         </div>
       </main>
       <AuthModal isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} />
+      {syncSummaryCount !== null && (
+        <SyncSummaryModal count={syncSummaryCount} onClose={() => setSyncSummaryCount(null)} />
+      )}
     </>
   );
 };

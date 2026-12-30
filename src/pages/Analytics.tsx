@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { TopNav } from '../components/TopNav';
 import { Button } from '../components/ui/Button';
 import { QuestsAndBadgesModal } from '../components/QuestsAndBadgesModal';
+import { CityShareModal, type WebShareCityInput } from '../components/CityShareModal';
 import { useAppStore } from '../store/useAppStore';
 import { getEffectiveMapTheme } from '../utils/mapThemes';
 import { getMapLibreStyle } from '../map/styles';
@@ -150,6 +151,7 @@ export const Analytics: React.FC = () => {
   );
   const [isQuestsOpen, setIsQuestsOpen] = useState(false);
   const [questsInitialTab, setQuestsInitialTab] = useState<'daily' | 'weekly' | 'badges'>('daily');
+  const [shareCity, setShareCity] = useState<WebShareCityInput | null>(null);
 
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<maplibregl.Map | null>(null);
@@ -940,12 +942,57 @@ export const Analytics: React.FC = () => {
               </span>
             )}
           </div>
-          <span
-            className="text-xs font-extrabold px-2 py-0.5 rounded-full text-white tabular-nums shrink-0"
-            style={{ backgroundColor: color }}
-          >
-            {pct.toFixed(1)}%
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span
+              className="text-xs font-extrabold px-2 py-0.5 rounded-full text-white tabular-nums shrink-0"
+              style={{ backgroundColor: color }}
+            >
+              {pct.toFixed(1)}%
+            </span>
+            <span
+              role="button"
+              tabIndex={0}
+              aria-label={t('shareCard.title')}
+              onClick={(e) => {
+                e.stopPropagation();
+                const code = item.country && isValidCountryCode(item.country) ? item.country : '';
+                setShareCity({
+                  divisionName: item.divisionName,
+                  countryFlag: code ? countryCodeToFlag(code) : '🌍',
+                  countryName: code ? formatCountryLabel(code, i18n.language || 'en-US') : '',
+                  coveredMeters: item.coveredMeters,
+                  totalMeters: item.totalMeters,
+                  explorerLevel: levelState.level,
+                  geometry: item.geometry,
+                  bbox: item.bbox,
+                  coveredSegments: item.coveredSegments,
+                  uncoveredSegments: item.uncoveredSegments,
+                });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const code = item.country && isValidCountryCode(item.country) ? item.country : '';
+                  setShareCity({
+                    divisionName: item.divisionName,
+                    countryFlag: code ? countryCodeToFlag(code) : '🌍',
+                    countryName: code ? formatCountryLabel(code, i18n.language || 'en-US') : '',
+                    coveredMeters: item.coveredMeters,
+                    totalMeters: item.totalMeters,
+                    explorerLevel: levelState.level,
+                    geometry: item.geometry,
+                    bbox: item.bbox,
+                    coveredSegments: item.coveredSegments,
+                    uncoveredSegments: item.uncoveredSegments,
+                  });
+                }
+              }}
+              className="w-7 h-7 rounded-full bg-surface-muted hover:bg-border-subtle text-ink flex items-center justify-center text-xs font-bold transition-colors"
+            >
+              ↗
+            </span>
+          </div>
         </div>
 
         <progress
@@ -1294,6 +1341,8 @@ export const Analytics: React.FC = () => {
           initialTab={questsInitialTab}
         />
       )}
+
+      {shareCity && <CityShareModal city={shareCity} onClose={() => setShareCity(null)} />}
     </>
   );
 };

@@ -2,7 +2,17 @@
 
 ## [Unreleased]
 
+## [2.62.0] - 2026-12-31
+
+### Added
+
+- **Web Parity Phase 4 — Strava Auto-Sync UX, Sync Summary & 9:16 Share Cards (`src/api/strava.ts`, `src/components/SyncSummaryModal.tsx`, `src/components/CityShareModal.tsx`, `src/pages/Settings.tsx`, `src/pages/Analytics.tsx`)**:
+  - Added **Strava auto-sync** Connect/Disconnect and rate-limit-safe historical backfill runner (`POST /api/strava/backfill` with live batch progress & cancel) in Web Settings (`Settings.tsx`).
+  - Added `SyncSummaryModal` on Web after GPX/TCX/FIT imports or Strava historical backfills with a direct CTA to Progress (`/analytics`).
+  - Added HTML5 Canvas **1080×1920 (9:16) City Progress Share Card** (`CityShareModal.tsx`) with **Paper atlas** and **Dark field** themes, polygon-clipped street network rendering, Explorer Level badge, and 1-click Web Share API / PNG download from every city card in Progress.
+
 ## [2.61.0] - 2026-12-31
+
 ### Added
 
 - **Web Parity Phase 3 — Multi-Waypoint Overture Planner & Unified Route Library (`src/components/NavigateBar.tsx`, `src/pages/Planner.tsx`, `src/components/LibraryModal.tsx`, `src/utils/savedRoutesStorage.ts`, `src/components/Sidebar.tsx`, `src/components/TopNav.tsx`)**:
