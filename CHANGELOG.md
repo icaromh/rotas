@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.55.6] - 2026-12-30
+### Fixed
+- **Dense Metro Municipality Discovery & Accurate City Denominators (`apps/mobile/src/utils/cityCoverageRunner.ts`, `apps/mobile/app/(tabs)/analytics.tsx`)**:
+  - Raised the per-cluster visited municipality limit from `6` → `24` so smaller municipalities inside dense metro areas (such as **Sant Adrià de Besòs** and **Santa Coloma de Gramenet** next to Barcelona) are no longer dropped by area sorting.
+  - Added automatic retry on transient `/api/roads` chunk errors and a minimum 75% chunk-completion guard so dropped road chunks can no longer deflate a city's total street length or inflate its `%`.
+
 ## [2.55.5] - 2026-12-30
 ### Fixed
 - **CPU-Safe Polygon Seam Union & Regression Tests (`worker/overture.ts`, `tests/overture.test.ts`, `tests/backend.contract.test.ts`, `.agents/AGENTS.md`)**:

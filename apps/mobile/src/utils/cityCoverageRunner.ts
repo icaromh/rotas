@@ -165,27 +165,36 @@ async function computeCityCoverageChunked(
   const [w, s, e, n] = bbox;
   const chunks = splitBboxIntoRoadChunks([s, w, n, e], geometry, 4);
   const acc = createDivisionCoverageAccumulator(geometry, grid, 24, false, 24_000, false);
-  let loadedAny = false;
+  let loadedCount = 0;
   const slicedChunks = chunks.slice(0, 16);
   for (let i = 0; i < slicedChunks.length; i++) {
     const chunk = slicedChunks[i];
-    const res = await fetch(`${API_BASE}/api/roads`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        bbox: chunk,
-        mode: 'walk',
-        safety: 'any',
-      }),
-    }).catch(() => null);
+    let res: Response | null = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      res = await fetch(`${API_BASE}/api/roads`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bbox: chunk,
+          mode: 'walk',
+          safety: 'any',
+        }),
+      }).catch(() => null);
+      if (res && res.ok) break;
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 400));
+    }
     if (!res || !res.ok) continue;
     const json = (await res.json()) as { elements?: any[] };
     if (json.elements && json.elements.length > 0) {
       acc.addRoadData(json, slicedChunks.length - i);
-      loadedAny = true;
+      loadedCount += 1;
     }
   }
-  return loadedAny ? acc.getResult() : null;
+  // Avoid saving a wildly inflated % if too many road chunks transiently failed
+  if (loadedCount === 0 || (slicedChunks.length >= 4 && loadedCount < slicedChunks.length * 0.75)) {
+    return null;
+  }
+  return acc.getResult();
 }
 
 let inFlightDiscovery: Promise<CachedCityAnalyticsRow[]> | null = null;
@@ -229,7 +238,7 @@ export function runBackgroundCityDiscovery(
         if (visitedFeatures.length === 0) continue;
 
         const grid = buildActivitySegmentGrid(toLatLngPolylines(cluster.activities));
-        for (const feat of visitedFeatures.slice(0, 6)) {
+        for (const feat of visitedFeatures.slice(0, 24)) {
           const normKey = normalizeName(feat.name);
           if (discoveredByName.has(normKey)) continue;
 

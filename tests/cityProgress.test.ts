@@ -59,4 +59,18 @@ describe('City Progress Country Grouping & No-Other Regression Guardrails', () =
     expect(src).not.toContain("'OTHER'");
     expect(src).not.toContain('"OTHER"');
   });
+
+  it('does not truncate dense metro areas to 6 municipalities (keeps Sant Adrià de Besòs etc.)', () => {
+    const runnerSrc = readFileSync(
+      resolve(process.cwd(), 'apps/mobile/src/utils/cityCoverageRunner.ts'),
+      'utf8',
+    );
+    const analyticsSrc = readFileSync(
+      resolve(process.cwd(), 'apps/mobile/app/(tabs)/analytics.tsx'),
+      'utf8',
+    );
+    expect(runnerSrc).not.toContain('visitedFeatures.slice(0, 6)');
+    expect(analyticsSrc).not.toContain('visitedFeatures.slice(0, 6)');
+    expect(runnerSrc).toContain('visitedFeatures.slice(0, 24)');
+  });
 });

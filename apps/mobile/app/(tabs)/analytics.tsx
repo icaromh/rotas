@@ -534,7 +534,7 @@ export default function AnalyticsScreen() {
         if (visitedFeatures.length === 0) continue;
 
         const grid = buildActivitySegmentGrid(toLatLngPolylines(cluster.activities));
-        for (const feat of visitedFeatures.slice(0, 6)) {
+        for (const feat of visitedFeatures.slice(0, 24)) {
           if (!mountedRef.current) break;
           const normKey = normalizeName(feat.name);
           if (discoveredByName.has(normKey)) continue;
