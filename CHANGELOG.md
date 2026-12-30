@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.55.5] - 2026-12-30
+### Fixed
+- **CPU-Safe Polygon Seam Union & Regression Tests (`worker/overture.ts`, `tests/overture.test.ts`, `tests/backend.contract.test.ts`, `.agents/AGENTS.md`)**:
+  - Added vertex decimation before `polyclip-ts` boolean union on dense multi-island cities (fixing a Cloudflare Free Tier 10 ms CPU `503` on **Porto Alegre**).
+  - Added unit regression test for `mergeTilePolygons` seam dissolution and live contract test verifying full stitched bounds for both **Lisboa** and **Porto Alegre** (`8/8` passing).
+  - Enforced the **Regression Test Requirement** in `.agents/AGENTS.md` so every bug fix ships with an automated regression test.
 ### Added
 - **Explorer Ranks Progression List (`apps/mobile/src/components/QuestsAndBadgesModal.tsx`, locales)**:
   - Added an **Explorer ranks** card inside the Explorer rank & XP sheet displaying all 8 ranks from `Lv. 1–4` to `Lv. 50+`, with checkmarks for unlocked ranks, a highlighted **Current** row and tag for the active rank, and level ranges plus cumulative XP milestones for upcoming ranks.

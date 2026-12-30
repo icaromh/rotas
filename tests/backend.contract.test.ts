@@ -183,4 +183,55 @@ describe('Rotas Backend Service Contracts', () => {
     expect(res.headers.get('X-Robots-Tag')).toContain('noindex');
     expect(res.headers.get('Cache-Control')).toContain('no-store');
   });
+
+  it('POST /api/neighborhoods stitches multi-tile cities (Lisboa & Porto Alegre) without tile-seam clipping', async () => {
+    const extractBounds = (geom: { type: string; coordinates: any }) => {
+      const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+      let minLat = Infinity;
+      let maxLat = -Infinity;
+      let minLng = Infinity;
+      let maxLng = -Infinity;
+      for (const p of polys) {
+        for (const [lng, lat] of p[0] || []) {
+          if (lat < minLat) minLat = lat;
+          if (lat > maxLat) maxLat = lat;
+          if (lng < minLng) minLng = lng;
+          if (lng > maxLng) maxLng = lng;
+        }
+      }
+      return { minLat, maxLat, minLng, maxLng };
+    };
+
+    const [lisRes, poaRes] = await Promise.all([
+      fetch(`${BASE_URL}/api/neighborhoods`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bbox: [38.68, -9.24, 38.8, -9.08], mode: 'cities' }),
+      }),
+      fetch(`${BASE_URL}/api/neighborhoods`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bbox: [-30.3, -51.3, -29.93, -51.0], mode: 'cities' }),
+      }),
+    ]);
+
+    expect(lisRes.status).toBe(200);
+    expect(poaRes.status).toBe(200);
+
+    const lisBody = (await lisRes.json()) as { features: any[] };
+    const lisboa = lisBody.features.find((f) => f.properties?.name === 'Lisboa');
+    expect(lisboa).toBeDefined();
+    expect(lisboa.properties.areaKm2).toBeGreaterThanOrEqual(80);
+    const lisBounds = extractBounds(lisboa.geometry);
+    expect(lisBounds.minLng).toBeLessThanOrEqual(-9.22);
+    expect(lisBounds.maxLng).toBeGreaterThanOrEqual(-9.09);
+
+    const poaBody = (await poaRes.json()) as { features: any[] };
+    const poa = poaBody.features.find((f) => f.properties?.name === 'Porto Alegre');
+    expect(poa).toBeDefined();
+    expect(poa.properties.areaKm2).toBeGreaterThanOrEqual(450);
+    const poaBounds = extractBounds(poa.geometry);
+    expect(poaBounds.minLat).toBeLessThanOrEqual(-30.25);
+    expect(poaBounds.maxLat).toBeGreaterThanOrEqual(-29.95);
+  });
 });
