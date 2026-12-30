@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [2.58.2] - 2026-12-30
+### Fixed
+- **Intermittent Partial / Half-Baked Native Tile Rendering on iOS (#64) (`apps/mobile/modules/rotas-fog-tiles/ios/RotasFogTilesModule.swift`, `apps/mobile/modules/rotas-fog-tiles/client.ts`, `apps/mobile/modules/rotas-fog-tiles/index.ts`, `apps/mobile/src/map/RotasMap.tsx`, `tests/nativeTileReliability.test.ts`)**:
+  - Hardened `FogTileEngine`'s loopback `NWListener` to prefer the `.loopback` interface, monitor `.failed`/`.cancelled`/`.waiting` state transitions, probe `/health` on `UIApplication.willEnterForegroundNotification` / `didBecomeActiveNotification`, auto-restart when iOS reclaims the listening socket after backgrounding, and emit `onTileServerRestarted` to JS.
+  - Hardened `NWConnection` handling with fragmented HTTP header buffering (`\r\n\r\n`), explicit `connection.cancel()` after `.contentProcessed`, separate `networkQueue` vs. semaphore-bounded `renderQueue` (max 4 concurrent renders), and `Cache-Control: no-store` on empty/fallback or live-dirty tile responses.
+  - Fixed `setFogActivities` dedup caching so cache hits always fetch the current live port/generation instead of returning a stale pre-restart URL, and serialized `setFogActivities`, `setFogClearCompletedBlocks`, and `setTrackTileStyle` in `RotasMap.tsx` alongside foreground/restart `<RasterSource>` recovery.
+  - Added automated regression tests in `tests/nativeTileReliability.test.ts` covering port-restart cache invalidation, empty URL normalization, restart subscriptions, and native/map reliability invariants.
+
 ## [2.58.1] - 2026-12-30
 ### Added
 - **Mandatory PR Performance Reviewer Agent & Skill (`.agents/skills/pr-performance-reviewer/SKILL.md`, `.agents/AGENTS.md`)**:

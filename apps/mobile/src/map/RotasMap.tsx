@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import {
@@ -30,12 +30,16 @@ import { CLASSIC_VECTOR_STYLE, pointInGeometry, type LocalActivity } from '@rota
 import { API_BASE } from '../api/config';
 import { loadCachedCities } from '../storage/db';
 import {
+  ensureTileServerHealthy,
+  getCityStreetsTileUrlTemplate,
+  getFogTileUrlTemplate,
   getTrackTileUrlTemplate,
   isNativeFogTilesAvailable,
   setFogActivities,
   setFogClearCompletedBlocks,
   setFogLiveState,
   setTrackTileStyle,
+  subscribeTileServerRestarted,
 } from '../../modules/rotas-fog-tiles';
 import { useMobileStore } from '../store/useMobileStore';
 import type { DailyCatSpawn } from '../utils/catEncounters';
@@ -380,78 +384,149 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       width: 0,
       height: 0,
     });
-    const [fogTileUrl, setFogTileUrl] = useState<string | null>(null);
-    const [fogGen, setFogGen] = useState(0);
-    const [trackTileUrl, setTrackTileUrl] = useState<string | null>(null);
-    const [trackGen, setTrackGen] = useState(0);
+    const [fogSource, setFogSource] = useState<{ url: string; gen: number } | null>(null);
+    const [trackSource, setTrackSource] = useState<{ url: string; gen: number } | null>(null);
+    const [recoveredCityStreetsSource, setRecoveredCityStreetsSource] = useState<{
+      forPropUrl: string;
+      forPropGen: number;
+      url: string;
+      recoveryGen: number;
+    } | null>(null);
     const useSkiaFog = fogEnabled && !isNativeFogTilesAvailable;
 
-    // Sync historical activities to native iOS Swift Tile engine (120fps MapLibre RasterSource for both Fog & Activity Tracks).
-    // IMPORTANT: Never overwrite the singleton native engine from tabs where both fog and tracks are off (e.g. Analytics,
-    // which passes activities=[]), otherwise switching to Live wipes all previously cleared fog!
+    const updateFogSource = useCallback((url: string | null) => {
+      if (!url) return;
+      setFogSource((prev) => (prev?.url === url ? prev : { url, gen: (prev?.gen ?? 0) + 1 }));
+    }, []);
+
+    const updateTrackSource = useCallback((url: string | null) => {
+      if (!url) return;
+      setTrackSource((prev) => (prev?.url === url ? prev : { url, gen: (prev?.gen ?? 0) + 1 }));
+    }, []);
+
+    const effectiveCityStreetsSource =
+      recoveredCityStreetsSource &&
+      recoveredCityStreetsSource.forPropUrl === cityStreetsTileUrl &&
+      recoveredCityStreetsSource.forPropGen === cityStreetsGen
+        ? {
+            url: recoveredCityStreetsSource.url,
+            idKey: `${cityStreetsGen}-r${recoveredCityStreetsSource.recoveryGen}`,
+          }
+        : cityStreetsTileUrl
+          ? { url: cityStreetsTileUrl, idKey: `${cityStreetsGen}-r0` }
+          : null;
+
+    const refreshNativeTileSources = useCallback(async () => {
+      if (!isNativeFogTilesAvailable) return;
+      if (isAnalyticsMode) {
+        if (cityStreetsTileUrl) {
+          const freshCityUrl = await getCityStreetsTileUrlTemplate();
+          if (freshCityUrl) {
+            setRecoveredCityStreetsSource((prev) =>
+              prev?.forPropUrl === cityStreetsTileUrl &&
+              prev?.forPropGen === cityStreetsGen &&
+              prev.url === freshCityUrl
+                ? prev
+                : {
+                    forPropUrl: cityStreetsTileUrl,
+                    forPropGen: cityStreetsGen,
+                    url: freshCityUrl,
+                    recoveryGen: (prev?.recoveryGen ?? 0) + 1,
+                  },
+            );
+          }
+        }
+        return;
+      }
+      if (fogEnabled) {
+        const freshFogUrl = await getFogTileUrlTemplate();
+        updateFogSource(freshFogUrl);
+      }
+      if (showActivityTracks) {
+        const freshTrackUrl = await getTrackTileUrlTemplate();
+        updateTrackSource(freshTrackUrl);
+      }
+    }, [
+      isAnalyticsMode,
+      cityStreetsTileUrl,
+      cityStreetsGen,
+      fogEnabled,
+      showActivityTracks,
+      updateFogSource,
+      updateTrackSource,
+    ]);
+
+    // Recover native loopback tile server if iOS suspended/reclaimed NWListener while backgrounded.
+    useEffect(() => {
+      if (!isNativeFogTilesAvailable) return;
+      let cancelled = false;
+      const unsubscribeRestart = subscribeTileServerRestarted(() => {
+        if (!cancelled) {
+          void refreshNativeTileSources().catch(() => {});
+        }
+      });
+      const appStateSub = AppState.addEventListener('change', (nextState) => {
+        if (nextState === 'active') {
+          void ensureTileServerHealthy()
+            .then(() => {
+              if (!cancelled) return refreshNativeTileSources();
+              return undefined;
+            })
+            .catch(() => {});
+        }
+      });
+      return () => {
+        cancelled = true;
+        unsubscribeRestart();
+        appStateSub.remove();
+      };
+    }, [refreshNativeTileSources]);
+
+    // Sync historical activities, clearCompletedBlocks, and track style to native iOS Swift Tile engine
+    // in a single serialized pipeline so setTrackTileStyle / setFogClearCompletedBlocks never race ahead
+    // of setFogActivities on mount and point <RasterSource> at an empty dataset.
+    // IMPORTANT: Never overwrite the singleton native engine from tabs where both fog and tracks are off
+    // (e.g. Analytics, which passes activities=[]), otherwise switching to Live wipes all previously cleared fog!
     useEffect(() => {
       if (!isNativeFogTilesAvailable || isAnalyticsMode || (!fogEnabled && !showActivityTracks)) {
         return;
       }
       let cancelled = false;
       const tracks = activities.map((a) => a.coordinates);
-      void setFogActivities(tracks, activities).then((url) => {
+      void (async () => {
+        const actUrl = await setFogActivities(tracks, activities);
         if (cancelled) return;
-        if (url && fogEnabled) {
-          setFogTileUrl((prev) => {
-            if (prev !== url) setFogGen((g) => g + 1);
-            return url;
-          });
+
+        if (fogEnabled) {
+          const fogUrl = (await setFogClearCompletedBlocks(clearCompletedBlocks)) ?? actUrl;
+          if (!cancelled) {
+            updateFogSource(fogUrl);
+          }
         }
+
         if (showActivityTracks) {
-          void getTrackTileUrlTemplate().then((tUrl) => {
-            if (!cancelled && tUrl) {
-              setTrackTileUrl((prev) => {
-                if (prev !== tUrl) setTrackGen((g) => g + 1);
-                return tUrl;
-              });
-            }
-          });
+          const tUrl =
+            (await setTrackTileStyle(stravaColor, stravaOpacity)) ??
+            (await getTrackTileUrlTemplate());
+          if (!cancelled) {
+            updateTrackSource(tUrl);
+          }
         }
-      });
+      })();
       return () => {
         cancelled = true;
       };
-    }, [activities, fogEnabled, showActivityTracks, isAnalyticsMode]);
-
-    // Sync activity track color & opacity to native Swift Tile engine
-    useEffect(() => {
-      if (!isNativeFogTilesAvailable || !showActivityTracks || isAnalyticsMode) return;
-      let cancelled = false;
-      void setTrackTileStyle(stravaColor, stravaOpacity).then((tUrl) => {
-        if (!cancelled && tUrl) {
-          setTrackTileUrl((prev) => {
-            if (prev !== tUrl) setTrackGen((g) => g + 1);
-            return tUrl;
-          });
-        }
-      });
-      return () => {
-        cancelled = true;
-      };
-    }, [stravaColor, stravaOpacity, showActivityTracks, isAnalyticsMode]);
-
-    // Sync clearCompletedBlocks toggle to native Swift Fog Tile engine
-    useEffect(() => {
-      if (!isNativeFogTilesAvailable || !fogEnabled || isAnalyticsMode) return;
-      let cancelled = false;
-      void setFogClearCompletedBlocks(clearCompletedBlocks).then((url) => {
-        if (!cancelled && url) {
-          setFogTileUrl((prev) => {
-            if (prev !== url) setFogGen((g) => g + 1);
-            return url;
-          });
-        }
-      });
-      return () => {
-        cancelled = true;
-      };
-    }, [clearCompletedBlocks, fogEnabled, isAnalyticsMode]);
+    }, [
+      activities,
+      fogEnabled,
+      showActivityTracks,
+      isAnalyticsMode,
+      clearCompletedBlocks,
+      stravaColor,
+      stravaOpacity,
+      updateFogSource,
+      updateTrackSource,
+    ]);
 
     // Sync live recording trail to native Fog Tile engine (merges on top of historical activities)
     const liveTrailLen = liveTrail.length;
@@ -463,12 +538,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
         if (wasLiveRecordingRef.current) {
           wasLiveRecordingRef.current = false;
           void setFogLiveState([], null, []).then((url) => {
-            if (url) {
-              setFogTileUrl((prev) => {
-                if (prev !== url) setFogGen((g) => g + 1);
-                return url;
-              });
-            }
+            updateFogSource(url);
           });
         }
         return;
@@ -483,18 +553,15 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       const last = liveTrail[liveTrail.length - 1];
       const posCoord = last ? [last.lng, last.lat] : null;
       void setFogLiveState(trailCoords, posCoord, []).then((url) => {
-        if (!cancelled && url) {
-          setFogTileUrl((prev) => {
-            if (prev !== url) setFogGen((g) => g + 1);
-            return url;
-          });
+        if (!cancelled) {
+          updateFogSource(url);
         }
       });
       return () => {
         cancelled = true;
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isLiveRecording, liveTrailLen, fogEnabled, isAnalyticsMode]);
+    }, [isLiveRecording, liveTrailLen, fogEnabled, isAnalyticsMode, updateFogSource]);
     const initialViewState = useMemo<MapViewState>(
       () => ({
         center: centerCoord,
@@ -1235,17 +1302,17 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             );
           })}
 
-          {isAnalyticsMode && isNativeFogTilesAvailable && cityStreetsTileUrl && (
+          {isAnalyticsMode && isNativeFogTilesAvailable && effectiveCityStreetsSource && (
             <RasterSource
-              key={`city-streets-${cityStreetsGen}`}
-              id={`city-streets-${cityStreetsGen}`}
-              tiles={[cityStreetsTileUrl]}
+              key={`city-streets-${effectiveCityStreetsSource.idKey}`}
+              id={`city-streets-${effectiveCityStreetsSource.idKey}`}
+              tiles={[effectiveCityStreetsSource.url]}
               tileSize={256}
               minzoom={0}
               maxzoom={16}
             >
               <Layer
-                id={`city-streets-layer-${cityStreetsGen}`}
+                id={`city-streets-layer-${effectiveCityStreetsSource.idKey}`}
                 type="raster"
                 beforeId="water-name"
               />
@@ -1291,17 +1358,17 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </GeoJSONSource>
           )}
 
-          {showActivityTracks && !isAnalyticsMode && isNativeFogTilesAvailable && trackTileUrl && (
+          {showActivityTracks && !isAnalyticsMode && isNativeFogTilesAvailable && trackSource && (
             <RasterSource
-              key={`track-tiles-${trackGen}`}
-              id={`track-tiles-${trackGen}`}
-              tiles={[trackTileUrl]}
+              key={`track-tiles-${trackSource.gen}`}
+              id={`track-tiles-${trackSource.gen}`}
+              tiles={[trackSource.url]}
               tileSize={256}
               minzoom={0}
               maxzoom={16}
             >
               <Layer
-                id={`track-tiles-layer-${trackGen}`}
+                id={`track-tiles-layer-${trackSource.gen}`}
                 type="raster"
                 beforeId="water-name"
                 paint={{
@@ -1312,17 +1379,17 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
             </RasterSource>
           )}
 
-          {fogEnabled && isNativeFogTilesAvailable && fogTileUrl && (
+          {fogEnabled && isNativeFogTilesAvailable && fogSource && (
             <RasterSource
-              key={`fog-tiles-${fogGen}`}
-              id={`fog-tiles-${fogGen}`}
-              tiles={[fogTileUrl]}
+              key={`fog-tiles-${fogSource.gen}`}
+              id={`fog-tiles-${fogSource.gen}`}
+              tiles={[fogSource.url]}
               tileSize={256}
               minzoom={0}
               maxzoom={16}
             >
               <Layer
-                id={`fog-tiles-layer-${fogGen}`}
+                id={`fog-tiles-layer-${fogSource.gen}`}
                 type="raster"
                 beforeId="water-name"
                 paint={{

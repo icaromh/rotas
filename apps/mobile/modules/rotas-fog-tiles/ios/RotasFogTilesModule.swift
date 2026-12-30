@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import Darwin
 import Foundation
 import MapKit
 import Network
@@ -359,9 +360,19 @@ private final class FogTileEngine {
   private let trackDiskCacheRoot: URL
   private let diskQueue = DispatchQueue(label: "cc.rotas.fogtiles.disk", qos: .utility)
 
+  private let startLock = NSLock()
   private var listener: NWListener?
-  private let serverQueue = DispatchQueue(label: "cc.rotas.fogtiles.server", qos: .userInteractive, attributes: .concurrent)
+  private let networkQueue = DispatchQueue(label: "cc.rotas.fogtiles.network", qos: .userInteractive)
+  private let renderQueue = DispatchQueue(label: "cc.rotas.fogtiles.render", qos: .userInteractive, attributes: .concurrent)
+  private let renderSemaphore = DispatchSemaphore(value: 4)
+  private let recoveryQueue = DispatchQueue(label: "cc.rotas.fogtiles.recovery", qos: .userInitiated)
   private var port: UInt16 = 0
+  private var isListenerHealthy: Bool = false
+  private var serverGeneration: Int = 0
+  private var isBackgrounded: Bool = false
+  private var wasBackgroundedSinceCheck: Bool = false
+  private var lifecycleObservers: [NSObjectProtocol] = []
+  var onServerRestarted: ((UInt16, Int) -> Void)?
 
   // Diagnostic timing counters
   private var statTotalPoints: Int = 0
@@ -372,6 +383,9 @@ private final class FogTileEngine {
   private var statEmptyHits: Int = 0
   private var statRendered: Int = 0
   private var statSendErrors: Int = 0
+  private var statRequestErrors: Int = 0
+  private var statListenerErrors: Int = 0
+  private var statListenerRestarts: Int = 0
   private var statSumRenderMs: Double = 0
   private var statMaxRenderMs: Double = 0
   private var statSumClipMs: Double = 0
@@ -396,20 +410,221 @@ private final class FogTileEngine {
     self.trackDiskCacheRoot = caches.appendingPathComponent("rotas-track-tiles-v1", isDirectory: true)
     try? FileManager.default.createDirectory(at: self.diskCacheRoot, withIntermediateDirectories: true)
     try? FileManager.default.createDirectory(at: self.trackDiskCacheRoot, withIntermediateDirectories: true)
+
+    registerLifecycleObservers()
   }
 
-  func ensureStarted() -> UInt16 {
-    lock.lock()
-    if port != 0 {
-      let existing = port
-      lock.unlock()
-      return existing
+  deinit {
+    stop()
+  }
+
+  private func registerLifecycleObservers() {
+    let nc = NotificationCenter.default
+    let bgObs = nc.addObserver(
+      forName: UIApplication.didEnterBackgroundNotification,
+      object: nil,
+      queue: nil
+    ) { [weak self] _ in
+      guard let self = self else { return }
+      self.lock.lock()
+      self.isBackgrounded = true
+      self.wasBackgroundedSinceCheck = true
+      self.lock.unlock()
     }
+    let fgObs = nc.addObserver(
+      forName: UIApplication.willEnterForegroundNotification,
+      object: nil,
+      queue: nil
+    ) { [weak self] _ in
+      guard let self = self else { return }
+      self.lock.lock()
+      self.isBackgrounded = false
+      self.lock.unlock()
+      self.recoveryQueue.async { [weak self] in
+        _ = self?.verifyAndRecoverListener(forceProbe: true)
+      }
+    }
+    let activeObs = nc.addObserver(
+      forName: UIApplication.didBecomeActiveNotification,
+      object: nil,
+      queue: nil
+    ) { [weak self] _ in
+      guard let self = self else { return }
+      self.lock.lock()
+      self.isBackgrounded = false
+      let needsCheck = self.wasBackgroundedSinceCheck || (self.port != 0 && !self.isListenerHealthy)
+      self.lock.unlock()
+      if needsCheck {
+        self.recoveryQueue.async { [weak self] in
+          _ = self?.verifyAndRecoverListener(forceProbe: true)
+        }
+      }
+    }
+    lifecycleObservers = [bgObs, fgObs, activeObs]
+  }
+
+  func stop() {
+    for obs in lifecycleObservers {
+      NotificationCenter.default.removeObserver(obs)
+    }
+    lifecycleObservers.removeAll()
+
+    startLock.lock()
+    defer { startLock.unlock() }
+    lock.lock()
+    let oldListener = self.listener
+    self.listener = nil
+    self.port = 0
+    self.isListenerHealthy = false
+    lock.unlock()
+    oldListener?.stateUpdateHandler = nil
+    oldListener?.newConnectionHandler = nil
+    oldListener?.cancel()
+  }
+
+  private func probeLoopbackHealth(port: UInt16, timeoutMs: Int32 = 250) -> Bool {
+    guard port != 0 else { return false }
+    let fd = socket(AF_INET, SOCK_STREAM, 0)
+    guard fd >= 0 else { return false }
+    defer { close(fd) }
+
+    var nosig: Int32 = 1
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nosig, socklen_t(MemoryLayout<Int32>.size))
+
+    let flags = fcntl(fd, F_GETFL, 0)
+    if flags >= 0 {
+      _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+    }
+
+    var addr = sockaddr_in()
+    addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    addr.sin_family = sa_family_t(AF_INET)
+    addr.sin_port = port.bigEndian
+    addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+
+    let connectRes = withUnsafePointer(to: &addr) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+        Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+      }
+    }
+
+    if connectRes < 0 && errno != EINPROGRESS {
+      return false
+    }
+
+    if connectRes < 0 {
+      var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+      let pollRes = poll(&pfd, 1, timeoutMs)
+      guard pollRes > 0 else { return false }
+      var soErr: Int32 = 0
+      var soLen = socklen_t(MemoryLayout<Int32>.size)
+      if getsockopt(fd, SOL_SOCKET, SO_ERROR, &soErr, &soLen) != 0 || soErr != 0 {
+        return false
+      }
+    }
+
+    let probeReq = "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+    let sent = probeReq.withCString { cstr in
+      Darwin.send(fd, cstr, strlen(cstr), 0)
+    }
+    guard sent > 0 else { return false }
+
+    var readPfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+    guard poll(&readPfd, 1, timeoutMs) > 0 else { return false }
+
+    var buf = [UInt8](repeating: 0, count: 128)
+    let n = Darwin.recv(fd, &buf, buf.count, 0)
+    guard n > 0, let resp = String(bytes: buf[0..<n], encoding: .utf8) else { return false }
+    return resp.contains("200 OK")
+  }
+
+  func verifyAndRecoverListener(forceProbe: Bool) -> (port: UInt16, restarted: Bool) {
+    lock.lock()
+    let currentPort = self.port
+    let healthy = self.isListenerHealthy && self.listener != nil
+    let prevRestarts = self.statListenerRestarts
+    self.wasBackgroundedSinceCheck = false
     lock.unlock()
 
-    let params = NWParameters.tcp
-    params.allowLocalEndpointReuse = true
-    guard let nwListener = try? NWListener(using: params, on: .any) else {
+    if currentPort == 0 || !healthy {
+      // Pass forceRestart: false so concurrent callers reuse a listener another thread just started
+      let newPort = ensureStarted(forceRestart: false)
+      lock.lock()
+      let didRestart = self.statListenerRestarts > prevRestarts
+      lock.unlock()
+      return (newPort, didRestart)
+    }
+
+    if forceProbe && !probeLoopbackHealth(port: currentPort) {
+      let newPort = ensureStarted(forceRestart: true, onlyIfPortEquals: currentPort)
+      lock.lock()
+      let didRestart = self.statListenerRestarts > prevRestarts
+      lock.unlock()
+      return (newPort, didRestart)
+    }
+
+    return (currentPort, false)
+  }
+
+  func ensureServerHealthy() -> [String: Any] {
+    let result = verifyAndRecoverListener(forceProbe: true)
+    lock.lock()
+    let restarts = self.statListenerRestarts
+    let gen = self.serverGeneration
+    let healthy = self.isListenerHealthy
+    lock.unlock()
+    return [
+      "port": Int(result.port),
+      "restarted": result.restarted,
+      "restarts": restarts,
+      "serverGen": gen,
+      "listenerHealthy": healthy,
+    ]
+  }
+
+  func ensureStarted(forceRestart: Bool = false, onlyIfPortEquals: UInt16? = nil) -> UInt16 {
+    startLock.lock()
+    defer { startLock.unlock() }
+
+    lock.lock()
+    let hadPrevious = (self.listener != nil || self.serverGeneration > 0)
+    if self.port != 0 && self.listener != nil && self.isListenerHealthy {
+      if !forceRestart {
+        let existing = self.port
+        lock.unlock()
+        return existing
+      }
+      if let expectedPort = onlyIfPortEquals, self.port != expectedPort {
+        // Another thread already restarted the listener onto a fresh healthy port; reuse it
+        let existing = self.port
+        lock.unlock()
+        return existing
+      }
+    }
+    let oldListener = self.listener
+    self.listener = nil
+    self.port = 0
+    self.isListenerHealthy = false
+    lock.unlock()
+
+    if let old = oldListener {
+      old.stateUpdateHandler = nil
+      old.newConnectionHandler = nil
+      old.cancel()
+    }
+
+    let loopbackParams = NWParameters.tcp
+    loopbackParams.allowLocalEndpointReuse = true
+    loopbackParams.requiredInterfaceType = .loopback
+
+    let fallbackParams = NWParameters.tcp
+    fallbackParams.allowLocalEndpointReuse = true
+
+    guard let nwListener = (try? NWListener(using: loopbackParams, on: .any))
+            ?? (try? NWListener(using: fallbackParams, on: .any)) else {
+      lock.lock()
+      self.statListenerErrors += 1
+      lock.unlock()
       return 0
     }
 
@@ -417,19 +632,69 @@ private final class FogTileEngine {
     var startedPort: UInt16 = 0
     var signaled = false
 
-    nwListener.stateUpdateHandler = { state in
+    nwListener.stateUpdateHandler = { [weak self, weak nwListener] state in
+      guard let self = self else { return }
       switch state {
       case .ready:
-        if let p = nwListener.port?.rawValue {
-          startedPort = p
-        }
-        if !signaled {
+        let readyPort = nwListener?.port?.rawValue ?? 0
+        self.lock.lock()
+        let wasSignaled = signaled
+        if !wasSignaled {
+          startedPort = readyPort
           signaled = true
+        } else if self.listener === nwListener {
+          self.isListenerHealthy = true
+          if readyPort != 0 {
+            self.port = readyPort
+          }
+        }
+        self.lock.unlock()
+        if !wasSignaled {
           readySem.signal()
         }
-      case .failed, .cancelled:
-        if !signaled {
+      case .waiting:
+        self.lock.lock()
+        self.statListenerErrors += 1
+        if self.listener === nwListener {
+          self.isListenerHealthy = false
+        }
+        self.lock.unlock()
+      case .failed:
+        self.lock.lock()
+        self.statListenerErrors += 1
+        let isCurrent = (self.listener === nwListener)
+        let backgrounded = self.isBackgrounded
+        let wasSignaled = signaled
+        if !wasSignaled {
           signaled = true
+        }
+        if isCurrent {
+          self.isListenerHealthy = false
+          self.port = 0
+          self.listener = nil
+        }
+        self.lock.unlock()
+        nwListener?.cancel()
+        if !wasSignaled {
+          readySem.signal()
+        } else if isCurrent && !backgrounded {
+          self.recoveryQueue.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            _ = self?.ensureStarted(forceRestart: false)
+          }
+        }
+      case .cancelled:
+        self.lock.lock()
+        let wasSignaled = signaled
+        if !wasSignaled {
+          signaled = true
+        }
+        if self.listener === nwListener {
+          self.isListenerHealthy = false
+          self.port = 0
+          self.listener = nil
+        }
+        self.lock.unlock()
+        if !wasSignaled {
           readySem.signal()
         }
       default:
@@ -441,33 +706,76 @@ private final class FogTileEngine {
       self?.handleConnection(connection)
     }
 
-    nwListener.start(queue: serverQueue)
+    nwListener.start(queue: networkQueue)
     _ = readySem.wait(timeout: .now() + 2.0)
 
     lock.lock()
-    self.listener = nwListener
-    self.port = startedPort
+    let resolvedPort = startedPort
+    signaled = true
     lock.unlock()
-    return startedPort
+
+    if resolvedPort == 0 {
+      nwListener.stateUpdateHandler = nil
+      nwListener.newConnectionHandler = nil
+      nwListener.cancel()
+      return 0
+    }
+
+    var notifyCallback: ((UInt16, Int) -> Void)? = nil
+    var restartCount = 0
+
+    lock.lock()
+    self.listener = nwListener
+    self.port = resolvedPort
+    self.isListenerHealthy = true
+    self.serverGeneration += 1
+    if hadPrevious || forceRestart {
+      self.statListenerRestarts += 1
+      restartCount = self.statListenerRestarts
+      notifyCallback = self.onServerRestarted
+    }
+    lock.unlock()
+
+    if let cb = notifyCallback {
+      cb(resolvedPort, restartCount)
+    }
+    return resolvedPort
   }
 
   func currentUrlTemplate() -> String {
     let p = ensureStarted()
+    guard p != 0 else { return "" }
     lock.lock()
     let v = version
     let fp = activitiesFingerprint
+    let cb = clearCompletedBlocks ? 1 : 0
+    let sg = serverGeneration
     lock.unlock()
-    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(v)"
+    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(cb)-\(v)-g\(sg)"
   }
 
   func currentTrackUrlTemplate() -> String {
     let p = ensureStarted()
+    guard p != 0 else { return "" }
     lock.lock()
     let v = version
     let fp = activitiesFingerprint
     let sk = trackStyleKey
+    let sg = serverGeneration
     lock.unlock()
-    return "http://127.0.0.1:\(p)/tracks/{z}/{x}/{y}.png?v=\(fp)-\(sk)-\(v)"
+    return "http://127.0.0.1:\(p)/tracks/{z}/{x}/{y}.png?v=\(fp)-\(sk)-\(v)-g\(sg)"
+  }
+
+  func currentCityStreetsUrlTemplate() -> String {
+    let p = ensureStarted()
+    guard p != 0 else { return "" }
+    lock.lock()
+    let empty = cityCovered.isEmpty && cityUncovered.isEmpty
+    let gen = cityStreetsGen
+    let sg = serverGeneration
+    lock.unlock()
+    if empty { return "" }
+    return "http://127.0.0.1:\(p)/city-streets/{z}/{x}/{y}.png?v=\(gen)-g\(sg)"
   }
 
   func setTrackStyle(hexColor: String, opacity: Double) -> String {
@@ -484,12 +792,14 @@ private final class FogTileEngine {
     let nextKey = String(format: "%02x%02x%02x-%02x", r, g, b, a)
 
     let p = ensureStarted()
+    guard p != 0 else { return "" }
     lock.lock()
     if self.trackStyleKey == nextKey {
       let v = self.version
       let fp = self.activitiesFingerprint
+      let sg = self.serverGeneration
       lock.unlock()
-      return "http://127.0.0.1:\(p)/tracks/{z}/{x}/{y}.png?v=\(fp)-\(nextKey)-\(v)"
+      return "http://127.0.0.1:\(p)/tracks/{z}/{x}/{y}.png?v=\(fp)-\(nextKey)-\(v)-g\(sg)"
     }
     self.trackR = r
     self.trackG = g
@@ -499,9 +809,10 @@ private final class FogTileEngine {
     self.version += 1
     let v = self.version
     let fp = self.activitiesFingerprint
+    let sg = self.serverGeneration
     lock.unlock()
     trackTileCache.removeAllObjects()
-    return "http://127.0.0.1:\(p)/tracks/{z}/{x}/{y}.png?v=\(fp)-\(nextKey)-\(v)"
+    return "http://127.0.0.1:\(p)/tracks/{z}/{x}/{y}.png?v=\(fp)-\(nextKey)-\(v)-g\(sg)"
   }
 
   func getDebugStats() -> [String: Any] {
@@ -518,6 +829,11 @@ private final class FogTileEngine {
       "empty": statEmptyHits,
       "ren": statRendered,
       "err": statSendErrors,
+      "reqErr": statRequestErrors,
+      "listenerErr": statListenerErrors,
+      "restarts": statListenerRestarts,
+      "listenerHealthy": isListenerHealthy,
+      "serverGen": serverGeneration,
       "avgMs": statRendered > 0 ? round((statSumRenderMs / Double(r)) * 10) / 10 : 0,
       "maxMs": round(statMaxRenderMs * 10) / 10,
       "clipMs": statRendered > 0 ? round((statSumClipMs / Double(r)) * 10) / 10 : 0,
@@ -547,10 +863,13 @@ private final class FogTileEngine {
     lock.lock()
     self.statTotalPoints = totalPts
     self.statSetActivitiesMs = parseMs
+    let cb = self.clearCompletedBlocks ? 1 : 0
+    let sg = self.serverGeneration
     if nextFp == self.activitiesFingerprint && !self.activities.isEmpty {
       let v = self.version
       lock.unlock()
-      return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(nextFp)-\(v)"
+      guard p != 0 else { return "" }
+      return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(nextFp)-\(cb)-\(v)-g\(sg)"
     }
     self.activities = parsed
     self.activitiesFingerprint = nextFp
@@ -579,27 +898,31 @@ private final class FogTileEngine {
       }
     }
 
-    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(nextFp)-\(v)"
+    guard p != 0 else { return "" }
+    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(nextFp)-\(cb)-\(v)-g\(sg)"
   }
 
   func setClearCompletedBlocks(_ enabled: Bool) -> String {
     let p = ensureStarted()
+    guard p != 0 else { return "" }
     lock.lock()
     if self.clearCompletedBlocks == enabled {
       let v = self.version
       let fp = self.activitiesFingerprint
       let cb = enabled ? 1 : 0
+      let sg = self.serverGeneration
       lock.unlock()
-      return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(cb)-\(v)"
+      return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(cb)-\(v)-g\(sg)"
     }
     self.clearCompletedBlocks = enabled
     self.version += 1
     let v = self.version
     let fp = self.activitiesFingerprint
     let cb = enabled ? 1 : 0
+    let sg = self.serverGeneration
     lock.unlock()
     tileCache.removeAllObjects()
-    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(cb)-\(v)"
+    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(cb)-\(v)-g\(sg)"
   }
 
   func setLiveState(
@@ -620,6 +943,7 @@ private final class FogTileEngine {
       }
     }
 
+    let p = ensureStarted()
     lock.lock()
     self.liveTrail = parsedTrail
     self.livePosition = parsedPos
@@ -627,11 +951,13 @@ private final class FogTileEngine {
     self.version += 1
     let v = self.version
     let fp = self.activitiesFingerprint
+    let cb = self.clearCompletedBlocks ? 1 : 0
+    let sg = self.serverGeneration
     lock.unlock()
 
     tileCache.removeAllObjects()
-    let p = ensureStarted()
-    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(v)"
+    guard p != 0 else { return "" }
+    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(cb)-\(v)-g\(sg)"
   }
 
   func setCityStreets(covered rawCovered: [[[Double]]], uncovered rawUncovered: [[[Double]]]) -> String {
@@ -656,13 +982,14 @@ private final class FogTileEngine {
     self.cityUncovered = parsedUncovered
     self.cityStreetsGen += 1
     let gen = self.cityStreetsGen
+    let sg = self.serverGeneration
     lock.unlock()
 
     cityTileCache.removeAllObjects()
-    if parsedCovered.isEmpty && parsedUncovered.isEmpty {
+    if p == 0 || (parsedCovered.isEmpty && parsedUncovered.isEmpty) {
       return ""
     }
-    return "http://127.0.0.1:\(p)/city-streets/{z}/{x}/{y}.png?v=\(gen)"
+    return "http://127.0.0.1:\(p)/city-streets/{z}/{x}/{y}.png?v=\(gen)-g\(sg)"
   }
 
   func clearCityStreets() {
@@ -674,69 +1001,148 @@ private final class FogTileEngine {
     cityTileCache.removeAllObjects()
   }
 
-  private func handleConnection(_ connection: NWConnection) {
-    connection.start(queue: serverQueue)
-    connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, _, error in
-      guard let self = self, let data = data, error == nil,
-            let req = String(data: data, encoding: .utf8) else {
-        connection.cancel()
-        return
-      }
-
-      guard let firstLine = req.split(separator: "\r\n", maxSplits: 1).first else {
-        connection.cancel()
-        return
-      }
-      let parts = firstLine.split(separator: " ")
-      guard parts.count >= 2 else {
-        connection.cancel()
-        return
-      }
-      let pathOnly = parts[1].split(separator: "?", maxSplits: 1).first ?? parts[1]
-      let segments = pathOnly.split(separator: "/")
-      guard segments.count == 4,
-            (segments[0] == "fog" || segments[0] == "tracks" || segments[0] == "city-streets"),
-            let z = Int(segments[1]),
-            let x = Int(segments[2]),
-            let yStr = segments[3].split(separator: ".").first,
-            let y = Int(yStr) else {
-        let notFound = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        connection.send(
-          content: notFound.data(using: .utf8),
-          contentContext: .finalMessage,
-          isComplete: true,
-          completion: .contentProcessed { _ in }
-        )
-        return
-      }
-
-      let png: Data
-      if segments[0] == "tracks" {
-        png = self.renderTracksTilePNG(z: z, x: x, y: y)
-      } else if segments[0] == "city-streets" {
-        png = self.renderCityStreetsTilePNG(z: z, x: x, y: y)
-      } else {
-        png = self.renderTilePNG(z: z, x: x, y: y)
-      }
-      let header = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: \(png.count)\r\nCache-Control: public, max-age=86400\r\nConnection: close\r\n\r\n"
-      var response = Data(header.utf8)
-      response.append(png)
-      connection.send(
-        content: response,
-        contentContext: .finalMessage,
-        isComplete: true,
-        completion: .contentProcessed { [weak self] sendErr in
-          if sendErr != nil {
-            self?.lock.lock()
-            self?.statSendErrors += 1
-            self?.lock.unlock()
-          }
+  private func sendAndClose(_ connection: NWConnection, data: Data, trackError: Bool = true) {
+    connection.send(
+      content: data,
+      contentContext: .finalMessage,
+      isComplete: true,
+      completion: .contentProcessed { [weak self] sendErr in
+        if trackError && sendErr != nil {
+          self?.lock.lock()
+          self?.statSendErrors += 1
+          self?.lock.unlock()
         }
-      )
+        connection.cancel()
+      }
+    )
+  }
+
+  private func handleConnection(_ connection: NWConnection) {
+    connection.stateUpdateHandler = { state in
+      if case .failed = state {
+        connection.cancel()
+      }
+    }
+    connection.start(queue: networkQueue)
+    receiveRequest(connection: connection, buffer: Data())
+  }
+
+  private func receiveRequest(connection: NWConnection, buffer: Data) {
+    connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, isComplete, error in
+      guard let self = self else {
+        connection.cancel()
+        return
+      }
+      if error != nil {
+        self.lock.lock()
+        self.statRequestErrors += 1
+        self.lock.unlock()
+        connection.cancel()
+        return
+      }
+
+      var nextBuffer = buffer
+      if let chunk = data, !chunk.isEmpty {
+        nextBuffer.append(chunk)
+      }
+
+      // Guard against oversized or malformed requests
+      if nextBuffer.count > 16_384 {
+        connection.cancel()
+        return
+      }
+
+      let headerEnd = Data([13, 10, 13, 10]) // \r\n\r\n
+      let lineEnd = Data([13, 10]) // \r\n
+      let hasFullHeaders = nextBuffer.range(of: headerEnd) != nil
+      let hasRequestLine = nextBuffer.range(of: lineEnd) != nil
+
+      if !hasFullHeaders {
+        if isComplete {
+          guard hasRequestLine else {
+            connection.cancel()
+            return
+          }
+        } else {
+          self.receiveRequest(connection: connection, buffer: nextBuffer)
+          return
+        }
+      }
+
+      self.processHttpRequest(connection: connection, requestData: nextBuffer)
     }
   }
 
-  private func renderTilePNG(z: Int, x: Int, y: Int) -> Data {
+  private func processHttpRequest(connection: NWConnection, requestData: Data) {
+    guard let req = String(data: requestData, encoding: .utf8),
+          let firstLine = req.split(separator: "\r\n", maxSplits: 1).first else {
+      connection.cancel()
+      return
+    }
+    let parts = firstLine.split(separator: " ")
+    guard parts.count >= 2 else {
+      connection.cancel()
+      return
+    }
+    let method = parts[0]
+    guard method == "GET" || method == "HEAD" else {
+      let resp = "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+      sendAndClose(connection, data: Data(resp.utf8), trackError: false)
+      return
+    }
+
+    let pathOnly = parts[1].split(separator: "?", maxSplits: 1).first ?? parts[1]
+
+    // Fast loopback health check — bypasses renderQueue so probes never block behind tile bursts
+    if pathOnly == "/health" {
+      let body = method == "HEAD" ? "" : "ok"
+      let resp = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n\(body)"
+      sendAndClose(connection, data: Data(resp.utf8), trackError: false)
+      return
+    }
+
+    let segments = pathOnly.split(separator: "/")
+    guard segments.count == 4,
+          (segments[0] == "fog" || segments[0] == "tracks" || segments[0] == "city-streets"),
+          let z = Int(segments[1]),
+          let x = Int(segments[2]),
+          let yStr = segments[3].split(separator: ".").first,
+          let y = Int(yStr) else {
+      let notFound = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+      sendAndClose(connection, data: Data(notFound.utf8), trackError: false)
+      return
+    }
+
+    let endpoint = String(segments[0])
+    let isHead = (method == "HEAD")
+
+    renderQueue.async { [weak self] in
+      guard let self = self else {
+        connection.cancel()
+        return
+      }
+      self.renderSemaphore.wait()
+      let rendered: (data: Data, cacheable: Bool)
+      if endpoint == "tracks" {
+        rendered = self.renderTracksTilePNG(z: z, x: x, y: y)
+      } else if endpoint == "city-streets" {
+        rendered = self.renderCityStreetsTilePNG(z: z, x: x, y: y)
+      } else {
+        rendered = self.renderTilePNG(z: z, x: x, y: y)
+      }
+      self.renderSemaphore.signal()
+
+      let cacheHeader = rendered.cacheable ? "public, max-age=86400" : "no-store"
+      let header = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: \(rendered.data.count)\r\nCache-Control: \(cacheHeader)\r\nConnection: close\r\n\r\n"
+      var response = Data(header.utf8)
+      if !isHead {
+        response.append(rendered.data)
+      }
+      self.sendAndClose(connection, data: response, trackError: true)
+    }
+  }
+
+  private func renderTilePNG(z: Int, x: Int, y: Int) -> (data: Data, cacheable: Bool) {
     let tStart = CFAbsoluteTimeGetCurrent()
     lock.lock()
     statRequests += 1
@@ -751,15 +1157,16 @@ private final class FogTileEngine {
 
     let cbFlag = fillEnclosedBlocks ? 1 : 0
     let isLiveDirty = (trail != nil || livePt != nil || !blocks.isEmpty)
+    let isCacheable = !acts.isEmpty && !isLiveDirty
     let cacheKey = "\(fp)-\(cbFlag)-\(v)/\(z)/\(x)/\(y)" as NSString
     if let cached = tileCache.object(forKey: cacheKey) {
       lock.lock()
       statRamHits += 1
       lock.unlock()
-      return cached as Data
+      return (cached as Data, isCacheable)
     }
 
-    let diskFile: URL? = isLiveDirty
+    let diskFile: URL? = (isLiveDirty || acts.isEmpty)
       ? nil
       : diskCacheRoot
           .appendingPathComponent("\(fp)-\(cbFlag)", isDirectory: true)
@@ -770,7 +1177,7 @@ private final class FogTileEngine {
       lock.lock()
       statDiskHits += 1
       lock.unlock()
-      return diskData
+      return (diskData, isCacheable)
     }
 
     let n = pow(2.0, Double(z))
@@ -814,7 +1221,7 @@ private final class FogTileEngine {
       lock.lock()
       statEmptyHits += 1
       lock.unlock()
-      return emptyFogPNG
+      return (emptyFogPNG, isCacheable)
     }
 
     let scalePx = Double(kTileSize) * n
@@ -868,7 +1275,7 @@ private final class FogTileEngine {
       lock.lock()
       statEmptyHits += 1
       lock.unlock()
-      return emptyFogPNG
+      return (emptyFogPNG, isCacheable)
     }
 
     // Pure-Swift O(pixels) capsule rasterization into 256x256 mask + enclosed block clearing
@@ -1069,13 +1476,13 @@ private final class FogTileEngine {
       }
     }
 
-    return pngData
+    return (pngData, isCacheable)
   }
 
   /// Renders a 256x256 transparent RGBA PNG tile containing ONLY the historical activity tracks
   /// intersecting this viewport tile. Eliminates multi-megabyte GeoJSON serialization & GPU vertex
   /// bloat when users import 2,000+ routes across multiple cities.
-  private func renderTracksTilePNG(z: Int, x: Int, y: Int) -> Data {
+  private func renderTracksTilePNG(z: Int, x: Int, y: Int) -> (data: Data, cacheable: Bool) {
     lock.lock()
     let fp = activitiesFingerprint
     let acts = activities
@@ -1086,11 +1493,11 @@ private final class FogTileEngine {
     let sk = trackStyleKey
     lock.unlock()
 
-    if acts.isEmpty { return transparentTilePNG }
+    if acts.isEmpty { return (transparentTilePNG, false) }
 
     let cacheKey = "\(fp)-\(sk)/\(z)/\(x)/\(y)" as NSString
     if let cached = trackTileCache.object(forKey: cacheKey) {
-      return cached as Data
+      return (cached as Data, true)
     }
 
     let diskFile = trackDiskCacheRoot
@@ -1099,7 +1506,7 @@ private final class FogTileEngine {
 
     if let diskData = try? Data(contentsOf: diskFile), !diskData.isEmpty {
       trackTileCache.setObject(diskData as NSData, forKey: cacheKey)
-      return diskData
+      return (diskData, true)
     }
 
     let n = pow(2.0, Double(z))
@@ -1125,7 +1532,7 @@ private final class FogTileEngine {
       }
     }
     if intersectingTracks.isEmpty {
-      return transparentTilePNG
+      return (transparentTilePNG, true)
     }
 
     let scalePx = Double(kTileSize) * n
@@ -1174,7 +1581,7 @@ private final class FogTileEngine {
     }
 
     if segs.isEmpty {
-      return transparentTilePNG
+      return (transparentTilePNG, true)
     }
 
     var mask = [UInt8](repeating: 0, count: kTilePixels)
@@ -1212,24 +1619,24 @@ private final class FogTileEngine {
       try? pngData.write(to: diskFile, options: .atomic)
     }
 
-    return pngData
+    return (pngData, true)
   }
 
   /// Renders a 256x256 transparent RGBA PNG tile for the currently selected city's complete
   /// uncovered (slate gray) + covered (emerald green) street network. Spatial culling + 1px bin
   /// deduplication keeps RAM O(1) and rendering ~2ms per tile even for megacities with 100k+ streets.
-  private func renderCityStreetsTilePNG(z: Int, x: Int, y: Int) -> Data {
+  private func renderCityStreetsTilePNG(z: Int, x: Int, y: Int) -> (data: Data, cacheable: Bool) {
     lock.lock()
     let gen = cityStreetsGen
     let covered = cityCovered
     let uncovered = cityUncovered
     lock.unlock()
 
-    if covered.isEmpty && uncovered.isEmpty { return transparentTilePNG }
+    if covered.isEmpty && uncovered.isEmpty { return (transparentTilePNG, false) }
 
     let cacheKey = "\(gen)/\(z)/\(x)/\(y)" as NSString
     if let cached = cityTileCache.object(forKey: cacheKey) {
-      return cached as Data
+      return (cached as Data, true)
     }
 
     let n = pow(2.0, Double(z))
@@ -1295,7 +1702,7 @@ private final class FogTileEngine {
     let uncSegs = collectClippedSegments(uncovered)
     let covSegs = collectClippedSegments(covered)
     if uncSegs.isEmpty && covSegs.isEmpty {
-      return transparentTilePNG
+      return (transparentTilePNG, true)
     }
 
     var uncMask = [UInt8](repeating: 0, count: kTilePixels)
@@ -1365,7 +1772,7 @@ private final class FogTileEngine {
     }
 
     cityTileCache.setObject(pngData as NSData, forKey: cacheKey)
-    return pngData
+    return (pngData, true)
   }
 }
 
@@ -1375,12 +1782,36 @@ public class RotasFogTilesModule: Module {
   public func definition() -> ModuleDefinition {
     Name("RotasFogTiles")
 
+    Events("onTileServerRestarted")
+
+    OnCreate {
+      self.engine.onServerRestarted = { [weak self] port, restarts in
+        self?.sendEvent("onTileServerRestarted", [
+          "port": Int(port),
+          "restarts": restarts,
+        ])
+      }
+    }
+
+    OnDestroy {
+      self.engine.onServerRestarted = nil
+      self.engine.stop()
+    }
+
+    AsyncFunction("ensureServerHealthy") { () -> [String: Any] in
+      return self.engine.ensureServerHealthy()
+    }
+
     AsyncFunction("getTileUrlTemplate") { () -> String in
       return self.engine.currentUrlTemplate()
     }
 
     AsyncFunction("getTrackTileUrlTemplate") { () -> String in
       return self.engine.currentTrackUrlTemplate()
+    }
+
+    AsyncFunction("getCityStreetsTileUrlTemplate") { () -> String in
+      return self.engine.currentCityStreetsUrlTemplate()
     }
 
     AsyncFunction("setTrackStyle") { (hexColor: String, opacity: Double) -> String in
