@@ -3,8 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
-  Image,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -38,11 +36,12 @@ import {
 import { fetchCloudCoverage, saveCloudCoverage } from '../../src/api/client';
 import { API_BASE } from '../../src/api/config';
 import { useMobileStore } from '../../src/store/useMobileStore';
-import { computeProgressStats, getTierVisuals } from '../../src/utils/achievements';
+import { computeProgressStats } from '../../src/utils/achievements';
 import {
   BadgeCelebrationModal,
   masteryBadgesToSlides,
 } from '../../src/components/BadgeCelebrationModal';
+import { QuestsAndBadgesModal } from '../../src/components/QuestsAndBadgesModal';
 import {
   loadRecentActivityImpacts,
   type RecentActivityImpact,
@@ -387,6 +386,9 @@ export default function AnalyticsScreen() {
   const user = useMobileStore((s) => s.user);
   const activities = useMobileStore((s) => s.activities);
   const catEncounters = useMobileStore((s) => s.catEncounters);
+  const questXp = useMobileStore((s) => s.questXp);
+  const claimedQuests = useMobileStore((s) => s.claimedQuests);
+  const claimQuests = useMobileStore((s) => s.claimQuests);
   const livePosition = useMobileStore((s) => s.livePosition);
   const setLivePosition = useMobileStore((s) => s.setLivePosition);
   const lastKnownCenter = useMobileStore((s) => s.lastKnownCenter);
@@ -1285,166 +1287,23 @@ export default function AnalyticsScreen() {
         </BottomSheetScrollView>
       </BottomSheet>
 
-      {/* Native iOS pageSheet modal for RPG Mastery Badges (launched from floating Trophy button) */}
-      <Modal
+      {/* Native iOS pageSheet modal for Quests & Badges (launched from floating Trophy button) */}
+      <QuestsAndBadgesModal
         visible={badgesModalOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setBadgesModalOpen(false)}
-      >
-        <SafeAreaView style={styles.badgesModalRoot} edges={['top', 'bottom']}>
-          <View style={styles.badgesModalHeader}>
-            <Text style={styles.badgesModalTitle}>{t('progress.badgesTab')}</Text>
-            <Pressable
-              onPress={() => setBadgesModalOpen(false)}
-              style={styles.badgesModalCloseBtn}
-              hitSlop={8}
-            >
-              <Ionicons name="close" size={18} color="#1c1917" />
-            </Pressable>
-          </View>
-          <ScrollView
-            contentContainerStyle={styles.badgesModalScroll}
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={styles.explorerBanner}>
-              <View style={styles.explorerBannerTop}>
-                <View style={styles.explorerCrest}>
-                  <Ionicons name="shield-checkmark" size={18} color="#fbbf24" />
-                  <Text style={styles.explorerLevelText}>
-                    {t('progress.explorerLevel', { level: progressStats.explorerLevel })}
-                  </Text>
-                </View>
-                <Text style={styles.explorerSubCount}>
-                  {progressStats.explorerLevel}/{progressStats.maxExplorerLevel}
-                </Text>
-              </View>
-              <View style={styles.explorerBarTrack}>
-                <View
-                  style={[
-                    styles.explorerBarFill,
-                    {
-                      width: `${Math.round(
-                        (progressStats.explorerLevel /
-                          Math.max(1, progressStats.maxExplorerLevel)) *
-                          100,
-                      )}%`,
-                    },
-                  ]}
-                />
-              </View>
-            </View>
-
-            {/* Cappuccino & Limoncello Street Encounters collection */}
-            <View style={styles.catCollectionCard}>
-              <View style={styles.catCollectionHeader}>
-                <Ionicons name="paw" size={16} color="#d97706" />
-                <Text style={styles.catCollectionTitle}>{t('encounters.collectionTitle')}</Text>
-              </View>
-              <View style={styles.catCollectionRow}>
-                <View style={styles.catTile}>
-                  <Image
-                    source={require('../../assets/mascot/splash-mascot.png')}
-                    style={styles.catTileImg}
-                    resizeMode="contain"
-                  />
-                  <Text style={styles.catTileName}>Cappuccino</Text>
-                  <Text style={styles.catTileCount}>× {catCounts.cappuccino}</Text>
-                </View>
-                <View style={styles.catTile}>
-                  <Image
-                    source={require('../../assets/mascot/limoncello.png')}
-                    style={styles.catTileImg}
-                    resizeMode="contain"
-                  />
-                  <Text style={styles.catTileName}>Limoncello</Text>
-                  <Text style={[styles.catTileCount, { color: '#b45309' }]}>
-                    × {catCounts.limoncello}
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            <View style={styles.badgeGrid}>
-              {progressStats.badges.map((b, idx) => {
-                const visuals = getTierVisuals(b.tier);
-                return (
-                  <Pressable
-                    key={b.id}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setBadgesModalOpen(false);
-                      setTimeout(() => setCelebrationIndex(idx), 180);
-                    }}
-                    style={[
-                      styles.badgeCard,
-                      b.unlocked
-                        ? { borderColor: visuals.border, borderWidth: 1.5 }
-                        : styles.badgeCardLocked,
-                    ]}
-                  >
-                    <View style={styles.badgeTopRow}>
-                      <View
-                        style={[
-                          styles.badgeIconCircle,
-                          {
-                            backgroundColor: b.unlocked ? visuals.bg : '#e7e5e4',
-                            borderWidth: b.unlocked ? 1.5 : 0,
-                            borderColor: visuals.border,
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name={b.icon}
-                          size={18}
-                          color={b.unlocked ? visuals.text : '#78716c'}
-                        />
-                      </View>
-                      <View
-                        style={[
-                          styles.badgeLvPill,
-                          {
-                            backgroundColor: b.unlocked
-                              ? 'rgba(28, 25, 23, 0.08)'
-                              : 'rgba(120, 113, 108, 0.12)',
-                          },
-                        ]}
-                      >
-                        <Text style={styles.badgeLvText}>Lv.{b.level}</Text>
-                      </View>
-                    </View>
-                    <Text
-                      style={[styles.badgeName, !b.unlocked && styles.badgeNameLocked]}
-                      numberOfLines={1}
-                    >
-                      {t(`progress.mastery.${b.id}`)}
-                    </Text>
-                    <Text style={styles.badgeTierLabel} numberOfLines={1}>
-                      {t(`progress.tiers.${b.tier}`)}
-                    </Text>
-                    <View style={styles.badgeBarBg}>
-                      <View
-                        style={[
-                          styles.badgeBarFill,
-                          {
-                            width: `${Math.round(b.progress * 100)}%`,
-                            backgroundColor: b.unlocked ? visuals.bgInner : '#a8a29e',
-                          },
-                        ]}
-                      />
-                    </View>
-                    <Text style={styles.badgeMeta}>
-                      {b.nextThreshold === null
-                        ? t('progress.maxLevel')
-                        : `${b.currentText} / ${b.targetText}`}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
+        onClose={() => setBadgesModalOpen(false)}
+        progressStats={progressStats}
+        activities={activities}
+        recentImpacts={recentImpacts}
+        catEncounters={catEncounters}
+        catCounts={catCounts}
+        questXp={questXp}
+        claimedQuests={claimedQuests}
+        onClaimQuests={claimQuests}
+        onSelectBadge={(idx) => {
+          setBadgesModalOpen(false);
+          setTimeout(() => setCelebrationIndex(idx), 180);
+        }}
+      />
 
       <BadgeCelebrationModal
         visible={celebrationIndex !== null}

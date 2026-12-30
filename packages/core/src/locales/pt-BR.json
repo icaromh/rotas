@@ -567,5 +567,35 @@
     "catsFound": "Gatinhos encontrados!",
     "viewProgress": "Ver progresso",
     "done": "Concluir"
+  },
+  "quests": {
+    "title": "Missões",
+    "tabs": {
+      "daily": "Diárias",
+      "weekly": "Semanais",
+      "badges": "Conquistas"
+    },
+    "resetsIn": "Renova em {{time}}",
+    "claim": "Resgatar",
+    "claimAll": "Resgatar tudo",
+    "nextLevel": "Próx. Nv.{{level}}",
+    "maxTag": "Máx",
+    "filters": {
+      "all": "Todas",
+      "nearUnlock": "Quase lá",
+      "maxed": "Máximo"
+    },
+    "emptyNearUnlock": "Continue explorando para aproximar mais conquistas do próximo nível.",
+    "emptyMaxed": "Nenhuma conquista no nível máximo ainda — sua jornada está só começando.",
+    "items": {
+      "daily_session": "Registrar 1 atividade",
+      "daily_new_streets": "Explorar 500 m de ruas novas",
+      "daily_distance": "Percorrer 3 km hoje",
+      "daily_streak": "Manter sua sequência ativa",
+      "weekly_distance": "Percorrer 25 km no total",
+      "weekly_active_days": "Completar 5 dias ativos",
+      "weekly_new_streets": "Descobrir 2 km de ruas novas",
+      "weekly_cat": "Encontrar um gatinho mascote"
+    }
   }
 }

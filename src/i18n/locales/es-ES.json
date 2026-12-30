@@ -567,5 +567,35 @@
     "catsFound": "¡Gatitos encontrados!",
     "viewProgress": "Ver progreso",
     "done": "Listo"
+  },
+  "quests": {
+    "title": "Misiones",
+    "tabs": {
+      "daily": "Diarias",
+      "weekly": "Semanales",
+      "badges": "Logros"
+    },
+    "resetsIn": "Se reinicia en {{time}}",
+    "claim": "Reclamar",
+    "claimAll": "Reclamar todo",
+    "nextLevel": "Sig. Nv.{{level}}",
+    "maxTag": "Máx",
+    "filters": {
+      "all": "Todos",
+      "nearUnlock": "Casi listo",
+      "maxed": "Al máximo"
+    },
+    "emptyNearUnlock": "Sigue explorando para acercar más logros a su siguiente nivel.",
+    "emptyMaxed": "Aún no tienes logros al máximo — tu aventura recién comienza.",
+    "items": {
+      "daily_session": "Registrar 1 actividad",
+      "daily_new_streets": "Explorar 500 m de calles nuevas",
+      "daily_distance": "Recorrer 3 km hoy",
+      "daily_streak": "Mantener tu racha activa",
+      "weekly_distance": "Recorrer 25 km en total",
+      "weekly_active_days": "Completar 5 días activos",
+      "weekly_new_streets": "Descubrir 2 km de calles nuevas",
+      "weekly_cat": "Encontrar una mascota"
+    }
   }
 }

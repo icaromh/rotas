@@ -89,6 +89,8 @@ interface MobileStore {
   language: string | null;
   activities: LocalActivity[];
   catEncounters: StoredCatEncounterRow[];
+  questXp: number;
+  claimedQuests: Record<string, string[]>;
   pendingSyncCount: number;
   lastCloudSyncAt: string | null;
   liveExplore: boolean;
@@ -133,6 +135,7 @@ interface MobileStore {
   removeActivity: (id: string) => void;
   setCatEncounters: (encounters: StoredCatEncounterRow[]) => void;
   addCatEncounter: (encounter: StoredCatEncounterRow) => void;
+  claimQuests: (periodKey: string, items: Array<{ id: string; rewardXp: number }>) => void;
   setPendingSyncCount: (count: number) => void;
   setLastCloudSyncAt: (iso: string | null) => void;
   setLiveExplore: (live: boolean) => void;
@@ -183,6 +186,8 @@ export const useMobileStore = create<MobileStore>((set) => ({
   language: null,
   activities: [],
   catEncounters: [],
+  questXp: 0,
+  claimedQuests: {},
   pendingSyncCount: 0,
   lastCloudSyncAt: null,
   liveExplore: false,
@@ -341,6 +346,19 @@ export const useMobileStore = create<MobileStore>((set) => ({
           : s.noveltyPenalty,
       language: prefs.language || s.language,
       lastCloudSyncAt: prefs.lastCloudSyncAt || s.lastCloudSyncAt,
+      questXp:
+        prefs.questXp !== undefined && Number.isFinite(Number(prefs.questXp))
+          ? Math.max(0, Math.floor(Number(prefs.questXp)))
+          : s.questXp,
+      claimedQuests: (() => {
+        if (!prefs.claimedQuests) return s.claimedQuests;
+        try {
+          const parsed = JSON.parse(prefs.claimedQuests) as Record<string, string[]>;
+          return parsed && typeof parsed === 'object' ? parsed : s.claimedQuests;
+        } catch {
+          return s.claimedQuests;
+        }
+      })(),
       homePlace: (() => {
         if (!prefs.homePlace) return s.homePlace;
         try {
@@ -372,6 +390,30 @@ export const useMobileStore = create<MobileStore>((set) => ({
         ? s
         : { catEncounters: [encounter, ...s.catEncounters] },
     ),
+  claimQuests: (periodKey, items) =>
+    set((s) => {
+      if (items.length === 0) return s;
+      const existing = new Set(s.claimedQuests[periodKey] ?? []);
+      let gainedXp = 0;
+      for (const item of items) {
+        if (!existing.has(item.id)) {
+          existing.add(item.id);
+          gainedXp += Math.max(0, item.rewardXp);
+        }
+      }
+      if (gainedXp === 0) return s;
+      // Keep only the most recent 8 period keys so kv_prefs never grows unbounded
+      const nextMap: Record<string, string[]> = {};
+      const keys = Object.keys(s.claimedQuests).filter((k) => k !== periodKey);
+      for (const k of keys.slice(-7)) {
+        nextMap[k] = s.claimedQuests[k];
+      }
+      nextMap[periodKey] = Array.from(existing);
+      const nextXp = s.questXp + gainedXp;
+      void savePref('questXp', String(nextXp)).catch(() => {});
+      void savePref('claimedQuests', JSON.stringify(nextMap)).catch(() => {});
+      return { questXp: nextXp, claimedQuests: nextMap };
+    }),
   setPendingSyncCount: (pendingSyncCount) => set({ pendingSyncCount }),
   setLastCloudSyncAt: (lastCloudSyncAt) => {
     set({ lastCloudSyncAt });

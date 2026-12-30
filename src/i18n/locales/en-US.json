@@ -567,5 +567,35 @@
     "catsFound": "Mascots found!",
     "viewProgress": "View progress",
     "done": "Done"
+  },
+  "quests": {
+    "title": "Quests",
+    "tabs": {
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "badges": "Badges"
+    },
+    "resetsIn": "Resets in {{time}}",
+    "claim": "Claim",
+    "claimAll": "Claim all",
+    "nextLevel": "Next Lv.{{level}}",
+    "maxTag": "Max",
+    "filters": {
+      "all": "All",
+      "nearUnlock": "Near unlock",
+      "maxed": "Maxed"
+    },
+    "emptyNearUnlock": "Keep exploring to bring more badges close to their next level.",
+    "emptyMaxed": "No badges maxed yet — your journey is just getting started.",
+    "items": {
+      "daily_session": "Log 1 session",
+      "daily_new_streets": "Explore 500 m new streets",
+      "daily_distance": "Cover 3 km today",
+      "daily_streak": "Keep your streak alive",
+      "weekly_distance": "Cover 25 km total",
+      "weekly_active_days": "Complete 5 active days",
+      "weekly_new_streets": "Discover 2 km new streets",
+      "weekly_cat": "Spot a mascot companion"
+    }
   }
 }

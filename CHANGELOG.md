@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.49.0] - 2026-12-30
+### Added
+- **Quests & Badges 1-Column Idle-Game Modal (`apps/mobile/src/components/QuestsAndBadgesModal.tsx`, `apps/mobile/src/utils/quests.ts`, `apps/mobile/src/store/useMobileStore.ts`, `apps/mobile/app/(tabs)/analytics.tsx`, locales, `tests/quests.test.ts`)**:
+  - Replaced the 2-column Badges grid with a vertical 1-column **Quests & Badges** modal featuring a fixed dark **Explorer Lv.** XP header card, **Daily | Weekly | Badges** segmented tabs with claimable count badges, live reset countdowns, and a **Claim all** button (shown when `>= 2` quests are claimable).
+  - Implemented data-driven Daily and Weekly quests (sessions, new streets, distance, streak, active days, mascot encounters) with automatic sorting (`claimable` → `in_progress` by `%` desc → `claimed`), persisted claims & XP progression, and `BadgeRow` items with tier-colored left accent bars (`borderLeftWidth: 3`), quick filters (`All`, `Near unlock`, `Maxed`) with empty states, and a compact horizontal **Cappuccino & Limoncello** strip at the top of the **Badges** tab.
+
 ## [2.48.2] - 2026-12-30
 ### Fixed
 - **GPX & TCX Sport Detection on Import (`packages/core/src/activityParser.ts`, `tests/activityParser.test.ts`)**:
