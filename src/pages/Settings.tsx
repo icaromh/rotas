@@ -122,6 +122,7 @@ export const Settings: React.FC = () => {
       while (!backfillAbortRef.current) {
         setBackfillState({ running: true, batch: page, imported: totalImported, error: null });
         const res = await runStravaBackfillPage(page, 100);
+        if (backfillAbortRef.current) return;
         if (res.rateLimited) {
           setBackfillState({
             running: false,
@@ -131,7 +132,6 @@ export const Settings: React.FC = () => {
           });
           return;
         }
-        if (backfillAbortRef.current) return;
         totalImported += res.imported;
         setBackfillState({ running: true, batch: page, imported: totalImported, error: null });
         if (!res.hasMore || res.fetched === 0) break;
@@ -289,6 +289,7 @@ export const Settings: React.FC = () => {
                         type="button"
                         onClick={() => {
                           backfillAbortRef.current = true;
+                          setBackfillState((prev) => ({ ...prev, running: false }));
                         }}
                         className="px-3 py-1 rounded-full bg-surface-muted hover:bg-border-subtle text-ink text-xs font-bold shrink-0 cursor-pointer"
                       >
