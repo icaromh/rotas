@@ -9,12 +9,16 @@ import { haversineMeters, type LocalActivity } from '@rotas/core';
 import {
   deleteLocalActivity,
   deleteSavedPlannedRoute,
+  loadCachedCities,
   loadSavedPlannedRoutes,
   type SavedPlannedRouteRow,
 } from '../storage/db';
 import { deleteCloudActivity } from '../api/client';
 import { useMobileStore } from '../store/useMobileStore';
 import { shareRecordedGpx } from '../utils/stravaGpx';
+import { loadRecentActivityImpacts, type RecentActivityImpact } from '../utils/cityProgressUpdater';
+import { computeProgressStats } from '../utils/achievements';
+import { ActivityShareModal, type ActivityShareData } from './ActivityShareModal';
 
 interface LibrarySheetProps {
   visible: boolean;
@@ -43,6 +47,7 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
   const { t } = useTranslation();
   const router = useRouter();
   const activities = useMobileStore((s) => s.activities);
+  const catEncounters = useMobileStore((s) => s.catEncounters);
   const removeActivity = useMobileStore((s) => s.removeActivity);
   const appendAppNameToStrava = useMobileStore((s) => s.appendAppNameToStrava);
   const setActiveLiveRoute = useMobileStore((s) => s.setActiveLiveRoute);
@@ -53,11 +58,27 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
   const [importedLimit, setImportedLimit] = useState(60);
   const [savedRoutes, setSavedRoutes] = useState<SavedPlannedRouteRow[]>([]);
   const [exportingId, setExportingId] = useState<string | null>(null);
+  const [shareActivity, setShareActivity] = useState<ActivityShareData | null>(null);
+  const [recentImpactsById, setRecentImpactsById] = useState<Record<string, RecentActivityImpact>>(
+    {},
+  );
+  const [explorerLevel, setExplorerLevel] = useState<number | undefined>(undefined);
 
   const reloadSaved = useCallback(async () => {
-    const rows = await loadSavedPlannedRoutes().catch(() => []);
+    const [rows, impacts, cachedCities] = await Promise.all([
+      loadSavedPlannedRoutes().catch(() => []),
+      loadRecentActivityImpacts().catch(() => []),
+      loadCachedCities().catch(() => []),
+    ]);
     setSavedRoutes(rows);
-  }, []);
+    const map: Record<string, RecentActivityImpact> = {};
+    for (const item of impacts) {
+      map[item.id] = item;
+    }
+    setRecentImpactsById(map);
+    const stats = computeProgressStats(activities, cachedCities, catEncounters.length);
+    setExplorerLevel(stats.explorerLevel);
+  }, [activities, catEncounters.length]);
 
   const [prevVisible, setPrevVisible] = useState(visible);
   if (prevVisible !== visible) {
@@ -136,6 +157,33 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
     } finally {
       setExportingId(null);
     }
+  };
+
+  const handleShareActivityCard = (act: LocalActivity) => {
+    if (act.coordinates.length < 2) return;
+    void Haptics.selectionAsync();
+    const km = computeActivityKm(act.coordinates);
+    const impact = recentImpactsById[act.id];
+    const parsedDate = new Date(act.importedAt);
+    const dateLabel = Number.isNaN(parsedDate.getTime())
+      ? act.importedAt.slice(0, 10)
+      : parsedDate.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        });
+    setShareActivity({
+      title: act.name,
+      sport: act.sport,
+      dateLabel,
+      totalKm: km,
+      newKm: impact?.newKm,
+      cityName: impact?.cityName,
+      cityDeltaPct: impact?.deltaPct,
+      explorerLevel,
+      routes: [act.coordinates],
+      activityCount: 1,
+    });
   };
 
   const handlePreviewActivity = (act: LocalActivity) => {
@@ -356,11 +404,18 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
                           <Text style={styles.previewPillLabel}>{t('library.view')}</Text>
                         </Pressable>
                         <Pressable
+                          onPress={() => handleShareActivityCard(act)}
+                          style={styles.sharePill}
+                        >
+                          <Ionicons name="share-social-outline" size={15} color="#ffffff" />
+                          <Text style={styles.sharePillLabel}>{t('library.shareStory')}</Text>
+                        </Pressable>
+                        <Pressable
                           onPress={() => void handleExportActivity(act)}
                           disabled={exportingId === act.id}
                           style={styles.gpxPill}
                         >
-                          <Ionicons name="share-outline" size={15} color="#1c1917" />
+                          <Ionicons name="download-outline" size={15} color="#1c1917" />
                           <Text style={styles.gpxLabel}>GPX</Text>
                         </Pressable>
                         <Pressable
@@ -435,6 +490,11 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
             ))
           )}
         </ScrollView>
+        <ActivityShareModal
+          visible={shareActivity !== null}
+          activity={shareActivity}
+          onClose={() => setShareActivity(null)}
+        />
       </SafeAreaView>
     </Modal>
   );
@@ -526,6 +586,17 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   previewPillLabel: { color: '#2f4c2c', fontSize: 13, fontWeight: '700' },
+  sharePill: {
+    height: 38,
+    paddingHorizontal: 13,
+    borderRadius: 999,
+    backgroundColor: '#4a6b46',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  sharePillLabel: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
   gpxPill: {
     height: 38,
     paddingHorizontal: 14,

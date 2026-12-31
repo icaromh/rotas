@@ -19,6 +19,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         'Rotas uses background location while you record a walk or ride so your route and Fog of War stay accurate even when your iPhone screen is locked.',
       UIBackgroundModes: ['location', 'audio'],
       NSSupportsLiveActivities: true,
+      LSApplicationQueriesSchemes: ['instagram-stories'],
       LSSupportsOpeningDocumentsInPlace: false,
       CFBundleDocumentTypes: [
         {

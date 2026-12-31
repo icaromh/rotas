@@ -505,7 +505,8 @@
     "deleteActivityTitle": "Delete activity?",
     "deleteActivityConfirm": "Remove \"{{name}}\" from this device and your cloud account?",
     "activityDeleted": "Activity deleted.",
-    "showMore": "Show more ({{count}} remaining)"
+    "showMore": "Show more ({{count}} remaining)",
+    "shareStory": "Share"
   },
   "progress": {
     "citiesTab": "Cities",
@@ -626,6 +627,7 @@
     "badgesUnlocked": "New badges unlocked",
     "catsFound": "Mascots found!",
     "viewProgress": "View progress",
+    "shareStory": "Share story",
     "done": "Done"
   },
   "quests": {
@@ -716,13 +718,27 @@
   },
   "shareCard": {
     "title": "Share city progress",
+    "activityTitle": "Share activity",
     "themePaper": "Paper atlas",
     "themeDark": "Dark field",
+    "themeSticker": "Sticker",
+    "stickerHint": "Transparent PNG overlay for photos in Instagram Stories",
     "streetsExplored": "Streets explored",
+    "distanceLabel": "Distance",
+    "newStreetsLabel": "New streets",
     "tagline": "Every street unlocked",
     "shareButton": "Share to Stories",
+    "shareInstagram": "Share to Instagram Stories",
+    "moreOptions": "More sharing options",
     "dialogTitle": "{{city}} exploration progress",
+    "activityDialogTitle": "{{title}} on Rotas",
     "unavailable": "Sharing is not available on this device.",
-    "error": "Could not create share image."
+    "error": "Could not create share image.",
+    "sport": {
+      "walk": "Walk",
+      "run": "Run",
+      "bike": "Ride",
+      "activity": "Activity"
+    }
   }
 }

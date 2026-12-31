@@ -51,6 +51,8 @@ export interface ActivitySyncSummary {
   newlyUnlockedBadges: string[];
   levelUps: MasteryLevelUp[];
   discoveredCats: CatId[];
+  activityRoutes?: Array<[number, number][]>;
+  explorerLevel?: number;
 }
 
 export interface RecentActivityImpact {
@@ -612,6 +614,11 @@ export async function computeNewActivitiesImpact(
     // Non-fatal persistence error
   }
 
+  const activityRoutes = newActivities
+    .filter((a) => Array.isArray(a.coordinates) && a.coordinates.length >= 2)
+    .slice(0, 10)
+    .map((a) => a.coordinates);
+
   return {
     activityCount: newActivities.length,
     singleTitle: newActivities.length === 1 ? newActivities[0].name : undefined,
@@ -623,5 +630,7 @@ export async function computeNewActivitiesImpact(
     newlyUnlockedBadges,
     levelUps,
     discoveredCats,
+    activityRoutes,
+    explorerLevel: afterStats.explorerLevel,
   };
 }

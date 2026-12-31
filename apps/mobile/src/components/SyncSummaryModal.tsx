@@ -8,6 +8,7 @@ import { getTierVisuals } from '../utils/achievements';
 import type { CatId } from '../utils/catEncounters';
 import { BadgeCelebrationModal, levelUpsToSlides } from './BadgeCelebrationModal';
 import { CatEncounterModal } from './CatEncounterModal';
+import { ActivityShareModal, type ActivityShareData } from './ActivityShareModal';
 import { MasteryMedal } from './MasteryMedal';
 import { useMobileStore } from '../store/useMobileStore';
 
@@ -107,7 +108,9 @@ export function SyncSummaryModal({
   const { t } = useTranslation();
   const [celebrationIdx, setCelebrationIdx] = useState<number | null>(null);
   const [selectedCat, setSelectedCat] = useState<CatId | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const totalCatEncounters = useMobileStore((s) => s.catEncounters.length);
+  const activities = useMobileStore((s) => s.activities);
 
   if (!summary) return null;
 
@@ -117,6 +120,30 @@ export function SyncSummaryModal({
     : t('syncSummary.batchTitle', { count: summary.activityCount });
 
   const hasNewStreets = summary.newKm > 0.004;
+
+  const primaryDelta = summary.cityDeltas[0];
+  const fallbackRoutes =
+    summary.activityRoutes && summary.activityRoutes.length > 0
+      ? summary.activityRoutes
+      : activities
+          .slice(0, Math.min(summary.activityCount, 10))
+          .filter((a) => Array.isArray(a.coordinates) && a.coordinates.length >= 2)
+          .map((a) => a.coordinates);
+
+  const shareData: ActivityShareData = {
+    title: titleText,
+    sport: summary.sport,
+    dateLabel: summary.dateLabel,
+    totalKm: summary.totalKm,
+    newKm: summary.newKm,
+    cityName: primaryDelta?.cityName,
+    cityCountry: primaryDelta?.country,
+    cityDeltaPct: primaryDelta?.deltaPct,
+    explorerLevel: summary.explorerLevel,
+    discoveredCats: summary.discoveredCats,
+    routes: fallbackRoutes,
+    activityCount: summary.activityCount,
+  };
 
   return (
     <Modal
@@ -277,29 +304,50 @@ export function SyncSummaryModal({
           onClose={() => setSelectedCat(null)}
         />
 
+        <ActivityShareModal
+          visible={shareOpen}
+          activity={shareOpen ? shareData : null}
+          onClose={() => setShareOpen(false)}
+        />
+
         {/* Bottom actions */}
         <View style={styles.footer}>
+          <Pressable
+            onPress={() => setShareOpen(true)}
+            style={({ pressed }) => [styles.primaryBtn, pressed && styles.btnPressed]}
+          >
+            <Ionicons name="share-outline" size={18} color="#ffffff" />
+            <Text style={styles.primaryBtnText}>{t('syncSummary.shareStory')}</Text>
+          </Pressable>
           {onViewProgress ? (
-            <>
+            <View style={styles.secondaryRow}>
               <Pressable
                 onPress={onViewProgress}
-                style={({ pressed }) => [styles.primaryBtn, pressed && styles.btnPressed]}
+                style={({ pressed }) => [
+                  styles.secondaryBtn,
+                  styles.secondaryRowBtn,
+                  pressed && styles.btnPressed,
+                ]}
               >
-                <Text style={styles.primaryBtnText}>{t('syncSummary.viewProgress')}</Text>
+                <Text style={styles.secondaryBtnText}>{t('syncSummary.viewProgress')}</Text>
               </Pressable>
               <Pressable
                 onPress={onClose}
-                style={({ pressed }) => [styles.secondaryBtn, pressed && styles.btnPressed]}
+                style={({ pressed }) => [
+                  styles.secondaryBtn,
+                  styles.secondaryRowBtn,
+                  pressed && styles.btnPressed,
+                ]}
               >
                 <Text style={styles.secondaryBtnText}>{t('syncSummary.done')}</Text>
               </Pressable>
-            </>
+            </View>
           ) : (
             <Pressable
               onPress={onClose}
-              style={({ pressed }) => [styles.primaryBtn, pressed && styles.btnPressed]}
+              style={({ pressed }) => [styles.secondaryBtn, pressed && styles.btnPressed]}
             >
-              <Text style={styles.primaryBtnText}>{t('syncSummary.done')}</Text>
+              <Text style={styles.secondaryBtnText}>{t('syncSummary.done')}</Text>
             </Pressable>
           )}
         </View>
@@ -538,13 +586,22 @@ const styles = StyleSheet.create({
     height: 52,
     borderRadius: 999,
     backgroundColor: '#4a6b46',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
   },
   primaryBtnText: {
     fontSize: 16,
     fontWeight: '700',
     color: '#ffffff',
+  },
+  secondaryRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  secondaryRowBtn: {
+    flex: 1,
   },
   secondaryBtn: {
     height: 48,
