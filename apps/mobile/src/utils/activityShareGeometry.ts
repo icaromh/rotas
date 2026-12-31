@@ -1,6 +1,6 @@
 import { haversineMeters } from '@rotas/core';
 
-export type ShareCardTheme = 'paper' | 'dark' | 'sticker';
+export type ShareCardTheme = 'paper' | 'dark' | 'sticker-stack' | 'sticker-compact' | 'sticker';
 
 export interface ActivityShareGeometryInput {
   /** GeoJSON `[lng, lat]` polylines (1 for single activity, N for sync batch) */

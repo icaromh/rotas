@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -112,38 +112,42 @@ export function SyncSummaryModal({
   const totalCatEncounters = useMobileStore((s) => s.catEncounters.length);
   const activities = useMobileStore((s) => s.activities);
 
+  const isSingle = (summary?.activityCount ?? 1) <= 1;
+  const titleText = summary
+    ? isSingle
+      ? summary.singleTitle || t('syncSummary.singleTitle')
+      : t('syncSummary.batchTitle', { count: summary.activityCount })
+    : '';
+
+  const shareData = useMemo<ActivityShareData | null>(() => {
+    if (!summary) return null;
+    const primaryDelta = summary.cityDeltas[0];
+    const routes =
+      summary.activityRoutes && summary.activityRoutes.length > 0
+        ? summary.activityRoutes
+        : activities
+            .slice(0, Math.min(summary.activityCount, 10))
+            .filter((a) => Array.isArray(a.coordinates) && a.coordinates.length >= 2)
+            .map((a) => a.coordinates);
+    return {
+      title: titleText,
+      sport: summary.sport,
+      dateLabel: summary.dateLabel,
+      totalKm: summary.totalKm,
+      newKm: summary.newKm,
+      cityName: primaryDelta?.cityName,
+      cityCountry: primaryDelta?.country,
+      cityDeltaPct: primaryDelta?.deltaPct,
+      explorerLevel: summary.explorerLevel,
+      discoveredCats: summary.discoveredCats,
+      routes,
+      activityCount: summary.activityCount,
+    };
+  }, [summary, titleText, activities]);
+
   if (!summary) return null;
 
-  const isSingle = summary.activityCount <= 1;
-  const titleText = isSingle
-    ? summary.singleTitle || t('syncSummary.singleTitle')
-    : t('syncSummary.batchTitle', { count: summary.activityCount });
-
   const hasNewStreets = summary.newKm > 0.004;
-
-  const primaryDelta = summary.cityDeltas[0];
-  const fallbackRoutes =
-    summary.activityRoutes && summary.activityRoutes.length > 0
-      ? summary.activityRoutes
-      : activities
-          .slice(0, Math.min(summary.activityCount, 10))
-          .filter((a) => Array.isArray(a.coordinates) && a.coordinates.length >= 2)
-          .map((a) => a.coordinates);
-
-  const shareData: ActivityShareData = {
-    title: titleText,
-    sport: summary.sport,
-    dateLabel: summary.dateLabel,
-    totalKm: summary.totalKm,
-    newKm: summary.newKm,
-    cityName: primaryDelta?.cityName,
-    cityCountry: primaryDelta?.country,
-    cityDeltaPct: primaryDelta?.deltaPct,
-    explorerLevel: summary.explorerLevel,
-    discoveredCats: summary.discoveredCats,
-    routes: fallbackRoutes,
-    activityCount: summary.activityCount,
-  };
 
   return (
     <Modal

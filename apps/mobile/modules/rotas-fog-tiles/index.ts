@@ -34,4 +34,5 @@ export const {
   canShareToInstagramStoriesNative,
   shareToInstagramStoriesNative,
   saveImageToPhotosNative,
+  copyImageToClipboardNative,
 } = client;

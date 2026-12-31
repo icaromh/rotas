@@ -2104,5 +2104,22 @@ public class RotasFogTilesModule: Module {
         }
       }
     }
+
+    AsyncFunction("copyImageToClipboard") { (fileUri: String, promise: Promise) in
+      let fileURL: URL
+      if fileUri.hasPrefix("file://"), let parsed = URL(string: fileUri) {
+        fileURL = parsed
+      } else {
+        fileURL = URL(fileURLWithPath: fileUri)
+      }
+      guard let pngData = try? Data(contentsOf: fileURL), !pngData.isEmpty else {
+        promise.resolve(false)
+        return
+      }
+      DispatchQueue.main.async {
+        UIPasteboard.general.setData(pngData, forPasteboardType: "public.png")
+        promise.resolve(true)
+      }
+    }
   }
 }
