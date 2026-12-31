@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Canvas, Group, Path, Skia } from '@shopify/react-native-skia';
+import { Canvas, Group, Path, Skia, type SkPath } from '@shopify/react-native-skia';
 import { useTranslation } from 'react-i18next';
 import type { LocalActivity } from '@rotas/core';
 import type { CachedCityAnalyticsRow } from '../storage/db';
@@ -34,6 +34,13 @@ function buildSkiaPathFromLines(lines: Array<Array<[number, number]>>, close = f
   return builder.build();
 }
 
+interface BuiltCityPaths {
+  boundaryPath: SkPath;
+  uncoveredPath: SkPath;
+  exploredPath: SkPath;
+  hasBoundary: boolean;
+}
+
 interface CityArtworkCanvasProps {
   city: CachedCityAnalyticsRow;
   activities: LocalActivity[];
@@ -46,6 +53,7 @@ interface CityArtworkCanvasProps {
   exploredColor: string;
   boundaryColor: string;
   strokeScale?: number;
+  sharedPathCache?: Map<string, BuiltCityPaths>;
 }
 
 const CityArtworkCanvas = React.memo(function CityArtworkCanvas({
@@ -60,8 +68,13 @@ const CityArtworkCanvas = React.memo(function CityArtworkCanvas({
   exploredColor,
   boundaryColor,
   strokeScale = 1,
+  sharedPathCache,
 }: CityArtworkCanvasProps) {
   const artwork = useMemo(() => {
+    const cacheKey = `${city.divisionId}:${width}x${height}:${padding}:${coveredSegments?.length ?? 0}:${uncoveredSegments?.length ?? 0}:${activities.length}`;
+    const cached = sharedPathCache?.get(cacheKey);
+    if (cached) return cached;
+
     const projected = projectCityShareArtwork({
       geometry: city.geometry,
       bbox: city.bbox,
@@ -72,13 +85,30 @@ const CityArtworkCanvas = React.memo(function CityArtworkCanvas({
       height,
       padding,
     });
-    return {
+    const built: BuiltCityPaths = {
       boundaryPath: buildSkiaPathFromLines(projected.boundaryRings, true),
       uncoveredPath: buildSkiaPathFromLines(projected.uncoveredLines, false),
       exploredPath: buildSkiaPathFromLines(projected.exploredLines, false),
       hasBoundary: projected.hasBoundary,
     };
-  }, [city, activities, coveredSegments, uncoveredSegments, width, height, padding]);
+    if (sharedPathCache) {
+      if (sharedPathCache.size >= 4) {
+        const oldest = sharedPathCache.keys().next().value;
+        if (oldest) sharedPathCache.delete(oldest);
+      }
+      sharedPathCache.set(cacheKey, built);
+    }
+    return built;
+  }, [
+    city,
+    activities,
+    coveredSegments,
+    uncoveredSegments,
+    width,
+    height,
+    padding,
+    sharedPathCache,
+  ]);
 
   return (
     <Canvas style={{ width, height }}>
@@ -129,8 +159,13 @@ export const CityShareModal: React.FC<CityShareModalProps> = ({
     segments: [[number, number], [number, number]][];
   } | null>(null);
   const [loadingGrid, setLoadingGrid] = useState(false);
+  const pathCacheRef = useRef<Map<string, BuiltCityPaths>>(new Map());
 
   const cityKey = city ? (city.divisionName || city.divisionId).toLowerCase().trim() : '';
+
+  useEffect(() => {
+    pathCacheRef.current.clear();
+  }, [cityKey, visible]);
 
   useEffect(() => {
     if (!visible || !city || !city.bbox) return;
@@ -228,6 +263,7 @@ export const CityShareModal: React.FC<CityShareModalProps> = ({
               uncoveredColor={uncoveredColor}
               exploredColor={exploredColor}
               boundaryColor={COLORS.rewardGold}
+              sharedPathCache={pathCacheRef.current}
             />
             {loadingGrid && (
               <View style={styles.gridLoadingBadge}>

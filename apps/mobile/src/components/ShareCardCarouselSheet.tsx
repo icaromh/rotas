@@ -54,7 +54,7 @@ const CheckerboardBackdrop = React.memo(function CheckerboardBackdrop({
   width: number;
   height: number;
 }) {
-  const tile = 24;
+  const tile = 32;
   const cols = Math.ceil(width / tile);
   const rows = Math.ceil(height / tile);
   const cells: React.ReactNode[] = [];
@@ -103,7 +103,7 @@ export const ShareCardCarouselSheet: React.FC<ShareCardCarouselSheetProps> = ({
   onClose,
 }) => {
   const { t } = useTranslation();
-  const { width: screenW, height: screenH } = useWindowDimensions();
+  const { width: screenW } = useWindowDimensions();
   const [stageHeight, setStageHeight] = useState(0);
   const [activeIdx, setActiveIdx] = useState(0);
   const [busyAction, setBusyAction] = useState<'ig' | 'save' | 'copy' | 'share' | null>(null);
@@ -146,10 +146,10 @@ export const ShareCardCarouselSheet: React.FC<ShareCardCarouselSheetProps> = ({
   const safeIdx = Math.min(activeIdx, slides.length - 1);
   const activeSlide = slides[safeIdx];
 
-  // Dynamically size the 9:16 card to fit the measured stage height with guaranteed
-  // breathing room for pagination dots and label — zero overlap on any iPhone size.
-  const fallbackAvailH = Math.max(260, Math.floor((screenH - 320) * 0.88));
-  const availH = stageHeight > 120 ? stageHeight - 54 : fallbackAvailH;
+  // Dynamically size the 9:16 card from the measured stage height so slides mount
+  // once at their final dimensions with zero layout jump and zero overlap.
+  const isStageMeasured = stageHeight > 120;
+  const availH = isStageMeasured ? stageHeight - 54 : 300;
   const maxWByWidth = Math.max(160, screenW - 104);
   const cardH = Math.max(220, Math.min(Math.floor(availH), Math.floor(maxWByWidth * (16 / 9))));
   const cardW = Math.round(cardH * (9 / 16));
@@ -165,12 +165,19 @@ export const ShareCardCarouselSheet: React.FC<ShareCardCarouselSheetProps> = ({
     scrollRef.current?.scrollTo({ x: clamped * stepWidth, animated: true });
   };
 
-  const handleScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+  const handleMomentumScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetX = e.nativeEvent.contentOffset.x;
     const nextIdx = Math.max(0, Math.min(slides.length - 1, Math.round(offsetX / stepWidth)));
     if (nextIdx !== safeIdx) {
       void Haptics.selectionAsync();
       setActiveIdx(nextIdx);
+    }
+  };
+
+  const handleScrollEndDrag = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const vx = e.nativeEvent.velocity?.x ?? 0;
+    if (Math.abs(vx) < 0.05) {
+      handleMomentumScrollEnd(e);
     }
   };
 
@@ -297,72 +304,83 @@ export const ShareCardCarouselSheet: React.FC<ShareCardCarouselSheetProps> = ({
             }
           }}
         >
-          <ScrollView
-            ref={scrollRef}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            decelerationRate="fast"
-            snapToInterval={stepWidth}
-            snapToAlignment="start"
-            onMomentumScrollEnd={handleScrollEnd}
-            onScrollEndDrag={handleScrollEnd}
-            contentContainerStyle={[
-              styles.carouselContent,
-              { paddingHorizontal: sidePadding, gap: SLIDE_GAP },
-            ]}
-          >
-            {slides.map((slide, idx) => {
-              const isActive = idx === safeIdx;
-              return (
-                <Pressable
-                  key={slide.id}
-                  onPress={() => {
-                    if (!isActive) goToSlide(idx);
-                  }}
-                  style={[
-                    styles.slideWrap,
-                    {
-                      width: cardW,
-                      height: cardH,
-                      opacity: isActive ? 1 : 0.62,
-                      transform: [{ scale: isActive ? 1 : 0.95 }],
-                    },
-                  ]}
-                >
-                  {slide.isSticker && <CheckerboardBackdrop width={cardW} height={cardH} />}
-                  <View
-                    ref={(el) => {
-                      cardRefs.current[idx] = el;
-                    }}
-                    collapsable={false}
-                    style={{ width: cardW, height: cardH }}
-                  >
-                    {slide.renderCard({ width: cardW, height: cardH })}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+          {isStageMeasured && (
+            <>
+              <ScrollView
+                ref={scrollRef}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                decelerationRate="fast"
+                snapToInterval={stepWidth}
+                snapToAlignment="start"
+                onMomentumScrollEnd={handleMomentumScrollEnd}
+                onScrollEndDrag={handleScrollEndDrag}
+                contentContainerStyle={[
+                  styles.carouselContent,
+                  { paddingHorizontal: sidePadding, gap: SLIDE_GAP },
+                ]}
+              >
+                {slides.map((slide, idx) => {
+                  const isActive = idx === safeIdx;
+                  const shouldMount = Math.abs(idx - safeIdx) <= 1;
+                  return (
+                    <Pressable
+                      key={slide.id}
+                      onPress={() => {
+                        if (!isActive) goToSlide(idx);
+                      }}
+                      style={[
+                        styles.slideWrap,
+                        {
+                          width: cardW,
+                          height: cardH,
+                          opacity: isActive ? 1 : 0.62,
+                          transform: [{ scale: isActive ? 1 : 0.95 }],
+                        },
+                      ]}
+                    >
+                      {shouldMount ? (
+                        <>
+                          {slide.isSticker && <CheckerboardBackdrop width={cardW} height={cardH} />}
+                          <View
+                            ref={(el) => {
+                              cardRefs.current[idx] = el;
+                            }}
+                            collapsable={false}
+                            style={{ width: cardW, height: cardH }}
+                          >
+                            {slide.renderCard({ width: cardW, height: cardH })}
+                          </View>
+                        </>
+                      ) : (
+                        <View style={{ width: cardW, height: cardH }} />
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
 
-          {/* Pagination Dots + Active Template Label */}
-          <View style={styles.dotsWrap}>
-            <View style={styles.dotsRow}>
-              {slides.map((slide, idx) => {
-                const active = idx === safeIdx;
-                return (
-                  <Pressable
-                    key={slide.id}
-                    onPress={() => goToSlide(idx)}
-                    hitSlop={8}
-                    style={[styles.dot, active ? styles.dotActive : styles.dotInactive]}
-                  />
-                );
-              })}
-            </View>
-            <Text style={styles.slideLabel} numberOfLines={1}>
-              {activeSlide.label}
-            </Text>
-          </View>
+              {/* Pagination Dots + Active Template Label */}
+              <View style={styles.dotsWrap}>
+                <View style={styles.dotsRow}>
+                  {slides.map((slide, idx) => {
+                    const active = idx === safeIdx;
+                    return (
+                      <Pressable
+                        key={slide.id}
+                        onPress={() => goToSlide(idx)}
+                        hitSlop={8}
+                        style={[styles.dot, active ? styles.dotActive : styles.dotInactive]}
+                      />
+                    );
+                  })}
+                </View>
+                <Text style={styles.slideLabel} numberOfLines={1}>
+                  {activeSlide.label}
+                </Text>
+              </View>
+            </>
+          )}
         </View>
 
         {/* Compact Circular Bottom Actions (Strava-style) */}
