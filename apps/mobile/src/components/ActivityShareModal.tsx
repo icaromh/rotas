@@ -1,16 +1,22 @@
-import React, { useMemo } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Canvas, Circle, Path, Skia } from '@shopify/react-native-skia';
+import { Canvas, Circle, Path, Skia, type SkPath } from '@shopify/react-native-skia';
 import { useTranslation } from 'react-i18next';
+import type { LocalActivity } from '@rotas/core';
 import type { CatId } from '../utils/catEncounters';
 import {
+  computeActivityNewAreaPct,
+  computeActivityViewportBounds,
   countryCodeToFlag,
+  fetchActivitySurroundingRoadsForShare,
   formatActivityDistanceKm,
   formatCityDeltaBadge,
+  formatNewAreaPct,
   formatNewStreetsDelta,
   projectActivityShareArtwork,
 } from '../utils/activityShareGeometry';
+import { useMobileStore } from '../store/useMobileStore';
 import { COLORS, RADIUS } from '../theme/tokens';
 import { ShareCardCarouselSheet, type ShareCarouselSlide } from './ShareCardCarouselSheet';
 
@@ -18,11 +24,14 @@ const CAPPUCCINO_IMG = require('../../assets/mascot/splash-mascot.png');
 const LIMONCELLO_IMG = require('../../assets/mascot/limoncello.png');
 
 export interface ActivityShareData {
+  activityId?: string;
   title: string;
   sport?: string;
   dateLabel: string;
   totalKm: number;
   newKm?: number;
+  /** Percentage of this activity that explored brand-new streets (0..100) */
+  newAreaPct?: number;
   cityName?: string;
   cityCountry?: string;
   cityDeltaPct?: number;
@@ -67,43 +76,94 @@ function sportMeta(sport?: string): {
   return { icon: 'compass', key: 'activity' };
 }
 
+interface BuiltActivityPaths {
+  routePath: SkPath;
+  surroundingPath: SkPath;
+  exploredContextPath: SkPath;
+  startPoint: [number, number] | null;
+  endPoint: [number, number] | null;
+  hasRoute: boolean;
+  hasSurrounds: boolean;
+  hasExploredContext: boolean;
+}
+
 interface ActivityRouteCanvasProps {
   routes: Array<[number, number][]>;
+  surroundingSegments?: [[number, number], [number, number]][];
+  contextActivities?: LocalActivity[];
+  excludeActivityIds?: string[];
   width: number;
   height: number;
   padding: number;
   routeStroke: string;
   routeCasing: string;
   startDotColor: string;
+  surroundingColor?: string;
+  exploredContextColor?: string;
   showMarkers?: boolean;
   strokeWidth?: number;
+  sharedPathCache?: Map<string, BuiltActivityPaths>;
 }
 
 const ActivityRouteCanvas = React.memo(function ActivityRouteCanvas({
   routes,
+  surroundingSegments,
+  contextActivities,
+  excludeActivityIds,
   width,
   height,
   padding,
   routeStroke,
   routeCasing,
   startDotColor,
+  surroundingColor,
+  exploredContextColor,
   showMarkers = true,
   strokeWidth = 3.2,
+  sharedPathCache,
 }: ActivityRouteCanvasProps) {
   const artwork = useMemo(() => {
+    const cacheKey = `${width}x${height}:${padding}:${routes.length}:${surroundingSegments?.length ?? 0}:${contextActivities?.length ?? 0}`;
+    const cached = sharedPathCache?.get(cacheKey);
+    if (cached) return cached;
+
     const projected = projectActivityShareArtwork({
       routes,
+      surroundingSegments,
+      contextActivities,
+      excludeActivityIds,
       width,
       height,
       padding,
     });
-    return {
+    const built: BuiltActivityPaths = {
       routePath: buildSkiaPathFromPolylines(projected.polylines),
+      surroundingPath: buildSkiaPathFromPolylines(projected.surroundingLines),
+      exploredContextPath: buildSkiaPathFromPolylines(projected.exploredContextLines),
       startPoint: projected.startPoint,
       endPoint: projected.endPoint,
       hasRoute: projected.hasRoute,
+      hasSurrounds: projected.surroundingLines.length > 0,
+      hasExploredContext: projected.exploredContextLines.length > 0,
     };
-  }, [routes, width, height, padding]);
+    if (sharedPathCache) {
+      if (sharedPathCache.size >= 4) {
+        const oldest = sharedPathCache.keys().next().value;
+        if (oldest) sharedPathCache.delete(oldest);
+      }
+      sharedPathCache.set(cacheKey, built);
+    }
+    return built;
+  }, [
+    routes,
+    surroundingSegments,
+    contextActivities,
+    excludeActivityIds,
+    width,
+    height,
+    padding,
+    sharedPathCache,
+  ]);
 
   if (!artwork.hasRoute) {
     return (
@@ -115,6 +175,25 @@ const ActivityRouteCanvas = React.memo(function ActivityRouteCanvas({
 
   return (
     <Canvas style={{ width, height }}>
+      {artwork.hasSurrounds && surroundingColor && (
+        <Path
+          path={artwork.surroundingPath}
+          color={surroundingColor}
+          style="stroke"
+          strokeWidth={0.85}
+          strokeCap="round"
+        />
+      )}
+      {artwork.hasExploredContext && exploredContextColor && (
+        <Path
+          path={artwork.exploredContextPath}
+          color={exploredContextColor}
+          style="stroke"
+          strokeWidth={1.6}
+          strokeCap="round"
+          strokeJoin="round"
+        />
+      )}
       <Path
         path={artwork.routePath}
         color={routeCasing}
@@ -158,10 +237,59 @@ export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
   onClose,
 }) => {
   const { t } = useTranslation();
+  const allActivities = useMobileStore((s) => s.activities);
+  const pathCacheRef = useRef<Map<string, BuiltActivityPaths>>(new Map());
+  const [fetchedSurrounds, setFetchedSurrounds] = useState<{
+    key: string;
+    segments: [[number, number], [number, number]][];
+  } | null>(null);
+  const [loadingSurrounds, setLoadingSurrounds] = useState(false);
+
+  const activityKey = activity
+    ? `${activity.activityId || activity.title}:${activity.routes.length}:${activity.routes[0]?.length ?? 0}`
+    : '';
+
+  useEffect(() => {
+    pathCacheRef.current.clear();
+  }, [activityKey, visible]);
+
+  useEffect(() => {
+    if (!visible || !activity || activity.routes.length === 0) return;
+    // Compute representative viewport bounds matching the full card map frame (with generous surrounding padding)
+    const viewportBounds = computeActivityViewportBounds(activity.routes, 240, 260, 24);
+    if (!viewportBounds) return;
+    let active = true;
+    const kickOff = setTimeout(() => {
+      if (active) setLoadingSurrounds(true);
+      void fetchActivitySurroundingRoadsForShare(viewportBounds)
+        .then((segs) => {
+          if (active) setFetchedSurrounds({ key: activityKey, segments: segs });
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoadingSurrounds(false);
+        });
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(kickOff);
+    };
+  }, [visible, activity, activityKey]);
+
+  const effectiveSurrounds =
+    fetchedSurrounds?.key === activityKey ? fetchedSurrounds.segments : undefined;
+
+  const activityId = activity?.activityId;
+  const excludeActivityIds = useMemo(() => (activityId ? [activityId] : undefined), [activityId]);
 
   const slides: ShareCarouselSlide[] = useMemo(() => {
     if (!activity) return [];
     const newStreetsLabel = formatNewStreetsDelta(activity.newKm);
+    const effectiveNewAreaPct =
+      typeof activity.newAreaPct === 'number'
+        ? activity.newAreaPct
+        : computeActivityNewAreaPct(activity.newKm, activity.totalKm);
+    const newAreaPctLabel = formatNewAreaPct(effectiveNewAreaPct);
     const cityDeltaLabel = formatCityDeltaBadge(activity.cityName, activity.cityDeltaPct);
     const flag = countryCodeToFlag(activity.cityCountry);
     const sport = sportMeta(activity.sport);
@@ -183,6 +311,8 @@ export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
       const titleColor = isDark ? '#F7F4EE' : COLORS.textPrimary;
       const subColor = isDark ? '#A8A29E' : COLORS.textSecondary;
       const mapBg = isDark ? '#141311' : '#FFFFFF';
+      const surroundingColor = isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(120, 113, 108, 0.30)';
+      const exploredContextColor = isDark ? 'rgba(34, 197, 94, 0.30)' : 'rgba(22, 163, 74, 0.32)';
       const routeStroke = isDark ? '#F06A57' : '#E05A47';
       const routeCasing = isDark ? 'rgba(240, 106, 87, 0.24)' : 'rgba(224, 90, 71, 0.18)';
       const startDotColor = isDark ? '#4ade80' : COLORS.brandPrimary;
@@ -226,13 +356,24 @@ export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
           >
             <ActivityRouteCanvas
               routes={activity.routes}
+              surroundingSegments={effectiveSurrounds}
+              contextActivities={allActivities}
+              excludeActivityIds={excludeActivityIds}
               width={canvasW}
               height={canvasH}
-              padding={16}
+              padding={24}
               routeStroke={routeStroke}
               routeCasing={routeCasing}
               startDotColor={startDotColor}
+              surroundingColor={surroundingColor}
+              exploredContextColor={exploredContextColor}
+              sharedPathCache={pathCacheRef.current}
             />
+            {loadingSurrounds && (
+              <View style={styles.gridLoadingBadge}>
+                <ActivityIndicator size="small" color={COLORS.brandPrimary} />
+              </View>
+            )}
             {featuredCat && (
               <View
                 style={[
@@ -268,7 +409,26 @@ export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
                   {formatActivityDistanceKm(activity.totalKm)}
                 </Text>
               </View>
-              {newStreetsLabel ? (
+              {newAreaPctLabel ? (
+                <View style={styles.statCol}>
+                  <Text style={[styles.cardStatLabel, { color: subColor }]} numberOfLines={1}>
+                    {t('shareCard.newAreaLabel')}
+                  </Text>
+                  <View style={styles.newAreaValueRow}>
+                    <Text style={[styles.cardStatValue, { color: accentText }]} numberOfLines={1}>
+                      {newAreaPctLabel}
+                    </Text>
+                    {newStreetsLabel ? (
+                      <Text
+                        style={[styles.cardStatSubValue, { color: subColor }]}
+                        numberOfLines={1}
+                      >
+                        {newStreetsLabel}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+              ) : newStreetsLabel ? (
                 <View style={styles.statCol}>
                   <Text style={[styles.cardStatLabel, { color: subColor }]} numberOfLines={1}>
                     {t('shareCard.newStreetsLabel')}
@@ -341,7 +501,18 @@ export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
                     {formatActivityDistanceKm(activity.totalKm)}
                   </Text>
                 </View>
-                {newStreetsLabel ? (
+                {newAreaPctLabel ? (
+                  <View style={styles.stickerStatBlock}>
+                    <Text style={styles.stickerLabel} numberOfLines={1}>
+                      {t('shareCard.newAreaLabel')}
+                    </Text>
+                    <Text style={[styles.stickerSubValue, { color: '#4ade80' }]} numberOfLines={1}>
+                      {newStreetsLabel
+                        ? `${newAreaPctLabel} · ${newStreetsLabel}`
+                        : newAreaPctLabel}
+                    </Text>
+                  </View>
+                ) : newStreetsLabel ? (
                   <View style={styles.stickerStatBlock}>
                     <Text style={styles.stickerLabel} numberOfLines={1}>
                       {t('shareCard.newStreetsLabel')}
@@ -411,7 +582,16 @@ export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
                       {formatActivityDistanceKm(activity.totalKm)}
                     </Text>
                   </View>
-                  {newStreetsLabel ? (
+                  {newAreaPctLabel ? (
+                    <View style={styles.compactMetric}>
+                      <Text style={styles.compactLabel} numberOfLines={1}>
+                        {t('shareCard.newAreaLabel')}
+                      </Text>
+                      <Text style={[styles.compactValue, { color: '#4ade80' }]} numberOfLines={1}>
+                        {newAreaPctLabel}
+                      </Text>
+                    </View>
+                  ) : newStreetsLabel ? (
                     <View style={styles.compactMetric}>
                       <Text style={styles.compactLabel} numberOfLines={1}>
                         {t('shareCard.newStreetsLabel')}
@@ -436,6 +616,15 @@ export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
                         %
                       </Text>
                     </View>
+                  ) : newAreaPctLabel && newStreetsLabel ? (
+                    <View style={styles.compactMetric}>
+                      <Text style={styles.compactLabel} numberOfLines={1}>
+                        {t('shareCard.newStreetsLabel')}
+                      </Text>
+                      <Text style={styles.compactValue} numberOfLines={1}>
+                        {newStreetsLabel}
+                      </Text>
+                    </View>
                   ) : null}
                 </View>
               </View>
@@ -444,7 +633,7 @@ export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
         },
       },
     ];
-  }, [activity, t]);
+  }, [activity, allActivities, effectiveSurrounds, excludeActivityIds, loadingSurrounds, t]);
 
   if (!visible || !activity) return null;
 
@@ -514,6 +703,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  gridLoadingBadge: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(247, 244, 238, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   catStamp: {
     position: 'absolute',
     top: 6,
@@ -566,6 +766,17 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
     marginTop: 1,
+  },
+  newAreaValueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+    marginTop: 1,
+  },
+  cardStatSubValue: {
+    fontSize: 9,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   cardLevelPill: {
     flexDirection: 'row',

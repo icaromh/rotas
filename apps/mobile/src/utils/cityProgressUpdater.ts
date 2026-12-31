@@ -62,6 +62,7 @@ export interface RecentActivityImpact {
   distanceKm: number;
   newKm: number;
   cityName?: string;
+  cityCountry?: string;
   deltaPct?: number;
   sport?: string;
 }
@@ -601,6 +602,7 @@ export async function computeNewActivitiesImpact(
     distanceKm: totalKm,
     newKm,
     cityName: primaryDelta?.cityName,
+    cityCountry: primaryDelta?.country,
     deltaPct: primaryDelta?.deltaPct,
     sport: newActivities.length === 1 ? newActivities[0].sport : undefined,
   };

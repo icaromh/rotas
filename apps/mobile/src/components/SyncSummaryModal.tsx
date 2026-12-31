@@ -9,6 +9,7 @@ import type { CatId } from '../utils/catEncounters';
 import { BadgeCelebrationModal, levelUpsToSlides } from './BadgeCelebrationModal';
 import { CatEncounterModal } from './CatEncounterModal';
 import { ActivityShareModal, type ActivityShareData } from './ActivityShareModal';
+import { computeActivityNewAreaPct } from '../utils/activityShareGeometry';
 import { MasteryMedal } from './MasteryMedal';
 import { useMobileStore } from '../store/useMobileStore';
 
@@ -135,6 +136,7 @@ export function SyncSummaryModal({
       dateLabel: summary.dateLabel,
       totalKm: summary.totalKm,
       newKm: summary.newKm,
+      newAreaPct: computeActivityNewAreaPct(summary.newKm, summary.totalKm),
       cityName: primaryDelta?.cityName,
       cityCountry: primaryDelta?.country,
       cityDeltaPct: primaryDelta?.deltaPct,

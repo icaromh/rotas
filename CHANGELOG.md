@@ -2,10 +2,10 @@
 
 ## [Unreleased]
 
-## [2.56.1] - 2026-12-31
+## [2.69.0] - 2026-12-31
 ### Fixed
 - **Bike A→B Routing Multi-Candidate Node Snapping (`packages/core/src/noveltyRouter.ts`, `tests/noveltyRouter.test.ts`)**:
-  - Upgraded `solveOnNoveltyRoadGraph` from single-node snapping to multi-source, multi-target Dijkstra across the top 16 nearest nodes within 350 m, fixing false `"No connected street path found between start and destination"` errors in directed `bike` mode when an address sits next to a disconnected courtyard, bike-lane stub, or one-way dead-end.
+  - Upgraded `solveOnNoveltyRoadGraph` from single-node snapping to multi-source, multi-target Dijkstra across the top 16 nearest nodes within a bounded radius (35–120 m, capped at 35% of straight-line distance), fixing false `"No connected street path found between start and destination"` errors in directed `bike` mode when an address sits next to a disconnected courtyard, bike-lane stub, or one-way dead-end.
 
 ### Added
 

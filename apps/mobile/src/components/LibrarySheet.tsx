@@ -11,6 +11,7 @@ import {
   deleteSavedPlannedRoute,
   loadCachedCities,
   loadSavedPlannedRoutes,
+  type CachedCityAnalyticsRow,
   type SavedPlannedRouteRow,
 } from '../storage/db';
 import { deleteCloudActivity } from '../api/client';
@@ -18,6 +19,10 @@ import { useMobileStore } from '../store/useMobileStore';
 import { shareRecordedGpx } from '../utils/stravaGpx';
 import { loadRecentActivityImpacts, type RecentActivityImpact } from '../utils/cityProgressUpdater';
 import { computeProgressStats } from '../utils/achievements';
+import {
+  computeActivityDiscoveryMetrics,
+  computeActivityNewAreaPct,
+} from '../utils/activityShareGeometry';
 import { ActivityShareModal, type ActivityShareData } from './ActivityShareModal';
 
 interface LibrarySheetProps {
@@ -62,21 +67,23 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
   const [recentImpactsById, setRecentImpactsById] = useState<Record<string, RecentActivityImpact>>(
     {},
   );
+  const [cachedCities, setCachedCities] = useState<CachedCityAnalyticsRow[]>([]);
   const [explorerLevel, setExplorerLevel] = useState<number | undefined>(undefined);
 
   const reloadSaved = useCallback(async () => {
-    const [rows, impacts, cachedCities] = await Promise.all([
+    const [rows, impacts, loadedCities] = await Promise.all([
       loadSavedPlannedRoutes().catch(() => []),
       loadRecentActivityImpacts().catch(() => []),
       loadCachedCities().catch(() => []),
     ]);
     setSavedRoutes(rows);
+    setCachedCities(loadedCities);
     const map: Record<string, RecentActivityImpact> = {};
     for (const item of impacts) {
       map[item.id] = item;
     }
     setRecentImpactsById(map);
-    const stats = computeProgressStats(activities, cachedCities, catEncounters.length);
+    const stats = computeProgressStats(activities, loadedCities, catEncounters.length);
     setExplorerLevel(stats.explorerLevel);
   }, [activities, catEncounters.length]);
 
@@ -164,6 +171,14 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
     void Haptics.selectionAsync();
     const km = computeActivityKm(act.coordinates);
     const impact = recentImpactsById[act.id];
+    const computed = !impact
+      ? computeActivityDiscoveryMetrics(act, activities, cachedCities)
+      : null;
+    const matchedCachedCity = impact?.cityName
+      ? cachedCities.find((c) => c.divisionName.toLowerCase() === impact.cityName?.toLowerCase())
+      : undefined;
+    const newKm = impact ? impact.newKm : computed?.newKm;
+    const newAreaPct = impact ? computeActivityNewAreaPct(impact.newKm, km) : computed?.newAreaPct;
     const parsedDate = new Date(act.importedAt);
     const dateLabel = Number.isNaN(parsedDate.getTime())
       ? act.importedAt.slice(0, 10)
@@ -173,13 +188,16 @@ export function LibrarySheet({ visible, initialTab = 'recorded', onClose }: Libr
           year: 'numeric',
         });
     setShareActivity({
+      activityId: act.id,
       title: act.name,
       sport: act.sport,
       dateLabel,
       totalKm: km,
-      newKm: impact?.newKm,
-      cityName: impact?.cityName,
-      cityDeltaPct: impact?.deltaPct,
+      newKm,
+      newAreaPct,
+      cityName: impact?.cityName ?? computed?.cityName,
+      cityCountry: impact?.cityCountry ?? matchedCachedCity?.country ?? computed?.cityCountry,
+      cityDeltaPct: impact?.deltaPct ?? computed?.cityDeltaPct,
       explorerLevel,
       routes: [act.coordinates],
       activityCount: 1,

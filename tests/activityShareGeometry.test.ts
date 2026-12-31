@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildShareFilename,
+  computeActivityDiscoveryMetrics,
   computeActivityDistanceKm,
+  computeActivityNewAreaPct,
+  computeActivityViewportBounds,
   countryCodeToFlag,
   formatActivityDistanceKm,
   formatCityDeltaBadge,
+  formatNewAreaPct,
   formatNewStreetsDelta,
   projectActivityShareArtwork,
 } from '../apps/mobile/src/utils/activityShareGeometry';
@@ -157,5 +161,122 @@ describe('Activity share card metadata formatting', () => {
     expect(buildShareFilename('   ', 'paper', 'progress')).toBe(
       'rotas-activity-progress-paper.png',
     );
+  });
+
+  it('formats and computes new area percentages cleanly', () => {
+    expect(formatNewAreaPct(64.4)).toBe('64%');
+    expect(formatNewAreaPct(99.6)).toBe('100%');
+    expect(formatNewAreaPct(0.4)).toBe('<1%');
+    expect(formatNewAreaPct(0)).toBeNull();
+    expect(formatNewAreaPct(undefined)).toBeNull();
+
+    expect(computeActivityNewAreaPct(3.2, 5.0)).toBeCloseTo(64, 5);
+    expect(computeActivityNewAreaPct(6.0, 5.0)).toBe(100);
+    expect(computeActivityNewAreaPct(0.001, 5.0)).toBeUndefined();
+    expect(computeActivityNewAreaPct(1.0, 0)).toBeUndefined();
+  });
+
+  it('projects surrounding street segments and nearby explored activities while excluding self', () => {
+    const route: [number, number][] = [
+      [2.16, 41.385],
+      [2.17, 41.39],
+      [2.18, 41.395],
+    ];
+    const viewport = computeActivityViewportBounds([route], 240, 260, 24);
+    expect(viewport).not.toBeNull();
+    expect(viewport!.minLng).toBeLessThan(2.16);
+    expect(viewport!.maxLng).toBeGreaterThan(2.18);
+
+    const art = projectActivityShareArtwork({
+      routes: [route],
+      surroundingSegments: [
+        [
+          [41.386, 2.162],
+          [41.392, 2.174],
+        ],
+        // Duplicate edge -> should be screen-space deduplicated
+        [
+          [41.392, 2.174],
+          [41.386, 2.162],
+        ],
+        // Far away segment outside viewport -> clipped out
+        [
+          [48.85, 2.35],
+          [48.86, 2.36],
+        ],
+      ],
+      contextActivities: [
+        {
+          id: 'self-act',
+          name: 'Self',
+          importedAt: '2026-05-01T10:00:00Z',
+          coordinates: route,
+        },
+        {
+          id: 'prior-act',
+          name: 'Prior',
+          importedAt: '2026-04-01T10:00:00Z',
+          coordinates: [
+            [2.161, 41.386],
+            [2.165, 41.389],
+            [2.169, 41.392],
+          ],
+        },
+      ],
+      excludeActivityIds: ['self-act'],
+      width: 240,
+      height: 260,
+      padding: 24,
+    });
+
+    expect(art.surroundingLines).toHaveLength(1);
+    expect(art.exploredContextLines.length).toBeGreaterThan(0);
+  });
+
+  it('computes on-the-fly discovery metrics (newKm, newAreaPct, cityDeltaPct) against prior activities', () => {
+    // ~50m spacing between GPS vertices (well within coverageMatcher's 150m segment cap)
+    const sharedLeg: [number, number][] = Array.from({ length: 12 }, (_, i) => [
+      2.16 + i * 0.0005,
+      41.385,
+    ]);
+    const endLng = sharedLeg[sharedLeg.length - 1][0];
+    const newLeg: [number, number][] = Array.from({ length: 12 }, (_, i) => [
+      endLng,
+      41.385 + i * 0.0005,
+    ]);
+    const prior = {
+      id: 'act-1',
+      name: 'First walk',
+      importedAt: '2026-04-01T08:00:00Z',
+      coordinates: sharedLeg,
+    };
+    const current = {
+      id: 'act-2',
+      name: 'Second walk',
+      importedAt: '2026-04-02T08:00:00Z',
+      coordinates: [...sharedLeg, ...newLeg.slice(1)],
+    };
+    const barcelona = {
+      divisionId: 'bcn',
+      divisionName: 'Barcelona',
+      country: 'ES',
+      totalMeters: 100_000,
+      coveredMeters: 5_000,
+      bbox: [2.1, 41.35, 2.25, 41.45] as [number, number, number, number],
+    };
+
+    const firstMetrics = computeActivityDiscoveryMetrics(prior, [prior, current], [barcelona]);
+    expect(firstMetrics.newAreaPct).toBeCloseTo(100, 1);
+    expect(firstMetrics.cityName).toBe('Barcelona');
+    expect(firstMetrics.cityCountry).toBe('ES');
+    expect(firstMetrics.cityDeltaPct).toBeGreaterThan(0);
+
+    const secondMetrics = computeActivityDiscoveryMetrics(current, [prior, current], [barcelona]);
+    // Roughly half of current overlapped prior, half was brand new
+    expect(secondMetrics.newAreaPct).toBeGreaterThan(35);
+    expect(secondMetrics.newAreaPct).toBeLessThan(75);
+    expect(secondMetrics.newKm).toBeGreaterThan(0.5);
+    expect(secondMetrics.cityName).toBe('Barcelona');
+    expect(secondMetrics.cityDeltaPct).toBeGreaterThan(0);
   });
 });
