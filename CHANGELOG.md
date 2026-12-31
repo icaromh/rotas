@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [2.62.1] - 2026-12-31
+
+### Fixed
+
+- **Enclosed City Block Fog of War Clearing on iOS (`apps/mobile/modules/rotas-fog-tiles/ios/RotasFogTilesModule.swift`, `tests/nativeTileReliability.test.ts`)**:
+  - Replaced the fixed `64 px` enclosed-block flood-fill padding with a meter-based dynamic margin (`~180 m`, capped at `512 px`) and adaptive `stepPx` (`gridN <= 130` cells) so completed city blocks crossing tile edges at `z16–z18` no longer leak into exterior fog.
+  - Raised single-block thresholds (`maxAreaM2 = 15_500`, `maxSpanM = 175`) so 45°-rotated and larger single blocks (such as Barcelona Eixample blocks) clear cleanly while multi-block spans with unwalked interior streets stay fogged.
+  - Widened `seenSegs` endpoint quantization to 11-bit bins (`[-640, +3454]` px) to avoid edge clamping in high-zoom padding zones, bumped the fog disk cache to `rotas-fog-tiles-v6`, and added automated regression tests.
+
 ## [2.62.0] - 2026-12-31
 
 ### Added

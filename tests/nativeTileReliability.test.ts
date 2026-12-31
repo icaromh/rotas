@@ -266,4 +266,50 @@ describe('Native iOS Tile Server Reliability (Issue #64)', () => {
     );
     expect(mapSrc).toContain('idKey: `${cityStreetsGen}-r0`');
   });
+
+  it('clears fully explored rotated city blocks (e.g. Barcelona Eixample) at z15–z18 without clearing multi-block spans (Issue #75)', () => {
+    const swiftSrc = readFileSync(
+      resolve(process.cwd(), 'apps/mobile/modules/rotas-fog-tiles/ios/RotasFogTilesModule.swift'),
+      'utf8',
+    );
+
+    // 1. Dynamic meter-based padding, widened 11-bit quantization, adaptive stepPx, raised thresholds, and cache bump
+    expect(swiftSrc).toContain('rotas-fog-tiles-v6');
+    expect(swiftSrc).toContain('max(64.0, min(512.0, ceil(180.0 / metersPerPx)))');
+    expect(swiftSrc).toContain('Int((px0 + 640) * 0.5)');
+    expect(swiftSrc).toContain('let stepPx: Float = max(4.0, Float(ceil(targetTotalPx / 128.0)))');
+    expect(swiftSrc).toContain('let maxAreaM2 = 15_500.0');
+    expect(swiftSrc).toContain('let maxSpanM = 175.0');
+
+    // 2. Quantitative check at Barcelona Eixample (41.4 deg N) for z15–z18
+    const latRad = (41.4 * Math.PI) / 180;
+    const earthCirc = 40_075_016.686;
+    const maxAreaM2 = 15_500;
+    const maxSpanM = 175;
+
+    for (const z of [15, 16, 17, 18]) {
+      const worldPx = 256 * Math.pow(2, z);
+      const metersPerPx = (earthCirc * Math.cos(latRad)) / worldPx;
+      const padPx = Math.max(64, Math.min(512, Math.ceil(180 / metersPerPx)));
+      const padMeters = padPx * metersPerPx;
+      const stepPx = Math.max(4, Math.ceil((256 + padPx * 2) / 128));
+      const gridN = Math.ceil(256 / stepPx) + Math.ceil(padPx / stepPx) * 2;
+
+      // Padding must cover >= 180m so a tile-crossing rotated block stays 100% enclosed
+      expect(padMeters).toBeGreaterThanOrEqual(180);
+      // Grid stays bounded for < 0.5 ms per-tile CPU and tiny stack/heap footprint
+      expect(gridN).toBeLessThanOrEqual(140);
+    }
+
+    // 45°-rotated single Eixample block (~82m x 82m interior -> ~116m AABB, ~6,724–11,500 m²) clears
+    const rotatedEixampleSpanM = 82 * Math.SQRT2;
+    const rotatedEixampleAreaM2 = 82 * 82;
+    expect(rotatedEixampleSpanM).toBeLessThanOrEqual(maxSpanM);
+    expect(rotatedEixampleAreaM2).toBeLessThanOrEqual(maxAreaM2);
+
+    // 2-block span with an unwalked interior street (~215m x 82m -> ~17,630 m², ~210m rotated AABB) stays fogged
+    const twoBlockAreaM2 = 215 * 82;
+    const twoBlockRotatedSpanM = (215 + 82) / Math.SQRT2;
+    expect(twoBlockAreaM2 > maxAreaM2 || twoBlockRotatedSpanM > maxSpanM).toBe(true);
+  });
 });

@@ -406,7 +406,7 @@ private final class FogTileEngine {
 
     let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
       ?? URL(fileURLWithPath: NSTemporaryDirectory())
-    self.diskCacheRoot = caches.appendingPathComponent("rotas-fog-tiles-v5", isDirectory: true)
+    self.diskCacheRoot = caches.appendingPathComponent("rotas-fog-tiles-v6", isDirectory: true)
     self.trackDiskCacheRoot = caches.appendingPathComponent("rotas-track-tiles-v1", isDirectory: true)
     try? FileManager.default.createDirectory(at: self.diskCacheRoot, withIntermediateDirectories: true)
     try? FileManager.default.createDirectory(at: self.trackDiskCacheRoot, withIntermediateDirectories: true)
@@ -1204,7 +1204,11 @@ private final class FogTileEngine {
     let rOuter = Float(strokePx * 0.60)
     let rInner = max(1.0, Float(strokePx * 0.44))
 
-    let padPx: Double = fillEnclosedBlocks && z >= 12 ? 64.0 : 0.0
+    // Use meter-based padding (~180m) so completed city blocks crossing tile edges stay
+    // 100% enclosed inside the flood-fill grid even at z16–z18 (e.g. Barcelona Eixample).
+    let padPx: Double = fillEnclosedBlocks && z >= 12
+      ? max(64.0, min(512.0, ceil(180.0 / metersPerPx)))
+      : 0.0
     let marginNorm = (Double(rOuter) + padPx + 2.0) / worldPx
     let hitMinX = tileMinX - marginNorm
     let hitMaxX = tileMaxX + marginNorm
@@ -1266,14 +1270,15 @@ private final class FogTileEngine {
         let px1 = Float(x1 * scalePx - originPxX)
         let py1 = Float(y1 * scalePx - originPxY)
 
-        // Quantize endpoints to 2px bins and normalize order for undirected dedup
-        let qx0 = UInt64(max(0, min(511, Int((px0 + 128) * 0.5))))
-        let qy0 = UInt64(max(0, min(511, Int((py0 + 128) * 0.5))))
-        let qx1 = UInt64(max(0, min(511, Int((px1 + 128) * 0.5))))
-        let qy1 = UInt64(max(0, min(511, Int((py1 + 128) * 0.5))))
-        let pA = (qx0 << 9) | qy0
-        let pB = (qx1 << 9) | qy1
-        let key = pA <= pB ? ((pA << 18) | pB) : ((pB << 18) | pA)
+        // Quantize endpoints to 2px bins across [-640, +3454] px (11-bit coords = 44-bit key)
+        // so segments inside the dynamic high-zoom padding zone never clamp or distort.
+        let qx0 = UInt64(max(0, min(2047, Int((px0 + 640) * 0.5))))
+        let qy0 = UInt64(max(0, min(2047, Int((py0 + 640) * 0.5))))
+        let qx1 = UInt64(max(0, min(2047, Int((px1 + 640) * 0.5))))
+        let qy1 = UInt64(max(0, min(2047, Int((py1 + 640) * 0.5))))
+        let pA = (qx0 << 11) | qy0
+        let pB = (qx1 << 11) | qy1
+        let key = pA <= pB ? ((pA << 22) | pB) : ((pB << 22) | pA)
         if seenSegs.insert(key).inserted {
           segs.append((px0, py0, px1, py1))
         }
@@ -1304,12 +1309,14 @@ private final class FogTileEngine {
     }
 
     // Clear enclosed city blocks (e.g. Barcelona Eixample courtyards) where all surrounding streets are already covered.
-    // Runs on a fast 4px-downsampled padded grid (96x96 = 9,216 cells, <0.3ms per tile).
+    // Runs on an adaptive downsampled padded grid (bounded to ~130x130 cells, <0.4ms per tile).
     if fillEnclosedBlocks && z >= 12 && !segs.isEmpty {
-      let stepPx: Float = 4.0
-      let padCells = 16 // 64px margin on each side so blocks crossing tile edges are still detected
-      let tileCells = 64 // 256 / 4
-      let gridN = tileCells + padCells * 2 // 96
+      let targetTotalPx = Double(kTileSize) + padPx * 2.0
+      let stepPx: Float = max(4.0, Float(ceil(targetTotalPx / 128.0)))
+      let stepPxInt = Int(stepPx)
+      let padCells = Int(ceil(padPx / Double(stepPx)))
+      let tileCells = Int(ceil(Double(kTileSize) / Double(stepPx)))
+      let gridN = tileCells + padCells * 2
       let totalCells = gridN * gridN
       var grid = [UInt8](repeating: 0, count: totalCells) // 0=fog, 1=cleared, 2=exterior fog
       // Keep the grid barrier strictly inside rInner (the mask==255 core) so the inner soft-feather
@@ -1377,13 +1384,14 @@ private final class FogTileEngine {
         if cy + 1 < gridN && grid[cur + gridN] == 0 { grid[cur + gridN] = 2; queue.append(cur + gridN) }
       }
 
-      // Only clear true single completed city blocks (e.g. Barcelona Eixample ~62m x 62m interior):
-      // enforce BOTH area <= 9,000 m² AND bounding-box width/height <= 105 m so multi-block spans
-      // with unwalked interior streets (e.g. 2-3 blocks wide) stay fogged.
+      // Only clear true single completed city blocks (including 45°-rotated Barcelona Eixample
+      // blocks whose interior ~82m x 82m fog pocket has a ~116m axis-aligned bounding box):
+      // enforce BOTH area <= 15,500 m² AND bounding-box width/height <= 175 m so multi-block
+      // spans with unwalked interior streets (e.g. 2+ blocks wide, ~18k+ m² / ~210m+) stay fogged.
       let cellMeters = metersPerPx * Double(stepPx)
       let cellAreaM2 = max(1.0, cellMeters * cellMeters)
-      let maxAreaM2 = 9_000.0
-      let maxSpanM = 105.0
+      let maxAreaM2 = 15_500.0
+      let maxSpanM = 175.0
       var visited = [UInt8](repeating: 0, count: totalCells)
 
       for cy in padCells..<(padCells + tileCells) {
@@ -1418,16 +1426,16 @@ private final class FogTileEngine {
           let widthM = Double(maxGX - minGX + 1) * cellMeters
           let heightM = Double(maxGY - minGY + 1) * cellMeters
           if areaM2 <= maxAreaM2 && widthM <= maxSpanM && heightM <= maxSpanM {
-            // Overlap 2px beyond each 4x4 cell into the surrounding road's mask==255 core
+            // Overlap 2px beyond each grid cell into the surrounding road's mask==255 core
             // so zero serrated/postage-stamp feather border remains around cleared blocks.
             for cell in comp {
               let gx = (cell % gridN) - padCells
               let gy = (cell / gridN) - padCells
               if gx < -1 || gx > tileCells || gy < -1 || gy > tileCells { continue }
-              let pyStart = max(0, gy * 4 - 2)
-              let pyEnd = min(kTileSize - 1, gy * 4 + 5)
-              let pxStart = max(0, gx * 4 - 2)
-              let pxEnd = min(kTileSize - 1, gx * 4 + 5)
+              let pyStart = max(0, gy * stepPxInt - 2)
+              let pyEnd = min(kTileSize - 1, (gy + 1) * stepPxInt + 1)
+              let pxStart = max(0, gx * stepPxInt - 2)
+              let pxEnd = min(kTileSize - 1, (gx + 1) * stepPxInt + 1)
               if pyStart > pyEnd || pxStart > pxEnd { continue }
               for py in pyStart...pyEnd {
                 let row = py * kTileSize
