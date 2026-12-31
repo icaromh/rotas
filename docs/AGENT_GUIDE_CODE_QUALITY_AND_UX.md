@@ -52,3 +52,22 @@ Lessons from auditing and fixing real crashes/loops in Rotas:
    - Show **cities only** (exclude comarca/county-level divisions like Barcelonès).
    - Hide noisy basemap city labels, app logo, and raw paths on the Analytics map.
    - Cache city polygons/coverage locally for instant load; fetch individual street geometries on click.
+
+---
+
+## 4. Cloudflare Worker CPU, D1 & Observability Guardrails
+
+Lessons from live Cloudflare Workers Observability telemetry (`pnpm run ops:report` / `pnpm run ops:dashboard`) that caught `exceededCpu` (HTTP 503) failures and D1 quota burn:
+
+1. **Never call unbounded `GET /api/activities` (Web or Mobile):**
+   - Fetching all 2,500+ user activities (11+ MB) in a single Worker request takes **124–132 ms of Worker CPU**, triggering HTTP 503 (`exceededCpu`) on Cloudflare Free Tier (10 ms cap) and risking OOM/timeouts at scale.
+   - Both Web (`src/api/auth.ts`) and Mobile (`apps/mobile/src/api/client.ts`) MUST fetch the lightweight manifest via `GET /api/activities?ids_only=1` (index-only scan via `idx_activities_user_started` / `idx_activities_user_created`, optional `&since=<ISO>`) and download payloads in bounded batches of 40 via `POST /api/activities/batch`.
+2. **Compact D1 storage & no-op write prevention:**
+   - Store new activity tracks via `worker/polyline.ts` (`poly5:` prefix, 5–8× smaller than raw JSON) and always read through `decodeStoredCoordinates()` for backward compatibility with legacy JSON rows.
+   - Guard `ON CONFLICT DO UPDATE` statements with a `WHERE` diff check (e.g., `/api/activities`, `/api/coverage`) or use `ON CONFLICT DO NOTHING` for historical imports (`/api/strava/backfill`) so unchanged rows never rewrite table pages + indexes.
+   - Keep the short-TTL (30s) in-isolate session cache in `worker/auth.ts` (invalidated on `/api/auth/logout`) to eliminate redundant `sessions JOIN users` D1 reads during bursty batch syncs.
+3. **Keep `POST /api/roads` PMTiles decoding lean:**
+   - On cold edge-cache misses, decoding up to 36 z14 Overture PMTiles tiles can spike Worker CPU (`50+ ms`).
+   - In `worker/overture.ts`, always filter by MVT feature type (`feature.type === 2`) and `matchesRoadFilter()` **before** loading geometry, project coordinates directly from `feature.loadGeometry()` (never `feature.toGeoJSON()` in the road hot path), skip geometries outside the requested `bbox`, and use numeric node-deduplication keys instead of per-vertex `.toFixed()` string interpolation.
+4. **Local observability token naming (`ROTAS_CF_OPS_TOKEN`):**
+   - Wrangler 4 automatically loads `.env.local`. Never name the read-only Cloudflare Analytics/Observability token `CLOUDFLARE_API_TOKEN` in `.env.local`, or it will override Wrangler's OAuth session and break `wrangler d1` and `wrangler deploy`. Always store it as `ROTAS_CF_OPS_TOKEN` in `.env.local`.

@@ -96,4 +96,17 @@ describe('Mobile OOM & Large-Scale Memory Guardrails', () => {
       /SELECT coordinates_json FROM activities WHERE user_id = \?`/,
     );
   });
+
+  it('src/api/auth.ts fetchCloudActivities uses ids_only=1 and /api/activities/batch instead of unbounded GET /api/activities', () => {
+    const authSrc = readFileSync(resolve(process.cwd(), 'src/api/auth.ts'), 'utf8');
+    const fnStart = authSrc.indexOf('export async function fetchCloudActivities');
+    const fnEnd = authSrc.indexOf('export async function uploadCloudActivities', fnStart);
+    expect(fnStart).toBeGreaterThan(-1);
+    expect(fnEnd).toBeGreaterThan(fnStart);
+
+    const fnBody = authSrc.slice(fnStart, fnEnd);
+    expect(fnBody).toContain('/api/activities?ids_only=1');
+    expect(fnBody).toContain('/api/activities/batch');
+    expect(fnBody).not.toMatch(/fetch\(\s*['"`]\/api\/activities['"`]/);
+  });
 });

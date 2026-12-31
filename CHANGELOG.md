@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [2.68.2] - 2026-12-31
+
+### Fixed
+
+- **Web PWA Unbounded `GET /api/activities` Worker `exceededCpu` (HTTP 503) (`src/api/auth.ts`, `tests/webActivitiesBatch.test.ts`, `tests/oomGuardrails.test.ts`, #84)**:
+  - Switched `fetchCloudActivities()` on Web to fetch the lightweight ID manifest via `GET /api/activities?ids_only=1` and download activity payloads in bounded chunks of 40 via `POST /api/activities/batch` (max 3 concurrent requests), eliminating `124–132 ms` single-request Worker CPU spikes at 2,500+ activities.
+- **`POST /api/roads` Overture PMTiles Decoding CPU (`worker/overture.ts`, `tests/overture.test.ts`, #85)**:
+  - Replaced `feature.toGeoJSON()` in `buildOsmElementsFromTiles()` with direct tile-pixel Web Mercator projection (`projectTilePixel`), early MVT LineString & tile-pixel `feature.bbox()` pre-filtering before `loadGeometry()`, safe-integer numeric node deduplication keys (`nodeCoordKey`), and a fast-path `access_restrictions` guard to cut cold-cache Worker CPU time.
+- **Ops Telemetry & Persistent Agent Guardrails (`scripts/ops-report.mjs`, `.agents/AGENTS.md`, `docs/AGENT_GUIDE_CODE_QUALITY_AND_UX.md`)**:
+  - Updated `ops-report.mjs` to prefer `ROTAS_CF_OPS_TOKEN` (preventing Wrangler 4 OAuth hijacking from `.env.local`) and added `queryId: 'rotas-errors'` + request URL/method parsing so live D1 stats, Worker telemetry, and recent error endpoints all appear together.
+  - Documented the new Cloudflare Worker CPU, D1, and observability guardrails in `.agents/AGENTS.md` and `docs/AGENT_GUIDE_CODE_QUALITY_AND_UX.md`.
+
 ## [2.68.1] - 2026-12-31
 
 ### Performance

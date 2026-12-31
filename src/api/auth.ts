@@ -62,13 +62,49 @@ export async function logoutUser(): Promise<void> {
   });
 }
 
+const DOWNLOAD_BATCH_SIZE = 40;
+const DOWNLOAD_BATCH_CONCURRENCY = 3;
+
 export async function fetchCloudActivities(): Promise<LocalActivity[]> {
-  const res = await fetch('/api/activities', { credentials: 'include' });
-  if (!res.ok) {
-    throw new Error(await parseErrorMessage(res, 'Failed to load activities.'));
+  const manifestRes = await fetch('/api/activities?ids_only=1', { credentials: 'include' });
+  if (!manifestRes.ok) {
+    throw new Error(await parseErrorMessage(manifestRes, 'Failed to load activities.'));
   }
-  const data = (await res.json()) as { activities: LocalActivity[] };
-  return data.activities || [];
+  const manifest = (await manifestRes.json()) as { ids?: string[] };
+  const ids = Array.isArray(manifest.ids) ? manifest.ids : [];
+  if (ids.length === 0) return [];
+
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += DOWNLOAD_BATCH_SIZE) {
+    chunks.push(ids.slice(i, i + DOWNLOAD_BATCH_SIZE));
+  }
+
+  const batchResults: LocalActivity[][] = new Array(chunks.length);
+  let nextIndex = 0;
+  let aborted = false;
+
+  async function runWorker(): Promise<void> {
+    while (!aborted && nextIndex < chunks.length) {
+      const idx = nextIndex++;
+      const res = await fetch('/api/activities/batch', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: chunks[idx] }),
+      });
+      if (!res.ok) {
+        aborted = true;
+        throw new Error(await parseErrorMessage(res, 'Failed to load activities.'));
+      }
+      const data = (await res.json()) as { activities?: LocalActivity[] };
+      batchResults[idx] = Array.isArray(data.activities) ? data.activities : [];
+    }
+  }
+
+  const workerCount = Math.min(DOWNLOAD_BATCH_CONCURRENCY, chunks.length);
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+
+  return batchResults.flat();
 }
 
 const UPLOAD_CHUNK_SIZE = 50;

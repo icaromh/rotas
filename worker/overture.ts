@@ -208,7 +208,8 @@ export function matchesRoadFilter(
   includeFootways = false,
 ): boolean {
   if (properties.subtype !== 'road') return false;
-  const roadClass = String(properties.class || '');
+  const roadClass = properties.class;
+  if (typeof roadClass !== 'string') return false;
 
   if (mode === 'bike') {
     if (safety === 'strict') {
@@ -227,8 +228,9 @@ export function matchesRoadFilter(
   }
 
   if (WALK_FOOTWAY_CLASSES.has(roadClass)) {
-    const subclass = String(properties.subclass || '').toLowerCase();
-    return !WALK_EXCLUDED_SUBCLASSES.has(subclass);
+    const rawSubclass = properties.subclass;
+    if (typeof rawSubclass !== 'string' || rawSubclass.length === 0) return true;
+    return !WALK_EXCLUDED_SUBCLASSES.has(rawSubclass.toLowerCase());
   }
 
   return false;
@@ -245,7 +247,11 @@ export function parseOnewayDirection(
   accessRestrictionsRaw: unknown,
   mode: 'bike' | 'walk',
 ): 'forward' | 'backward' | 'both' {
-  if (mode === 'walk' || typeof accessRestrictionsRaw !== 'string') {
+  if (
+    mode === 'walk' ||
+    typeof accessRestrictionsRaw !== 'string' ||
+    !accessRestrictionsRaw.includes('denied')
+  ) {
     return 'both';
   }
 
@@ -301,6 +307,36 @@ function getPMTilesClient(
   return client;
 }
 
+const RAD_TO_DEG_2 = 360 / Math.PI;
+// 360° * 1e5 = 36,000,000 < 40,000,000; max key is 18,000,000 * 40,000,000 + 36,000,000 ≈ 7.2e14 << Number.MAX_SAFE_INTEGER
+const NODE_KEY_STRIDE = 40_000_000;
+const BBOX_PIXEL_EPS = 1e-4;
+
+/**
+ * Projects a single MVT tile pixel coordinate `(px, py)` to `[lon, lat]` in WGS84 degrees,
+ * matching `@mapbox/vector-tile`'s `VectorTileFeature.toGeoJSON()` formula without allocating
+ * intermediate GeoJSON objects.
+ */
+export function projectTilePixel(
+  px: number,
+  py: number,
+  x0: number,
+  y0: number,
+  size: number,
+): [number, number] {
+  const lon = ((px + x0) * 360) / size - 180;
+  const lat = RAD_TO_DEG_2 * Math.atan(Math.exp((1 - ((py + y0) * 2) / size) * Math.PI)) - 90;
+  return [lon, lat];
+}
+
+/**
+ * Computes a collision-free, safe-integer spatial grid key at 1e-5° (~1.1m) precision
+ * for node snapping/deduplication without string allocation.
+ */
+export function nodeCoordKey(lat: number, lng: number): number {
+  return Math.round((lat + 90) * 1e5) * NODE_KEY_STRIDE + Math.round((lng + 180) * 1e5);
+}
+
 /**
  * Decodes Overture MVT tiles and builds an Overpass-compatible `{ elements }` road graph.
  * Vertices are snapped to a 1e-5° (~1.1m) spatial grid so intersections and tile boundaries
@@ -315,7 +351,7 @@ export function buildOsmElementsFromTiles(
 ): (OsmNodeElement | OsmWayElement)[] {
   const [minLat, minLng, maxLat, maxLng] = bbox;
 
-  const nodeIdByCoord = new Map<string, number>();
+  const nodeIdByCoord = new Map<number, number>();
   const nodes: OsmNodeElement[] = [];
   const ways: OsmWayElement[] = [];
   const seenEdges = new Set<string>();
@@ -323,68 +359,111 @@ export function buildOsmElementsFromTiles(
   let nextNodeId = 1;
   let nextWayId = 1;
 
-  const getOrCreateNodeId = (lng: number, lat: number): number => {
-    // Snap to 1e-5° (~1.1m) to guarantee shared nodes at intersections and tile seams
-    const key = `${Math.round(lat * 1e5)},${Math.round(lng * 1e5)}`;
-    const existing = nodeIdByCoord.get(key);
-    if (existing !== undefined) return existing;
+  // Precompute normalized Web Mercator bbox bounds once per request
+  const minLatRad = (minLat * Math.PI) / 180;
+  const maxLatRad = (maxLat * Math.PI) / 180;
+  const bboxMinLngNorm = (minLng + 180) / 360;
+  const bboxMaxLngNorm = (maxLng + 180) / 360;
+  // Tile Y increases southward: maxLat -> smaller Y, minLat -> larger Y
+  const bboxMinYNorm = (1 - Math.asinh(Math.tan(maxLatRad)) / Math.PI) / 2;
+  const bboxMaxYNorm = (1 - Math.asinh(Math.tan(minLatRad)) / Math.PI) / 2;
 
-    const id = nextNodeId++;
-    nodeIdByCoord.set(key, id);
-    nodes.push({ type: 'node', id, lat, lon: lng });
-    return id;
-  };
-
-  for (const tile of decodedTiles) {
+  for (let t = 0; t < decodedTiles.length; t++) {
+    const tile = decodedTiles[t];
     const vt = new VectorTile(new PbfReader(new Uint8Array(tile.data)));
     const segmentLayer = vt.layers.segment;
     if (!segmentLayer) continue;
 
-    for (let i = 0; i < segmentLayer.length; i++) {
-      const feature = segmentLayer.feature(i);
-      const props = feature.properties as Record<string, unknown>;
+    const extent = segmentLayer.extent;
+    const size = extent * 2 ** tile.z;
+    const x0 = extent * tile.x;
+    const y0 = extent * tile.y;
+    const lonScale = 360 / size;
+    const yScale = (2 * Math.PI) / size;
 
+    const minPx = bboxMinLngNorm * size - x0 - BBOX_PIXEL_EPS;
+    const maxPx = bboxMaxLngNorm * size - x0 + BBOX_PIXEL_EPS;
+    const minPy = bboxMinYNorm * size - y0 - BBOX_PIXEL_EPS;
+    const maxPy = bboxMaxYNorm * size - y0 + BBOX_PIXEL_EPS;
+
+    const featureCount = segmentLayer.length;
+    for (let i = 0; i < featureCount; i++) {
+      const feature = segmentLayer.feature(i);
+      // MVT spec: 2 === LineString; reject non-line features before filter/geometry work
+      if (feature.type !== 2) continue;
+
+      const props = feature.properties;
       if (!matchesRoadFilter(props, mode, safety, includeFootways)) continue;
 
-      const geojson = feature.toGeoJSON(tile.x, tile.y, tile.z);
-      const lines: number[][][] =
-        geojson.geometry.type === 'LineString'
-          ? [geojson.geometry.coordinates]
-          : geojson.geometry.type === 'MultiLineString'
-            ? geojson.geometry.coordinates
-            : [];
+      // Reject out-of-bbox features in tile-pixel space before allocating Point[] geometry or parsing tags
+      const fbbox = feature.bbox();
+      if (fbbox[2] < minPx || fbbox[0] > maxPx || fbbox[3] < minPy || fbbox[1] > maxPy) {
+        continue;
+      }
+
+      const rawLines = feature.loadGeometry();
+      const lineCount = rawLines.length;
+      if (lineCount === 0) continue;
 
       const onewayDir = parseOnewayDirection(props.access_restrictions, mode);
+      const isBackward = onewayDir === 'backward';
       const tags: Record<string, string> = {
-        highway: String(props.class || 'road'),
+        highway: typeof props.class === 'string' && props.class ? props.class : 'road',
       };
       if (onewayDir !== 'both') {
         tags.oneway = 'yes';
       }
       const rawName = props['@name'] || props.name;
-      if (typeof rawName === 'string' && rawName.trim()) {
-        tags.name = rawName.trim();
+      if (typeof rawName === 'string') {
+        const trimmedName = rawName.trim();
+        if (trimmedName) {
+          tags.name = trimmedName;
+        }
       }
 
-      for (const rawLine of lines) {
-        if (rawLine.length < 2) continue;
+      for (let l = 0; l < lineCount; l++) {
+        const rawLine = rawLines[l];
+        const lineLen = rawLine.length;
+        if (lineLen < 2) continue;
 
-        // Quick bbox reject
-        let intersectsBbox = false;
-        for (const pt of rawLine) {
-          const [lng, lat] = pt;
-          if (lat >= minLat && lat <= maxLat && lng >= minLng && lng <= maxLng) {
-            intersectsBbox = true;
-            break;
+        // For multi-line features, reject individual lines whose bbox misses the requested bbox
+        if (lineCount > 1) {
+          let lineMinX = Infinity;
+          let lineMaxX = -Infinity;
+          let lineMinY = Infinity;
+          let lineMaxY = -Infinity;
+          for (let j = 0; j < lineLen; j++) {
+            const pt = rawLine[j];
+            if (pt.x < lineMinX) lineMinX = pt.x;
+            if (pt.x > lineMaxX) lineMaxX = pt.x;
+            if (pt.y < lineMinY) lineMinY = pt.y;
+            if (pt.y > lineMaxY) lineMaxY = pt.y;
+          }
+          if (lineMaxX < minPx || lineMinX > maxPx || lineMaxY < minPy || lineMinY > maxPy) {
+            continue;
           }
         }
-        if (!intersectsBbox) continue;
 
-        const orderedLine = onewayDir === 'backward' ? [...rawLine].reverse() : rawLine;
         const wayNodes: number[] = [];
+        const start = isBackward ? lineLen - 1 : 0;
+        const end = isBackward ? -1 : lineLen;
+        const step = isBackward ? -1 : 1;
 
-        for (const [lng, lat] of orderedLine) {
-          const nodeId = getOrCreateNodeId(lng, lat);
+        for (let j = start; j !== end; j += step) {
+          const pt = rawLine[j];
+          const lng = (pt.x + x0) * lonScale - 180;
+          const lat = RAD_TO_DEG_2 * Math.atan(Math.exp(Math.PI - (pt.y + y0) * yScale)) - 90;
+
+          // Snap to 1e-5° (~1.1m) using a fast numeric key to share nodes at intersections and tile seams
+          const key =
+            Math.round((lat + 90) * 1e5) * NODE_KEY_STRIDE + Math.round((lng + 180) * 1e5);
+          let nodeId = nodeIdByCoord.get(key);
+          if (nodeId === undefined) {
+            nodeId = nextNodeId++;
+            nodeIdByCoord.set(key, nodeId);
+            nodes.push({ type: 'node', id: nodeId, lat, lon: lng });
+          }
+
           if (wayNodes.length === 0 || wayNodes[wayNodes.length - 1] !== nodeId) {
             wayNodes.push(nodeId);
           }
@@ -393,7 +472,7 @@ export function buildOsmElementsFromTiles(
         if (wayNodes.length < 2) continue;
 
         // Deduplicate identical edge runs across tile buffer overlaps
-        const edgeSig = `${wayNodes.join('-')}:${tags.oneway || '0'}`;
+        const edgeSig = tags.oneway ? `${wayNodes.join('-')}:1` : wayNodes.join('-');
         if (seenEdges.has(edgeSig)) continue;
         seenEdges.add(edgeSig);
 
@@ -407,7 +486,11 @@ export function buildOsmElementsFromTiles(
     }
   }
 
-  return [...nodes, ...ways];
+  const elements: (OsmNodeElement | OsmWayElement)[] = nodes;
+  for (let i = 0; i < ways.length; i++) {
+    elements.push(ways[i]);
+  }
+  return elements;
 }
 
 export async function fetchRoadGraphFromOverture(
