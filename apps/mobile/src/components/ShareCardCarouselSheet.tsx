@@ -93,6 +93,35 @@ const CheckerboardBackdrop = React.memo(function CheckerboardBackdrop({
   );
 });
 
+const CarouselSlideContent = React.memo(function CarouselSlideContent({
+  slide,
+  idx,
+  cardW,
+  cardH,
+  cardRefs,
+}: {
+  slide: ShareCarouselSlide;
+  idx: number;
+  cardW: number;
+  cardH: number;
+  cardRefs: React.MutableRefObject<Array<any>>;
+}) {
+  return (
+    <>
+      {slide.isSticker && <CheckerboardBackdrop width={cardW} height={cardH} />}
+      <View
+        ref={(el) => {
+          cardRefs.current[idx] = el;
+        }}
+        collapsable={false}
+        style={{ width: cardW, height: cardH }}
+      >
+        {slide.renderCard({ width: cardW, height: cardH })}
+      </View>
+    </>
+  );
+});
+
 export const ShareCardCarouselSheet: React.FC<ShareCardCarouselSheetProps> = ({
   visible,
   title,
@@ -322,7 +351,6 @@ export const ShareCardCarouselSheet: React.FC<ShareCardCarouselSheetProps> = ({
               >
                 {slides.map((slide, idx) => {
                   const isActive = idx === safeIdx;
-                  const shouldMount = Math.abs(idx - safeIdx) <= 1;
                   return (
                     <Pressable
                       key={slide.id}
@@ -339,22 +367,13 @@ export const ShareCardCarouselSheet: React.FC<ShareCardCarouselSheetProps> = ({
                         },
                       ]}
                     >
-                      {shouldMount ? (
-                        <>
-                          {slide.isSticker && <CheckerboardBackdrop width={cardW} height={cardH} />}
-                          <View
-                            ref={(el) => {
-                              cardRefs.current[idx] = el;
-                            }}
-                            collapsable={false}
-                            style={{ width: cardW, height: cardH }}
-                          >
-                            {slide.renderCard({ width: cardW, height: cardH })}
-                          </View>
-                        </>
-                      ) : (
-                        <View style={{ width: cardW, height: cardH }} />
-                      )}
+                      <CarouselSlideContent
+                        slide={slide}
+                        idx={idx}
+                        cardW={cardW}
+                        cardH={cardH}
+                        cardRefs={cardRefs}
+                      />
                     </Pressable>
                   );
                 })}

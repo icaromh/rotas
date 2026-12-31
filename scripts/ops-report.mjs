@@ -8,7 +8,8 @@
  *   pnpm run ops:dashboard         # Launch local web dashboard on http://127.0.0.1:4311
  *
  * Optional env (in .env.local or shell) for full Worker invocations, CPU & error metrics:
- *   CLOUDFLARE_API_TOKEN   (Read-only token: Account Analytics:Read + Workers Observability:Read)
+ *   ROTAS_CF_OPS_TOKEN     (Read-only token: Account Analytics:Read + Workers Observability:Read)
+ *                          (Preferred over CLOUDFLARE_API_TOKEN so Wrangler keeps using OAuth)
  *   CLOUDFLARE_ACCOUNT_ID  (Defaults to rotas account 199174bcdb2c2225ba700282b6897305)
  */
 
@@ -64,8 +65,11 @@ function loadDotEnv() {
 
 async function runWranglerJson(args) {
   try {
+    const wranglerEnv = { ...process.env };
+    delete wranglerEnv.CLOUDFLARE_API_TOKEN;
     const { stdout } = await execFileAsync('npx', ['wrangler', ...args], {
       cwd: process.cwd(),
+      env: wranglerEnv,
       timeout: 30_000,
       maxBuffer: 10 * 1024 * 1024,
     });
@@ -233,6 +237,7 @@ async function fetchRecentWorkerErrors(accountId, apiToken) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
+          queryId: 'rotas-errors',
           view: 'events',
           limit: 20,
           timeframe: { from: now - 24 * 3600_000, to: now },
@@ -249,15 +254,34 @@ async function fetchRecentWorkerErrors(accountId, apiToken) {
     if (!res.ok) return null;
     const json = await res.json();
     const events = json?.result?.events?.events || [];
-    return events.map((ev) => ({
-      timestamp: ev.timestamp ? new Date(ev.timestamp).toISOString() : null,
-      outcome: ev.$workers?.outcome || 'error',
-      path: ev.$workers?.event?.path || ev.$metadata?.trigger || 'unknown',
-      status: ev.$workers?.event?.response?.status ?? null,
-      cpuTimeMs: ev.$workers?.cpuTimeMs ?? null,
-      wallTimeMs: ev.$workers?.wallTimeMs ?? null,
-      message: ev.$metadata?.message || '',
-    }));
+    return events.map((ev) => {
+      const reqUrl = ev.$workers?.event?.request?.url || '';
+      let pathFromUrl = '';
+      if (reqUrl) {
+        try {
+          const parsed = new URL(reqUrl);
+          pathFromUrl = `${parsed.pathname}${parsed.search}`;
+        } catch {
+          pathFromUrl = reqUrl;
+        }
+      }
+      const method = ev.$workers?.event?.request?.method || '';
+      const rawPath =
+        ev.$workers?.event?.request?.path ||
+        pathFromUrl ||
+        ev.$workers?.event?.path ||
+        ev.$metadata?.trigger ||
+        'unknown';
+      return {
+        timestamp: ev.timestamp ? new Date(ev.timestamp).toISOString() : null,
+        outcome: ev.$workers?.outcome || 'error',
+        path: method ? `${method} ${rawPath}` : rawPath,
+        status: ev.$workers?.event?.response?.status ?? null,
+        cpuTimeMs: ev.$workers?.cpuTimeMs ?? null,
+        wallTimeMs: ev.$workers?.wallTimeMs ?? null,
+        message: ev.$metadata?.message || ev.source?.message || '',
+      };
+    });
   } catch {
     return null;
   }
@@ -329,7 +353,7 @@ function buildAlerts(snapshot) {
 async function collectSnapshot() {
   loadDotEnv();
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID || DEFAULT_ACCOUNT_ID;
-  const apiToken = process.env.CLOUDFLARE_API_TOKEN || '';
+  const apiToken = process.env.ROTAS_CF_OPS_TOKEN || process.env.CLOUDFLARE_API_TOKEN || '';
 
   const [health, d1, tables, deployments, worker, recentErrors] = await Promise.all([
     probeHealth(),
