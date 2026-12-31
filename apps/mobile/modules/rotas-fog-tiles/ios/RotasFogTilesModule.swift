@@ -744,16 +744,29 @@ private final class FogTileEngine {
     return resolvedPort
   }
 
+  @inline(__always)
+  private func formatFogUrlTemplate(
+    port: UInt16,
+    fp: String,
+    bfp: String,
+    cb: Int,
+    v: Int,
+    sg: Int
+  ) -> String {
+    return "http://127.0.0.1:\(port)/fog/{z}/{x}/{y}.png?v=\(fp)-\(bfp)-\(cb)-\(v)-g\(sg)"
+  }
+
   func currentUrlTemplate() -> String {
     let p = ensureStarted()
     guard p != 0 else { return "" }
     lock.lock()
     let v = version
     let fp = activitiesFingerprint
+    let bfp = blocksFingerprint
     let cb = clearCompletedBlocks ? 1 : 0
     let sg = serverGeneration
     lock.unlock()
-    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(cb)-\(v)-g\(sg)"
+    return formatFogUrlTemplate(port: p, fp: fp, bfp: bfp, cb: cb, v: v, sg: sg)
   }
 
   func currentTrackUrlTemplate() -> String {
@@ -865,13 +878,14 @@ private final class FogTileEngine {
     lock.lock()
     self.statTotalPoints = totalPts
     self.statSetActivitiesMs = parseMs
+    let bfp = self.blocksFingerprint
     let cb = self.clearCompletedBlocks ? 1 : 0
     let sg = self.serverGeneration
     if nextFp == self.activitiesFingerprint && !self.activities.isEmpty {
       let v = self.version
       lock.unlock()
       guard p != 0 else { return "" }
-      return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(nextFp)-\(cb)-\(v)-g\(sg)"
+      return formatFogUrlTemplate(port: p, fp: nextFp, bfp: bfp, cb: cb, v: v, sg: sg)
     }
     self.activities = parsed
     self.activitiesFingerprint = nextFp
@@ -882,7 +896,7 @@ private final class FogTileEngine {
     tileCache.removeAllObjects()
     trackTileCache.removeAllObjects()
 
-    let fpDir = diskCacheRoot.appendingPathComponent(nextFp, isDirectory: true)
+    let fpDir = diskCacheRoot.appendingPathComponent("\(nextFp)-\(bfp)-\(cb)", isDirectory: true)
     let trackFpDir = trackDiskCacheRoot.appendingPathComponent(nextFp, isDirectory: true)
     diskQueue.async { [diskCacheRoot, trackDiskCacheRoot] in
       let fm = FileManager.default
@@ -901,7 +915,7 @@ private final class FogTileEngine {
     }
 
     guard p != 0 else { return "" }
-    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(nextFp)-\(cb)-\(v)-g\(sg)"
+    return formatFogUrlTemplate(port: p, fp: nextFp, bfp: bfp, cb: cb, v: v, sg: sg)
   }
 
   func setClearCompletedBlocks(_ enabled: Bool) -> String {
@@ -915,7 +929,7 @@ private final class FogTileEngine {
       let cb = enabled ? 1 : 0
       let sg = self.serverGeneration
       lock.unlock()
-      return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(bfp)-\(cb)-\(v)-g\(sg)"
+      return formatFogUrlTemplate(port: p, fp: fp, bfp: bfp, cb: cb, v: v, sg: sg)
     }
     self.clearCompletedBlocks = enabled
     self.version += 1
@@ -926,7 +940,7 @@ private final class FogTileEngine {
     let sg = self.serverGeneration
     lock.unlock()
     tileCache.removeAllObjects()
-    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(bfp)-\(cb)-\(v)-g\(sg)"
+    return formatFogUrlTemplate(port: p, fp: fp, bfp: bfp, cb: cb, v: v, sg: sg)
   }
 
   func setHistoricalCompletedBlocks(_ rawBlocks: [[[Double]]]) -> String {
@@ -948,7 +962,7 @@ private final class FogTileEngine {
       let cb = self.clearCompletedBlocks ? 1 : 0
       let sg = self.serverGeneration
       lock.unlock()
-      return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(nextBfp)-\(cb)-\(v)-g\(sg)"
+      return formatFogUrlTemplate(port: p, fp: fp, bfp: nextBfp, cb: cb, v: v, sg: sg)
     }
     self.historicalCompletedBlocks = parsed
     self.blocksFingerprint = nextBfp
@@ -960,7 +974,19 @@ private final class FogTileEngine {
     lock.unlock()
 
     tileCache.removeAllObjects()
-    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(nextBfp)-\(cb)-\(v)-g\(sg)"
+    let keepPrefix = "\(fp)-\(nextBfp)-"
+    diskQueue.async { [diskCacheRoot] in
+      let fm = FileManager.default
+      if let entries = try? fm.contentsOfDirectory(at: diskCacheRoot, includingPropertiesForKeys: nil) {
+        for entry in entries {
+          let name = entry.lastPathComponent
+          if name.hasPrefix("\(fp)-") && !name.hasPrefix(keepPrefix) {
+            try? fm.removeItem(at: entry)
+          }
+        }
+      }
+    }
+    return formatFogUrlTemplate(port: p, fp: fp, bfp: nextBfp, cb: cb, v: v, sg: sg)
   }
 
   func setLiveState(
@@ -989,13 +1015,14 @@ private final class FogTileEngine {
     self.version += 1
     let v = self.version
     let fp = self.activitiesFingerprint
+    let bfp = self.blocksFingerprint
     let cb = self.clearCompletedBlocks ? 1 : 0
     let sg = self.serverGeneration
     lock.unlock()
 
     tileCache.removeAllObjects()
     guard p != 0 else { return "" }
-    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(cb)-\(v)-g\(sg)"
+    return formatFogUrlTemplate(port: p, fp: fp, bfp: bfp, cb: cb, v: v, sg: sg)
   }
 
   func setCityStreets(covered rawCovered: [[[Double]]], uncovered rawUncovered: [[[Double]]]) -> String {

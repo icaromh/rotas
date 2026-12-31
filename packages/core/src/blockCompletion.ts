@@ -184,9 +184,22 @@ export function findCompletedBlocks(
     }
   }
 
-  const uncompletedEdges = Array.from(edgesMap.values()).filter(
-    (e) => !completedSegmentKeys.has(e.edgeKey),
-  );
+  // Index uncompleted edges into a ~220m 2D spatial grid so interior-street checks run in O(1)
+  // per candidate block instead of O(CompletedFaces * UncompletedEdges) on dense city chunks.
+  const UNCOMPLETED_CELL_DEG = 0.002;
+  const uncompletedGrid = new Map<string, RoadEdgeInfo[]>();
+  for (const e of edgesMap.values()) {
+    if (completedSegmentKeys.has(e.edgeKey)) continue;
+    const midLat = (e.uLat + e.vLat) * 0.5;
+    const midLng = (e.uLng + e.vLng) * 0.5;
+    const ck = `${Math.floor(midLat / UNCOMPLETED_CELL_DEG)},${Math.floor(midLng / UNCOMPLETED_CELL_DEG)}`;
+    let bucket = uncompletedGrid.get(ck);
+    if (!bucket) {
+      bucket = [];
+      uncompletedGrid.set(ck, bucket);
+    }
+    bucket.push(e);
+  }
 
   const visited = new Uint8Array(halfEdges.length);
   const completedBlocks: GeoJSON.Feature<GeoJSON.Polygon>[] = [];
@@ -270,14 +283,25 @@ export function findCompletedBlocks(
     }
 
     let hasUncompletedInterior = false;
-    for (const ue of uncompletedEdges) {
-      if (boundaryEdgeKeys.has(ue.edgeKey)) continue;
-      const midLat = (ue.uLat + ue.vLat) * 0.5;
-      const midLng = (ue.uLng + ue.vLng) * 0.5;
-      if (midLat < minLat || midLat > maxLat || midLng < minLng || midLng > maxLng) continue;
-      if (pointInRing(midLat, midLng, ringPts)) {
-        hasUncompletedInterior = true;
-        break;
+    const minCellLat = Math.floor(minLat / UNCOMPLETED_CELL_DEG);
+    const maxCellLat = Math.floor(maxLat / UNCOMPLETED_CELL_DEG);
+    const minCellLng = Math.floor(minLng / UNCOMPLETED_CELL_DEG);
+    const maxCellLng = Math.floor(maxLng / UNCOMPLETED_CELL_DEG);
+
+    outer: for (let cy = minCellLat; cy <= maxCellLat; cy++) {
+      for (let cx = minCellLng; cx <= maxCellLng; cx++) {
+        const bucket = uncompletedGrid.get(`${cy},${cx}`);
+        if (!bucket) continue;
+        for (const ue of bucket) {
+          const midLat = (ue.uLat + ue.vLat) * 0.5;
+          const midLng = (ue.uLng + ue.vLng) * 0.5;
+          if (midLat < minLat || midLat > maxLat || midLng < minLng || midLng > maxLng) continue;
+          if (boundaryEdgeKeys.has(ue.edgeKey)) continue;
+          if (pointInRing(midLat, midLng, ringPts)) {
+            hasUncompletedInterior = true;
+            break outer;
+          }
+        }
       }
     }
 
