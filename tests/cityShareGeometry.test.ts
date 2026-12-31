@@ -74,4 +74,42 @@ describe('City progress share card projection', () => {
       }
     }
   });
+
+  it('screen-space deduplicates dense uncovered segments to keep Skia rendering fast', () => {
+    const cityPolygon = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [2.1, 41.35],
+          [2.22, 41.35],
+          [2.22, 41.45],
+          [2.1, 41.45],
+          [2.1, 41.35],
+        ],
+      ],
+    };
+
+    // 12,000 overlapping/tiny segments in the same corridor
+    const uncoveredSegments: [[number, number], [number, number]][] = [];
+    for (let i = 0; i < 12_000; i++) {
+      const jitter = (i % 5) * 0.00001;
+      uncoveredSegments.push([
+        [41.38 + jitter, 2.15 + jitter],
+        [41.4 + jitter, 2.17 + jitter],
+      ]);
+    }
+
+    const art = projectCityShareArtwork({
+      geometry: cityPolygon,
+      bbox: [2.1, 41.35, 2.22, 41.45],
+      activities: [],
+      uncoveredSegments,
+      width: 200,
+      height: 220,
+      padding: 10,
+    });
+
+    expect(art.uncoveredLines.length).toBeGreaterThan(0);
+    expect(art.uncoveredLines.length).toBeLessThan(100);
+  });
 });

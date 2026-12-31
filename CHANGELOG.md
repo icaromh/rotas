@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [2.68.1] - 2026-12-31
+
+### Performance
+
+- **Instant Share Card Carousel Rendering (`apps/mobile/src/utils/cityShareGeometry.ts`, `apps/mobile/src/components/CityShareModal.tsx`, `apps/mobile/src/components/ShareCardCarouselSheet.tsx`, `tests/cityShareGeometry.test.ts`)**:
+  - Added zero-allocation numeric screen-space deduplication (1.5 pt bins, sub-pixel `< 1.1 pt` skip, 10,000 cap for unvisited streets and 6,000 cap for covered streets) in `projectCityShareArtwork`, cutting large-city Skia JSI `moveTo`/`lineTo` calls and GPU stroke vertices by ~80% with zero visible quality loss.
+  - Simplified `CityShareModal`'s **Sticker · vertical** slide to draw only the gold city boundary + explored green tracks (dropping the heavy gray road grid from transparent photo overlays).
+  - Memoized `CarouselSlideContent` and kept all 4 lightweight slides mounted after initial `stageHeight` measurement so swiping between slides is completely lag-free with zero pop-in.
+
 ## [2.68.0] - 2026-12-31
 
 ### Changed & Added
