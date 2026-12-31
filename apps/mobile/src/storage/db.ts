@@ -89,6 +89,11 @@ async function getDb(): Promise<SQLite.SQLiteDatabase> {
           lng REAL NOT NULL,
           discovered_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS completed_blocks (
+          division_id TEXT PRIMARY KEY NOT NULL,
+          blocks_json TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
       `);
       return db;
     })();
@@ -402,4 +407,51 @@ export async function saveCatEncounter(encounter: StoredCatEncounterRow): Promis
     encounter.lng,
     encounter.discoveredAt,
   );
+}
+
+/**
+ * Persists compact road-verified completed block rings (`[lng, lat][]`, typically 4–12 vertices each)
+ * for a city. Never stores raw road segments (`coveredSegments`/`uncoveredSegments`).
+ */
+export async function saveCompletedBlocksForCity(
+  divisionId: string,
+  rings: [number, number][][],
+): Promise<void> {
+  if (!divisionId) return;
+  const db = await getDb();
+  const capped = rings.slice(0, 2_500);
+  await db.runAsync(
+    `INSERT INTO completed_blocks (division_id, blocks_json, updated_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT(division_id) DO UPDATE SET
+       blocks_json = excluded.blocks_json,
+       updated_at = excluded.updated_at`,
+    divisionId,
+    JSON.stringify(capped),
+    new Date().toISOString(),
+  );
+}
+
+export async function loadAllCompletedBlocks(maxBlocks = 5_000): Promise<[number, number][][]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ blocks_json: string }>(
+    'SELECT blocks_json FROM completed_blocks ORDER BY updated_at DESC',
+  );
+  const out: [number, number][][] = [];
+  for (const row of rows) {
+    if (out.length >= maxBlocks) break;
+    try {
+      const parsed = JSON.parse(row.blocks_json) as [number, number][][];
+      if (!Array.isArray(parsed)) continue;
+      for (const ring of parsed) {
+        if (out.length >= maxBlocks) break;
+        if (Array.isArray(ring) && ring.length >= 4) {
+          out.push(ring);
+        }
+      }
+    } catch {
+      // ignore malformed row
+    }
+  }
+  return out;
 }

@@ -274,7 +274,9 @@ describe('Native iOS Tile Server Reliability (Issue #64)', () => {
     );
 
     // 1. Dynamic meter-based padding, widened 11-bit quantization, adaptive stepPx, raised thresholds, and cache bump
-    expect(swiftSrc).toContain('rotas-fog-tiles-v6');
+    expect(swiftSrc).toContain('rotas-fog-tiles-v7');
+    expect(swiftSrc).toContain('setHistoricalCompletedBlocks');
+    expect(swiftSrc).toContain('AsyncFunction("setCompletedBlocks")');
     expect(swiftSrc).toContain('max(64.0, min(512.0, ceil(180.0 / metersPerPx)))');
     expect(swiftSrc).toContain('Int((px0 + 640) * 0.5)');
     expect(swiftSrc).toContain('let stepPx: Float = max(4.0, Float(ceil(targetTotalPx / 128.0)))');

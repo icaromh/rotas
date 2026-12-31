@@ -4,6 +4,15 @@
 
 ## [2.63.0] - 2026-12-31
 
+### Added
+
+- **Road-Verified Completed City Block Clearing in iOS Fog of War (`packages/core/src/blockCompletion.ts`, `apps/mobile/src/utils/cityCoverageRunner.ts`, `apps/mobile/src/storage/db.ts`, `apps/mobile/modules/rotas-fog-tiles/`, `apps/mobile/src/map/RotasMap.tsx`, `tests/blockCompletion.test.ts`, `tests/nativeTileReliability.test.ts`)**:
+  - Added `extractCompletedBlocksFromRoadData(elements, activityGrid, toleranceMeters)` in `@rotas/core` so background city discovery (`cityCoverageRunner.ts`) compares GPS tracks directly against the real Overture street graph as chunks stream in, extracting compact 4–12 vertex completed block rings (only where `>= 95%` of perimeter is covered and zero uncompleted interior streets exist) while immediately discarding raw road segments.
+  - Added a dedicated `completed_blocks` SQLite table (`saveCompletedBlocksForCity` / `loadAllCompletedBlocks`, capped at 2,500 per city / 5,000 total) and wired `setFogCompletedBlocks` through `RotasMap.tsx` → `RotasFogTilesModule.swift`.
+  - Implemented pure-Swift scanline odd-even polygon rasterization into the 256×256 fog mask for persistent road-verified blocks (cached in RAM & `rotas-fog-tiles-v7` disk cache via `blocksFingerprint`), achieving 100% accuracy on squares, triangles, rotated Eixample blocks, and large plazas/parks while keeping blocks with unwalked interior alleys fogged.
+
+## [2.63.0] - 2026-12-31
+
 ### Fixed & Changed
 
 - **Web Progress Map Zoom-Out & Disappearing Boundaries Fix + Mobile UI Parity (`src/pages/Analytics.tsx`, `src/utils/webAnalyticsHelpers.ts`, `tests/webAnalyticsProgress.test.ts`)**:

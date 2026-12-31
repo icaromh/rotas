@@ -26,6 +26,7 @@ export const {
   setFogActivities,
   setFogLiveState,
   setFogClearCompletedBlocks,
+  setFogCompletedBlocks,
   setCityStreetsTiles,
   clearCityStreetsTiles,
   getFogDebugStats,

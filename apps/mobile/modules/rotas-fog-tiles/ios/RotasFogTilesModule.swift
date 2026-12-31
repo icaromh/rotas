@@ -339,6 +339,8 @@ private final class FogTileEngine {
   private var liveTrail: MercatorPolyline? = nil
   private var livePosition: (Double, Double)? = nil
   private var completedBlocks: [MercatorPolyline] = []
+  private var historicalCompletedBlocks: [MercatorPolyline] = []
+  private var blocksFingerprint: String = "noblocks"
   private var clearCompletedBlocks: Bool = true
   private var trackR: UInt8 = 249
   private var trackG: UInt8 = 115
@@ -406,7 +408,7 @@ private final class FogTileEngine {
 
     let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
       ?? URL(fileURLWithPath: NSTemporaryDirectory())
-    self.diskCacheRoot = caches.appendingPathComponent("rotas-fog-tiles-v6", isDirectory: true)
+    self.diskCacheRoot = caches.appendingPathComponent("rotas-fog-tiles-v7", isDirectory: true)
     self.trackDiskCacheRoot = caches.appendingPathComponent("rotas-track-tiles-v1", isDirectory: true)
     try? FileManager.default.createDirectory(at: self.diskCacheRoot, withIntermediateDirectories: true)
     try? FileManager.default.createDirectory(at: self.trackDiskCacheRoot, withIntermediateDirectories: true)
@@ -909,20 +911,56 @@ private final class FogTileEngine {
     if self.clearCompletedBlocks == enabled {
       let v = self.version
       let fp = self.activitiesFingerprint
+      let bfp = self.blocksFingerprint
       let cb = enabled ? 1 : 0
       let sg = self.serverGeneration
       lock.unlock()
-      return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(cb)-\(v)-g\(sg)"
+      return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(bfp)-\(cb)-\(v)-g\(sg)"
     }
     self.clearCompletedBlocks = enabled
     self.version += 1
     let v = self.version
     let fp = self.activitiesFingerprint
+    let bfp = self.blocksFingerprint
     let cb = enabled ? 1 : 0
     let sg = self.serverGeneration
     lock.unlock()
     tileCache.removeAllObjects()
-    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(cb)-\(v)-g\(sg)"
+    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(bfp)-\(cb)-\(v)-g\(sg)"
+  }
+
+  func setHistoricalCompletedBlocks(_ rawBlocks: [[[Double]]]) -> String {
+    var parsed = [MercatorPolyline]()
+    parsed.reserveCapacity(min(rawBlocks.count, 5000))
+    for ring in rawBlocks.prefix(5000) {
+      if let poly = buildMercatorPolyline(from: ring), poly.xs.count >= 3 {
+        parsed.append(poly)
+      }
+    }
+    let nextBfp = parsed.isEmpty ? "noblocks" : computeActivitiesFingerprint(parsed)
+    let p = ensureStarted()
+    guard p != 0 else { return "" }
+
+    lock.lock()
+    if self.blocksFingerprint == nextBfp && self.historicalCompletedBlocks.count == parsed.count {
+      let v = self.version
+      let fp = self.activitiesFingerprint
+      let cb = self.clearCompletedBlocks ? 1 : 0
+      let sg = self.serverGeneration
+      lock.unlock()
+      return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(nextBfp)-\(cb)-\(v)-g\(sg)"
+    }
+    self.historicalCompletedBlocks = parsed
+    self.blocksFingerprint = nextBfp
+    self.version += 1
+    let v = self.version
+    let fp = self.activitiesFingerprint
+    let cb = self.clearCompletedBlocks ? 1 : 0
+    let sg = self.serverGeneration
+    lock.unlock()
+
+    tileCache.removeAllObjects()
+    return "http://127.0.0.1:\(p)/fog/{z}/{x}/{y}.png?v=\(fp)-\(nextBfp)-\(cb)-\(v)-g\(sg)"
   }
 
   func setLiveState(
@@ -1158,17 +1196,19 @@ private final class FogTileEngine {
     statRequests += 1
     let v = version
     let fp = activitiesFingerprint
+    let bfp = blocksFingerprint
     let acts = activities
     let trail = liveTrail
     let livePt = livePosition
     let blocks = completedBlocks
+    let histBlocks = historicalCompletedBlocks
     let fillEnclosedBlocks = clearCompletedBlocks
     lock.unlock()
 
     let cbFlag = fillEnclosedBlocks ? 1 : 0
     let isLiveDirty = (trail != nil || livePt != nil || !blocks.isEmpty)
     let isCacheable = !acts.isEmpty && !isLiveDirty
-    let cacheKey = "\(fp)-\(cbFlag)-\(v)/\(z)/\(x)/\(y)" as NSString
+    let cacheKey = "\(fp)-\(bfp)-\(cbFlag)-\(v)/\(z)/\(x)/\(y)" as NSString
     if let cached = tileCache.object(forKey: cacheKey) {
       lock.lock()
       statRamHits += 1
@@ -1179,7 +1219,7 @@ private final class FogTileEngine {
     let diskFile: URL? = (isLiveDirty || acts.isEmpty)
       ? nil
       : diskCacheRoot
-          .appendingPathComponent("\(fp)-\(cbFlag)", isDirectory: true)
+          .appendingPathComponent("\(fp)-\(bfp)-\(cbFlag)", isDirectory: true)
           .appendingPathComponent("\(z)_\(x)_\(y).png")
 
     if let file = diskFile, let diskData = try? Data(contentsOf: file), !diskData.isEmpty {
@@ -1231,7 +1271,23 @@ private final class FogTileEngine {
       return pt.0 >= hitMinX && pt.0 <= hitMaxX && pt.1 >= hitMinY && pt.1 <= hitMaxY
     }()
 
-    if intersectingTracks.isEmpty && !hasLivePt {
+    var intersectingBlocks = [MercatorPolyline]()
+    if fillEnclosedBlocks && !histBlocks.isEmpty {
+      for poly in histBlocks {
+        if poly.maxX >= tileMinX && poly.minX <= tileMaxX && poly.maxY >= tileMinY && poly.minY <= tileMaxY {
+          intersectingBlocks.append(poly)
+        }
+      }
+    }
+    if !blocks.isEmpty {
+      for poly in blocks {
+        if poly.maxX >= tileMinX && poly.minX <= tileMaxX && poly.maxY >= tileMinY && poly.minY <= tileMaxY {
+          intersectingBlocks.append(poly)
+        }
+      }
+    }
+
+    if intersectingTracks.isEmpty && !hasLivePt && intersectingBlocks.isEmpty {
       lock.lock()
       statEmptyHits += 1
       lock.unlock()
@@ -1286,14 +1342,14 @@ private final class FogTileEngine {
     }
     let clipMs = (CFAbsoluteTimeGetCurrent() - tClipStart) * 1000.0
 
-    if segs.isEmpty && !hasLivePt {
+    if segs.isEmpty && !hasLivePt && intersectingBlocks.isEmpty {
       lock.lock()
       statEmptyHits += 1
       lock.unlock()
       return (emptyFogPNG, isCacheable)
     }
 
-    // Pure-Swift O(pixels) capsule rasterization into 256x256 mask + enclosed block clearing
+    // Pure-Swift O(pixels) capsule rasterization into 256x256 mask + road-verified polygon fill
     let tDrawStart = CFAbsoluteTimeGetCurrent()
     var mask = [UInt8](repeating: 0, count: kTilePixels)
     mask.withUnsafeMutableBufferPointer { maskBuf in
@@ -1305,6 +1361,48 @@ private final class FogTileEngine {
         let cx = Float(pt.0 * scalePx - originPxX)
         let cy = Float(pt.1 * scalePx - originPxY)
         rasterizeCapsule(mask: maskPtr, x0: cx, y0: cy, x1: cx, y1: cy, rInner: rInner * 1.15, rOuter: rOuter * 1.15)
+      }
+      // 100% road-verified completed city blocks (scanline odd-even fill directly into mask)
+      if !intersectingBlocks.isEmpty {
+        var nodesX = [Float]()
+        nodesX.reserveCapacity(32)
+        for poly in intersectingBlocks {
+          let count = poly.xs.count
+          guard count >= 3 else { continue }
+          let pMinY = max(0, Int(floor(poly.minY * scalePx - originPxY)) - 1)
+          let pMaxY = min(kTileSize - 1, Int(ceil(poly.maxY * scalePx - originPxY)) + 1)
+          if pMinY > pMaxY { continue }
+          for py in pMinY...pMaxY {
+            let fy = Float(py) + 0.5
+            nodesX.removeAll(keepingCapacity: true)
+            var j = count - 1
+            for i in 0..<count {
+              let yi = Float(poly.ys[i] * scalePx - originPxY)
+              let yj = Float(poly.ys[j] * scalePx - originPxY)
+              if (yi < fy && yj >= fy) || (yj < fy && yi >= fy) {
+                let xi = Float(poly.xs[i] * scalePx - originPxX)
+                let xj = Float(poly.xs[j] * scalePx - originPxX)
+                let ix = xi + ((fy - yi) / (yj - yi)) * (xj - xi)
+                nodesX.append(ix)
+              }
+              j = i
+            }
+            if nodesX.count < 2 { continue }
+            nodesX.sort()
+            let row = py * kTileSize
+            var k = 0
+            while k + 1 < nodesX.count {
+              let xStart = max(0, Int(floor(nodesX[k])) - 1)
+              let xEnd = min(kTileSize - 1, Int(ceil(nodesX[k + 1])) + 1)
+              if xStart <= xEnd {
+                for px in xStart...xEnd {
+                  maskPtr[row + px] = 255
+                }
+              }
+              k += 2
+            }
+          }
+        }
       }
     }
 
@@ -1850,6 +1948,10 @@ public class RotasFogTilesModule: Module {
 
     AsyncFunction("setClearCompletedBlocks") { (enabled: Bool) -> String in
       return self.engine.setClearCompletedBlocks(enabled)
+    }
+
+    AsyncFunction("setCompletedBlocks") { (blocks: [[[Double]]]) -> String in
+      return self.engine.setHistoricalCompletedBlocks(blocks)
     }
 
     AsyncFunction("setCityStreets") { (covered: [[[Double]]], uncovered: [[[Double]]]) -> String in

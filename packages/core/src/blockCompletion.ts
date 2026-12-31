@@ -1,3 +1,4 @@
+import { isSegmentCompleted, type ActivitySegmentGrid } from './coverageMatcher';
 import { haversineMeters } from './routeTimeline';
 
 const METERS_PER_DEG_LAT = 111_320;
@@ -296,4 +297,62 @@ export function findCompletedBlocks(
   }
 
   return completedBlocks;
+}
+
+/**
+ * Convenience pipeline for background city coverage: matches each road segment in `elements`
+ * against `activityGrid` (using the exact same `isSegmentCompleted` matcher as coverage),
+ * runs `findCompletedBlocks`, and returns compact `[lng, lat][]` polygon rings.
+ * Raw road segments are never retained after extraction.
+ */
+export function extractCompletedBlocksFromRoadData(
+  elements: any[],
+  activityGrid: ActivitySegmentGrid,
+  toleranceMeters = 24,
+): [number, number][][] {
+  if (!Array.isArray(elements) || elements.length === 0 || activityGrid.segmentCount === 0) {
+    return [];
+  }
+
+  const nodes = new Map<number, { lat: number; lon: number }>();
+  for (const el of elements) {
+    if (el?.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
+      nodes.set(el.id, { lat: el.lat, lon: el.lon });
+    }
+  }
+
+  const completedSegmentKeys = new Set<string>();
+  for (const el of elements) {
+    if (el?.type !== 'way' || !Array.isArray(el.nodes) || el.nodes.length < 2) continue;
+    for (let i = 0; i < el.nodes.length - 1; i++) {
+      const posU = nodes.get(el.nodes[i]);
+      const posV = nodes.get(el.nodes[i + 1]);
+      if (!posU || !posV) continue;
+
+      const ku = quantizeKey(posU.lat, posU.lon);
+      const kv = quantizeKey(posV.lat, posV.lon);
+      if (ku === kv) continue;
+
+      const edgeKey = makeUndirectedEdgeKey(ku, kv);
+      if (completedSegmentKeys.has(edgeKey)) continue;
+
+      if (
+        isSegmentCompleted(posU.lat, posU.lon, posV.lat, posV.lon, activityGrid, toleranceMeters)
+      ) {
+        completedSegmentKeys.add(edgeKey);
+      }
+    }
+  }
+
+  if (completedSegmentKeys.size < 3) return [];
+
+  const features = findCompletedBlocks(elements, completedSegmentKeys);
+  const rings: [number, number][][] = [];
+  for (const feat of features) {
+    const ring = feat.geometry?.coordinates?.[0];
+    if (Array.isArray(ring) && ring.length >= 4) {
+      rings.push(ring as [number, number][]);
+    }
+  }
+  return rings;
 }
