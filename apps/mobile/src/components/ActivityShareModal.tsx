@@ -34,7 +34,11 @@ import {
   projectActivityShareArtwork,
   type ShareCardTheme,
 } from '../utils/activityShareGeometry';
-import { isInstagramStoriesAvailable, openInInstagramStories } from '../utils/instagramShare';
+import {
+  isInstagramStoriesAvailable,
+  openInInstagramStories,
+  savePngToPhotos,
+} from '../utils/instagramShare';
 import { COLORS, RADIUS } from '../theme/tokens';
 
 const CAPPUCCINO_IMG = require('../../assets/mascot/splash-mascot.png');
@@ -142,7 +146,7 @@ export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
   const canvasW = cardW - 32;
   const canvasH = Math.round(cardH * 0.52);
   const [theme, setTheme] = useState<ShareCardTheme>('paper');
-  const [sharingMode, setSharingMode] = useState<'ig' | 'sheet' | null>(null);
+  const [sharingMode, setSharingMode] = useState<'ig' | 'sheet' | 'save' | null>(null);
   const [igAvailable, setIgAvailable] = useState(false);
   const cardRef = useRef<any>(null);
 
@@ -227,12 +231,51 @@ export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
     }
     const readable = snapshot.makeNonTextureImage?.() ?? snapshot;
     const pngBytes = readable.encodeToBytes(ImageFormat.PNG, 100);
+    readable.dispose?.();
+    if (readable !== snapshot) snapshot.dispose?.();
     if (!pngBytes || pngBytes.length === 0) {
       throw new Error(t('shareCard.error'));
     }
     const file = new File(Paths.cache, buildShareFilename(activity.title, theme, 'activity'));
     file.write(pngBytes);
     return file.uri;
+  };
+
+  const handleSaveImage = async () => {
+    if (sharingMode) return;
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setSharingMode('save');
+    try {
+      const uri = await renderCardToCachePng();
+      const result = await savePngToPhotos(uri);
+      if (result === 'saved') {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        Alert.alert(t('shareCard.savedTitle'), t('shareCard.savedMessage'));
+        return;
+      }
+      if (result === 'denied') {
+        Alert.alert(t('shareCard.activityTitle'), t('shareCard.photosDenied'));
+        return;
+      }
+      // Graceful fallback to native iOS Share Sheet ("Save Image") on older binaries
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'image/png',
+          UTI: 'public.png',
+          dialogTitle: t('shareCard.activityDialogTitle', { title: activity.title }),
+        });
+      } else {
+        Alert.alert(t('shareCard.activityTitle'), t('shareCard.error'));
+      }
+    } catch (err) {
+      Alert.alert(
+        t('shareCard.activityTitle'),
+        err instanceof Error ? err.message : t('shareCard.error'),
+      );
+    } finally {
+      setSharingMode(null);
+    }
   };
 
   const handleShareSheet = async () => {
@@ -588,42 +631,86 @@ export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
                   </>
                 )}
               </Pressable>
+              <View style={styles.secondaryRow}>
+                <Pressable
+                  onPress={() => void handleSaveImage()}
+                  disabled={sharingMode !== null}
+                  style={({ pressed }) => [
+                    styles.shareSecondaryBtn,
+                    styles.secondaryRowBtn,
+                    (pressed || sharingMode !== null) && { opacity: 0.85 },
+                  ]}
+                >
+                  {sharingMode === 'save' ? (
+                    <ActivityIndicator size="small" color={COLORS.textPrimary} />
+                  ) : (
+                    <>
+                      <Ionicons name="download-outline" size={17} color={COLORS.textPrimary} />
+                      <Text style={styles.shareSecondaryText} numberOfLines={1}>
+                        {t('shareCard.saveImage')}
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleShareSheet()}
+                  disabled={sharingMode !== null}
+                  style={({ pressed }) => [
+                    styles.shareSecondaryBtn,
+                    styles.secondaryRowBtn,
+                    (pressed || sharingMode !== null) && { opacity: 0.85 },
+                  ]}
+                >
+                  {sharingMode === 'sheet' ? (
+                    <ActivityIndicator size="small" color={COLORS.textPrimary} />
+                  ) : (
+                    <>
+                      <Ionicons name="share-outline" size={17} color={COLORS.textPrimary} />
+                      <Text style={styles.shareSecondaryText} numberOfLines={1}>
+                        {t('shareCard.moreOptions')}
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+              </View>
+            </>
+          ) : (
+            <>
               <Pressable
                 onPress={() => void handleShareSheet()}
+                disabled={sharingMode !== null}
+                style={({ pressed }) => [
+                  styles.sharePrimaryBtn,
+                  (pressed || sharingMode !== null) && { opacity: 0.85 },
+                ]}
+              >
+                {sharingMode === 'sheet' ? (
+                  <ActivityIndicator size="small" color={COLORS.textInverse} />
+                ) : (
+                  <>
+                    <Ionicons name="share-outline" size={18} color={COLORS.textInverse} />
+                    <Text style={styles.sharePrimaryText}>{t('shareCard.shareButton')}</Text>
+                  </>
+                )}
+              </Pressable>
+              <Pressable
+                onPress={() => void handleSaveImage()}
                 disabled={sharingMode !== null}
                 style={({ pressed }) => [
                   styles.shareSecondaryBtn,
                   (pressed || sharingMode !== null) && { opacity: 0.85 },
                 ]}
               >
-                {sharingMode === 'sheet' ? (
+                {sharingMode === 'save' ? (
                   <ActivityIndicator size="small" color={COLORS.textPrimary} />
                 ) : (
                   <>
-                    <Ionicons name="share-outline" size={17} color={COLORS.textPrimary} />
-                    <Text style={styles.shareSecondaryText}>{t('shareCard.moreOptions')}</Text>
+                    <Ionicons name="download-outline" size={17} color={COLORS.textPrimary} />
+                    <Text style={styles.shareSecondaryText}>{t('shareCard.saveImage')}</Text>
                   </>
                 )}
               </Pressable>
             </>
-          ) : (
-            <Pressable
-              onPress={() => void handleShareSheet()}
-              disabled={sharingMode !== null}
-              style={({ pressed }) => [
-                styles.sharePrimaryBtn,
-                (pressed || sharingMode !== null) && { opacity: 0.85 },
-              ]}
-            >
-              {sharingMode === 'sheet' ? (
-                <ActivityIndicator size="small" color={COLORS.textInverse} />
-              ) : (
-                <>
-                  <Ionicons name="share-outline" size={18} color={COLORS.textInverse} />
-                  <Text style={styles.sharePrimaryText}>{t('shareCard.shareButton')}</Text>
-                </>
-              )}
-            </Pressable>
           )}
         </View>
       </SafeAreaView>
@@ -872,6 +959,14 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: COLORS.textInverse,
+  },
+  secondaryRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  secondaryRowBtn: {
+    flex: 1,
+    paddingHorizontal: 10,
   },
   shareSecondaryBtn: {
     height: 44,

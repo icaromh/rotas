@@ -4,6 +4,7 @@ import Foundation
 import MapKit
 import Network
 import CoreGraphics
+import Photos
 import UIKit
 
 private let kTileSize: Int = 256
@@ -2075,6 +2076,31 @@ public class RotasFogTilesModule: Module {
         UIPasteboard.general.setItems(pasteboardItems, options: pasteboardOptions)
         UIApplication.shared.open(shareURL, options: [:]) { success in
           promise.resolve(success)
+        }
+      }
+    }
+
+    AsyncFunction("saveImageToPhotos") { (fileUri: String, promise: Promise) in
+      let fileURL: URL
+      if fileUri.hasPrefix("file://"), let parsed = URL(string: fileUri) {
+        fileURL = parsed
+      } else {
+        fileURL = URL(fileURLWithPath: fileUri)
+      }
+      guard FileManager.default.fileExists(atPath: fileURL.path) else {
+        promise.resolve("error")
+        return
+      }
+      PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+        guard status == .authorized || status == .limited else {
+          promise.resolve("denied")
+          return
+        }
+        PHPhotoLibrary.shared().performChanges({
+          let request = PHAssetCreationRequest.forAsset()
+          request.addResource(with: .photo, fileURL: fileURL, options: nil)
+        }) { success, _ in
+          promise.resolve(success ? "saved" : "error")
         }
       }
     }

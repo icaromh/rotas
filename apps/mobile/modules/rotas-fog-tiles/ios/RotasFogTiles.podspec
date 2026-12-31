@@ -12,5 +12,5 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
 
   s.source_files = '**/*.{h,m,mm,swift,hpp,cpp}'
-  s.frameworks = 'Network', 'CoreGraphics', 'UIKit', 'ImageIO'
+  s.frameworks = 'Network', 'CoreGraphics', 'UIKit', 'ImageIO', 'Photos'
 end

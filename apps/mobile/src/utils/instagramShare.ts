@@ -1,6 +1,7 @@
 import { Linking, Platform } from 'react-native';
 import {
   canShareToInstagramStoriesNative,
+  saveImageToPhotosNative,
   shareToInstagramStoriesNative,
 } from '../../modules/rotas-fog-tiles';
 
@@ -34,4 +35,18 @@ export async function openInInstagramStories(
 ): Promise<boolean> {
   if (Platform.OS !== 'ios') return false;
   return shareToInstagramStoriesNative(fileUri, Boolean(options.asSticker));
+}
+
+export type SavePhotoResult = 'saved' | 'denied' | 'error' | 'unavailable';
+
+/**
+ * Saves a rendered PNG share card directly to the user's iOS Photos library
+ * via `PHAssetCreationRequest` (preserving full PNG alpha transparency for
+ * transparent sticker cards). Returns `'unavailable'` when the native method
+ * isn't present so callers can fall back to the iOS Share Sheet.
+ */
+export async function savePngToPhotos(fileUri: string): Promise<SavePhotoResult> {
+  if (Platform.OS !== 'ios') return 'unavailable';
+  const result = await saveImageToPhotosNative(fileUri);
+  return result ?? 'unavailable';
 }

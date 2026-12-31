@@ -17,6 +17,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         'Rotas uses your location to show where you are on the map, navigate routes turn-by-turn, and clear Fog of War as you explore.',
       NSLocationAlwaysAndWhenInUseUsageDescription:
         'Rotas uses background location while you record a walk or ride so your route and Fog of War stay accurate even when your iPhone screen is locked.',
+      NSPhotoLibraryAddUsageDescription:
+        'Rotas saves your 9:16 activity and city progress share cards directly to your Photos library.',
       UIBackgroundModes: ['location', 'audio'],
       NSSupportsLiveActivities: true,
       LSApplicationQueriesSchemes: ['instagram-stories'],

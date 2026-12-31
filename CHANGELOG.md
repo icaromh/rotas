@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [2.66.0] - 2026-12-31
+
+### Added
+
+- **One-Tap Save to Photos on Share Cards (`apps/mobile/src/components/ActivityShareModal.tsx`, `apps/mobile/src/components/CityShareModal.tsx`, `apps/mobile/src/utils/instagramShare.ts`, `apps/mobile/modules/rotas-fog-tiles/`)**:
+  - Added a direct **Save image** button on both Activity and City Progress 9:16 share modals, backed by native `PHAssetCreationRequest` (`saveImageToPhotos` with `.addOnly` authorization and `NSPhotoLibraryAddUsageDescription`) to save lossless PNGs — preserving alpha transparency in Sticker mode — directly to the iOS Photos library with automatic Share Sheet fallback.
+  - Added explicit `SkImage.dispose()` cleanup right after PNG encoding in both share modals and localized all new strings in `en-US`, `pt-BR`, and `es-ES`.
+
 ## [2.65.0] - 2026-12-31
 
 ### Added
