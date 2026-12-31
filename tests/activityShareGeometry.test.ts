@@ -148,6 +148,12 @@ describe('Activity share card metadata formatting', () => {
     expect(buildShareFilename('São Paulo Morning Run!', 'sticker', 'activity')).toBe(
       'rotas-sao-paulo-morning-run-activity-sticker.png',
     );
+    expect(buildShareFilename('Barcelona', 'sticker-stack', 'progress')).toBe(
+      'rotas-barcelona-progress-sticker-stack.png',
+    );
+    expect(buildShareFilename('Barcelona', 'sticker-compact', 'progress')).toBe(
+      'rotas-barcelona-progress-sticker-compact.png',
+    );
     expect(buildShareFilename('   ', 'paper', 'progress')).toBe(
       'rotas-activity-progress-paper.png',
     );

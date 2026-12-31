@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [2.68.0] - 2026-12-31
+
+### Changed & Added
+
+- **Strava-Inspired Swipeable Share Sheet Carousel & Clipboard Copy (`apps/mobile/src/components/ShareCardCarouselSheet.tsx`, `apps/mobile/src/components/CityShareModal.tsx`, `apps/mobile/src/components/ActivityShareModal.tsx`, `apps/mobile/modules/rotas-fog-tiles/`)**:
+  - Replaced the top segmented theme bar and oversized stacked footer buttons with a clean horizontal swipeable carousel (peeking neighbor cards + pagination dots) sized dynamically from the measured sheet stage height to guarantee zero overlap on any iPhone screen.
+  - Added 4 swipeable card styles for both City Progress and Activity Share: **Paper atlas**, **Dark field**, **Sticker · vertical** (stacked transparent stats + route/city outline), and **Sticker · compact** (compact transparent overlay strip).
+  - Replaced the bottom buttons with a compact circular icon row (**Stories**, **Save**, **Copy**, **Share**), adding native `copyImageToClipboard` (`UIPasteboard.general.setData(..., forPasteboardType: "public.png")`) to preserve PNG alpha transparency when pasting stickers directly into Instagram Stories or Messages.
+  - Memoized `shareData` in `SyncSummaryModal.tsx` and wrapped `SkImage` disposal in `try/finally`.
+
 ## [2.67.0] - 2026-12-31
 
 ### Changed

@@ -1,6 +1,7 @@
 import { Linking, Platform } from 'react-native';
 import {
   canShareToInstagramStoriesNative,
+  copyImageToClipboardNative,
   saveImageToPhotosNative,
   shareToInstagramStoriesNative,
 } from '../../modules/rotas-fog-tiles';
@@ -49,4 +50,18 @@ export async function savePngToPhotos(fileUri: string): Promise<SavePhotoResult>
   if (Platform.OS !== 'ios') return 'unavailable';
   const result = await saveImageToPhotosNative(fileUri);
   return result ?? 'unavailable';
+}
+
+/**
+ * Copies a rendered PNG share card directly to the iOS system clipboard as
+ * `public.png` (preserving full alpha transparency for pasting as a sticker
+ * in Instagram Stories, WhatsApp, or Messages).
+ */
+export async function copyPngToClipboard(
+  fileUri: string,
+): Promise<'copied' | 'error' | 'unavailable'> {
+  if (Platform.OS !== 'ios') return 'unavailable';
+  const ok = await copyImageToClipboardNative(fileUri);
+  if (ok === null) return 'unavailable';
+  return ok ? 'copied' : 'error';
 }

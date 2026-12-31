@@ -67,6 +67,7 @@ export interface RotasFogTilesNativeModule {
   canShareToInstagramStories?(): Promise<boolean>;
   shareToInstagramStories?(fileUri: string, asSticker: boolean): Promise<boolean>;
   saveImageToPhotos?(fileUri: string): Promise<'saved' | 'denied' | 'error'>;
+  copyImageToClipboard?(fileUri: string): Promise<boolean>;
   addListener?(
     eventName: 'onTileServerRestarted',
     listener: (event: TileServerRestartEvent) => void,
@@ -260,6 +261,15 @@ export function createRotasFogTilesClient(nativeModule: RotasFogTilesNativeModul
     }
   }
 
+  async function copyImageToClipboardNative(fileUri: string): Promise<boolean | null> {
+    if (!nativeModule?.copyImageToClipboard) return null;
+    try {
+      return Boolean(await nativeModule.copyImageToClipboard(fileUri));
+    } catch {
+      return false;
+    }
+  }
+
   return {
     isNativeFogTilesAvailable: nativeModule != null,
     resetFogActivitiesSyncCache,
@@ -280,5 +290,6 @@ export function createRotasFogTilesClient(nativeModule: RotasFogTilesNativeModul
     canShareToInstagramStoriesNative,
     shareToInstagramStoriesNative,
     saveImageToPhotosNative,
+    copyImageToClipboardNative,
   };
 }

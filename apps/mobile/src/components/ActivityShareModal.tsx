@@ -1,45 +1,18 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useMemo } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  Canvas,
-  Circle,
-  ImageFormat,
-  makeImageFromView,
-  Path,
-  Skia,
-} from '@shopify/react-native-skia';
-import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
-import * as Haptics from 'expo-haptics';
+import { Canvas, Circle, Path, Skia } from '@shopify/react-native-skia';
 import { useTranslation } from 'react-i18next';
 import type { CatId } from '../utils/catEncounters';
 import {
-  buildShareFilename,
   countryCodeToFlag,
   formatActivityDistanceKm,
   formatCityDeltaBadge,
   formatNewStreetsDelta,
   projectActivityShareArtwork,
-  type ShareCardTheme,
 } from '../utils/activityShareGeometry';
-import {
-  isInstagramStoriesAvailable,
-  openInInstagramStories,
-  savePngToPhotos,
-} from '../utils/instagramShare';
 import { COLORS, RADIUS } from '../theme/tokens';
+import { ShareCardCarouselSheet, type ShareCarouselSlide } from './ShareCardCarouselSheet';
 
 const CAPPUCCINO_IMG = require('../../assets/mascot/splash-mascot.png');
 const LIMONCELLO_IMG = require('../../assets/mascot/limoncello.png');
@@ -94,80 +67,35 @@ function sportMeta(sport?: string): {
   return { icon: 'compass', key: 'activity' };
 }
 
-function CheckerboardBackdrop({ width, height }: { width: number; height: number }) {
-  const tile = 28;
-  const cols = Math.ceil(width / tile);
-  const rows = Math.ceil(height / tile);
-  const cells: React.ReactNode[] = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if ((r + c) % 2 === 0) continue;
-      cells.push(
-        <View
-          key={`${r}-${c}`}
-          style={{
-            position: 'absolute',
-            left: c * tile,
-            top: r * tile,
-            width: tile,
-            height: tile,
-            backgroundColor: 'rgba(28, 27, 24, 0.14)',
-          }}
-        />,
-      );
-    }
-  }
-  return (
-    <View
-      pointerEvents="none"
-      style={[
-        styles.checkerWrap,
-        {
-          width,
-          height,
-          backgroundColor: '#3A3834',
-        },
-      ]}
-    >
-      {cells}
-    </View>
-  );
+interface ActivityRouteCanvasProps {
+  routes: Array<[number, number][]>;
+  width: number;
+  height: number;
+  padding: number;
+  routeStroke: string;
+  routeCasing: string;
+  startDotColor: string;
+  showMarkers?: boolean;
+  strokeWidth?: number;
 }
 
-export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
-  visible,
-  activity,
-  onClose,
-}) => {
-  const { t } = useTranslation();
-  const { width: screenW, height: screenH } = useWindowDimensions();
-  const cardW = Math.max(180, Math.min(screenW - 44, Math.floor((screenH - 270) * (9 / 16))));
-  const cardH = Math.round(cardW * (16 / 9));
-  const canvasW = cardW - 32;
-  const canvasH = Math.round(cardH * 0.52);
-  const [theme, setTheme] = useState<ShareCardTheme>('paper');
-  const [sharingMode, setSharingMode] = useState<'ig' | 'sheet' | 'save' | null>(null);
-  const [igAvailable, setIgAvailable] = useState(false);
-  const cardRef = useRef<any>(null);
-
-  useEffect(() => {
-    if (!visible) return;
-    let cancelled = false;
-    void isInstagramStoriesAvailable().then((ok) => {
-      if (!cancelled) setIgAvailable(ok);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [visible]);
-
+const ActivityRouteCanvas = React.memo(function ActivityRouteCanvas({
+  routes,
+  width,
+  height,
+  padding,
+  routeStroke,
+  routeCasing,
+  startDotColor,
+  showMarkers = true,
+  strokeWidth = 3.2,
+}: ActivityRouteCanvasProps) {
   const artwork = useMemo(() => {
-    if (!visible || !activity) return null;
     const projected = projectActivityShareArtwork({
-      routes: activity.routes,
-      width: canvasW,
-      height: canvasH,
-      padding: 20,
+      routes,
+      width,
+      height,
+      padding,
     });
     return {
       routePath: buildSkiaPathFromPolylines(projected.polylines),
@@ -175,693 +103,426 @@ export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
       endPoint: projected.endPoint,
       hasRoute: projected.hasRoute,
     };
-  }, [visible, activity, canvasW, canvasH]);
+  }, [routes, width, height, padding]);
 
-  if (!visible || !activity) return null;
-
-  const isDark = theme === 'dark';
-  const isSticker = theme === 'sticker';
-  const cardBg = isSticker ? 'transparent' : isDark ? '#1C1B18' : COLORS.bgCanvas;
-  const cardBorder = isSticker
-    ? 'transparent'
-    : isDark
-      ? 'rgba(255,255,255,0.12)'
-      : COLORS.borderSubtle;
-  const titleColor = isSticker || isDark ? '#F7F4EE' : COLORS.textPrimary;
-  const subColor = isSticker ? 'rgba(255,255,255,0.88)' : isDark ? '#A8A29E' : COLORS.textSecondary;
-  const mapBg = isSticker ? 'transparent' : isDark ? '#141311' : '#FFFFFF';
-  const routeStroke = isSticker ? '#F06A57' : isDark ? '#F06A57' : '#E05A47';
-  const routeCasing = isSticker
-    ? 'rgba(20, 19, 17, 0.72)'
-    : isDark
-      ? 'rgba(240, 106, 87, 0.24)'
-      : 'rgba(224, 90, 71, 0.18)';
-  const startDotColor = isDark || isSticker ? '#4ade80' : COLORS.brandPrimary;
-  const accentText = isSticker ? '#4ade80' : isDark ? '#4ade80' : COLORS.brandPrimary;
-  const pillBg = isSticker
-    ? 'rgba(28, 27, 24, 0.76)'
-    : isDark
-      ? 'rgba(255, 255, 255, 0.08)'
-      : COLORS.bgSurfaceMuted;
-  const stickerShadow = isSticker ? styles.stickerTextShadow : undefined;
-
-  const newStreetsLabel = formatNewStreetsDelta(activity.newKm);
-  const cityDeltaLabel = formatCityDeltaBadge(activity.cityName, activity.cityDeltaPct);
-  const flag = countryCodeToFlag(activity.cityCountry);
-  const sport = sportMeta(activity.sport);
-  const featuredCat: CatId | null =
-    activity.discoveredCats && activity.discoveredCats.length > 0
-      ? activity.discoveredCats.includes('limoncello')
-        ? 'limoncello'
-        : activity.discoveredCats[0]
-      : null;
-
-  const eyebrowLabel =
-    activity.activityCount && activity.activityCount > 1
-      ? `${t('syncSummary.batchTitle', { count: activity.activityCount })} · ${activity.dateLabel}`
-      : `${t(`shareCard.sport.${sport.key}`)} · ${activity.dateLabel}`;
-
-  const renderCardToCachePng = async (): Promise<string> => {
-    if (!cardRef.current) {
-      throw new Error(t('shareCard.error'));
-    }
-    const snapshot = await makeImageFromView(cardRef);
-    if (!snapshot) {
-      throw new Error(t('shareCard.error'));
-    }
-    const readable = snapshot.makeNonTextureImage?.() ?? snapshot;
-    const pngBytes = readable.encodeToBytes(ImageFormat.PNG, 100);
-    readable.dispose?.();
-    if (readable !== snapshot) snapshot.dispose?.();
-    if (!pngBytes || pngBytes.length === 0) {
-      throw new Error(t('shareCard.error'));
-    }
-    const file = new File(Paths.cache, buildShareFilename(activity.title, theme, 'activity'));
-    file.write(pngBytes);
-    return file.uri;
-  };
-
-  const handleSaveImage = async () => {
-    if (sharingMode) return;
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setSharingMode('save');
-    try {
-      const uri = await renderCardToCachePng();
-      const result = await savePngToPhotos(uri);
-      if (result === 'saved') {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert(t('shareCard.savedTitle'), t('shareCard.savedMessage'));
-        return;
-      }
-      if (result === 'denied') {
-        Alert.alert(t('shareCard.activityTitle'), t('shareCard.photosDenied'));
-        return;
-      }
-      // Graceful fallback to native iOS Share Sheet ("Save Image") on older binaries
-      const canShare = await Sharing.isAvailableAsync();
-      if (canShare) {
-        await Sharing.shareAsync(uri, {
-          mimeType: 'image/png',
-          UTI: 'public.png',
-          dialogTitle: t('shareCard.activityDialogTitle', { title: activity.title }),
-        });
-      } else {
-        Alert.alert(t('shareCard.activityTitle'), t('shareCard.error'));
-      }
-    } catch (err) {
-      Alert.alert(
-        t('shareCard.activityTitle'),
-        err instanceof Error ? err.message : t('shareCard.error'),
-      );
-    } finally {
-      setSharingMode(null);
-    }
-  };
-
-  const handleShareSheet = async () => {
-    if (sharingMode) return;
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setSharingMode('sheet');
-    try {
-      const uri = await renderCardToCachePng();
-      const canShare = await Sharing.isAvailableAsync();
-      if (!canShare) {
-        Alert.alert(t('shareCard.activityTitle'), t('shareCard.unavailable'));
-        return;
-      }
-      await Sharing.shareAsync(uri, {
-        mimeType: 'image/png',
-        UTI: 'public.png',
-        dialogTitle: t('shareCard.activityDialogTitle', { title: activity.title }),
-      });
-    } catch (err) {
-      Alert.alert(
-        t('shareCard.activityTitle'),
-        err instanceof Error ? err.message : t('shareCard.error'),
-      );
-    } finally {
-      setSharingMode(null);
-    }
-  };
-
-  const handleShareInstagram = async () => {
-    if (sharingMode) return;
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setSharingMode('ig');
-    try {
-      const uri = await renderCardToCachePng();
-      const opened = await openInInstagramStories(uri, { asSticker: isSticker });
-      if (!opened) {
-        // Fallback seamlessly to native iOS Share Sheet if handoff isn't available
-        const canShare = await Sharing.isAvailableAsync();
-        if (canShare) {
-          await Sharing.shareAsync(uri, {
-            mimeType: 'image/png',
-            UTI: 'public.png',
-            dialogTitle: t('shareCard.activityDialogTitle', { title: activity.title }),
-          });
-        } else {
-          Alert.alert(t('shareCard.activityTitle'), t('shareCard.unavailable'));
-        }
-      }
-    } catch (err) {
-      Alert.alert(
-        t('shareCard.activityTitle'),
-        err instanceof Error ? err.message : t('shareCard.error'),
-      );
-    } finally {
-      setSharingMode(null);
-    }
-  };
+  if (!artwork.hasRoute) {
+    return (
+      <View style={[styles.emptyRoutePlaceholder, { width, height }]}>
+        <Ionicons name="map-outline" size={24} color="rgba(168,162,158,0.7)" />
+      </View>
+    );
+  }
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
-      <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {t('shareCard.activityTitle')}
-          </Text>
-          <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}>
-            <Ionicons name="close" size={18} color={COLORS.textPrimary} />
-          </Pressable>
-        </View>
+    <Canvas style={{ width, height }}>
+      <Path
+        path={artwork.routePath}
+        color={routeCasing}
+        style="stroke"
+        strokeWidth={strokeWidth * 2.1}
+        strokeCap="round"
+        strokeJoin="round"
+      />
+      <Path
+        path={artwork.routePath}
+        color={routeStroke}
+        style="stroke"
+        strokeWidth={strokeWidth}
+        strokeCap="round"
+        strokeJoin="round"
+      />
+      {showMarkers && artwork.startPoint && (
+        <>
+          <Circle cx={artwork.startPoint[0]} cy={artwork.startPoint[1]} r={5} color="#FFFFFF" />
+          <Circle
+            cx={artwork.startPoint[0]}
+            cy={artwork.startPoint[1]}
+            r={3.2}
+            color={startDotColor}
+          />
+        </>
+      )}
+      {showMarkers && artwork.endPoint && (
+        <>
+          <Circle cx={artwork.endPoint[0]} cy={artwork.endPoint[1]} r={5} color="#FFFFFF" />
+          <Circle cx={artwork.endPoint[0]} cy={artwork.endPoint[1]} r={3.2} color={routeStroke} />
+        </>
+      )}
+    </Canvas>
+  );
+});
 
-        {/* 3-mode Theme Switcher: Paper atlas / Dark field / Sticker */}
-        <View style={styles.themeSegWrap}>
-          {(
-            [
-              { id: 'paper', label: t('shareCard.themePaper') },
-              { id: 'dark', label: t('shareCard.themeDark') },
-              { id: 'sticker', label: t('shareCard.themeSticker') },
-            ] as const
-          ).map((opt) => {
-            const active = theme === opt.id;
-            return (
-              <Pressable
-                key={opt.id}
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  setTheme(opt.id);
-                }}
-                style={[styles.themeSegBtn, active && styles.themeSegBtnActive]}
+export const ActivityShareModal: React.FC<ActivityShareModalProps> = ({
+  visible,
+  activity,
+  onClose,
+}) => {
+  const { t } = useTranslation();
+
+  const slides: ShareCarouselSlide[] = useMemo(() => {
+    if (!activity) return [];
+    const newStreetsLabel = formatNewStreetsDelta(activity.newKm);
+    const cityDeltaLabel = formatCityDeltaBadge(activity.cityName, activity.cityDeltaPct);
+    const flag = countryCodeToFlag(activity.cityCountry);
+    const sport = sportMeta(activity.sport);
+    const featuredCat: CatId | null =
+      activity.discoveredCats && activity.discoveredCats.length > 0
+        ? activity.discoveredCats.includes('limoncello')
+          ? 'limoncello'
+          : activity.discoveredCats[0]
+        : null;
+
+    const eyebrowLabel =
+      activity.activityCount && activity.activityCount > 1
+        ? `${t('syncSummary.batchTitle', { count: activity.activityCount })} · ${activity.dateLabel}`
+        : `${t(`shareCard.sport.${sport.key}`)} · ${activity.dateLabel}`;
+
+    const renderFullCard = (isDark: boolean, width: number, height: number) => {
+      const cardBg = isDark ? '#1C1B18' : COLORS.bgCanvas;
+      const cardBorder = isDark ? 'rgba(255,255,255,0.12)' : COLORS.borderSubtle;
+      const titleColor = isDark ? '#F7F4EE' : COLORS.textPrimary;
+      const subColor = isDark ? '#A8A29E' : COLORS.textSecondary;
+      const mapBg = isDark ? '#141311' : '#FFFFFF';
+      const routeStroke = isDark ? '#F06A57' : '#E05A47';
+      const routeCasing = isDark ? 'rgba(240, 106, 87, 0.24)' : 'rgba(224, 90, 71, 0.18)';
+      const startDotColor = isDark ? '#4ade80' : COLORS.brandPrimary;
+      const accentText = isDark ? '#4ade80' : COLORS.brandPrimary;
+      const pillBg = isDark ? 'rgba(255, 255, 255, 0.08)' : COLORS.bgSurfaceMuted;
+      const canvasW = Math.max(100, width - 28);
+      const canvasH = Math.max(100, Math.round(height * 0.5));
+
+      return (
+        <View
+          style={[
+            styles.storyCard,
+            { width, height, backgroundColor: cardBg, borderColor: cardBorder },
+          ]}
+        >
+          <View style={styles.cardHeader}>
+            <View style={styles.eyebrowRow}>
+              <Ionicons name={sport.icon} size={10} color={subColor} />
+              <Text style={[styles.cardEyebrow, { color: subColor }]} numberOfLines={1}>
+                {eyebrowLabel.toUpperCase()}
+              </Text>
+            </View>
+            <Text style={[styles.cardTitle, { color: titleColor }]} numberOfLines={2}>
+              {activity.title}
+            </Text>
+            {cityDeltaLabel && (
+              <View style={[styles.cityDeltaPill, { backgroundColor: pillBg }]}>
+                <Ionicons name="sparkles" size={10} color={accentText} />
+                <Text style={[styles.cityDeltaText, { color: accentText }]} numberOfLines={1}>
+                  {flag ? `${flag} ${cityDeltaLabel}` : cityDeltaLabel}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <View
+            style={[
+              styles.mapFrame,
+              { width: canvasW, height: canvasH, backgroundColor: mapBg, borderColor: cardBorder },
+            ]}
+          >
+            <ActivityRouteCanvas
+              routes={activity.routes}
+              width={canvasW}
+              height={canvasH}
+              padding={16}
+              routeStroke={routeStroke}
+              routeCasing={routeCasing}
+              startDotColor={startDotColor}
+            />
+            {featuredCat && (
+              <View
+                style={[
+                  styles.catStamp,
+                  featuredCat === 'limoncello' ? styles.catStampRare : styles.catStampDaily,
+                ]}
               >
+                <Image
+                  source={featuredCat === 'limoncello' ? LIMONCELLO_IMG : CAPPUCCINO_IMG}
+                  style={styles.catStampImg}
+                  resizeMode="contain"
+                />
                 <Text
-                  style={[styles.themeSegText, active && styles.themeSegTextActive]}
+                  style={[
+                    styles.catStampText,
+                    featuredCat === 'limoncello' && { color: '#92400e' },
+                  ]}
                   numberOfLines={1}
                 >
-                  {opt.label}
+                  {featuredCat === 'limoncello' ? 'Limoncello' : 'Cappuccino'}
                 </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+              </View>
+            )}
+          </View>
 
-        {/* 9:16 Story Card Preview */}
-        <View style={styles.previewStage}>
-          <View style={[styles.previewFrame, { width: cardW, height: cardH }]}>
-            {isSticker && <CheckerboardBackdrop width={cardW} height={cardH} />}
-            <View
-              ref={cardRef}
-              collapsable={false}
-              style={[
-                styles.storyCard,
-                {
-                  width: cardW,
-                  height: cardH,
-                  backgroundColor: cardBg,
-                  borderColor: cardBorder,
-                  borderWidth: isSticker ? 0 : 1,
-                },
-              ]}
-            >
-              {/* Card Header */}
-              <View style={styles.cardHeader}>
-                <View style={styles.eyebrowRow}>
-                  <Ionicons name={sport.icon} size={11} color={subColor} />
-                  <Text
-                    style={[styles.cardEyebrow, { color: subColor }, stickerShadow]}
-                    numberOfLines={1}
-                  >
-                    {eyebrowLabel.toUpperCase()}
+          <View style={styles.cardFooter}>
+            <View style={styles.statsGrid}>
+              <View style={styles.statCol}>
+                <Text style={[styles.cardStatLabel, { color: subColor }]} numberOfLines={1}>
+                  {t('shareCard.distanceLabel')}
+                </Text>
+                <Text style={[styles.cardStatValue, { color: titleColor }]} numberOfLines={1}>
+                  {formatActivityDistanceKm(activity.totalKm)}
+                </Text>
+              </View>
+              {newStreetsLabel ? (
+                <View style={styles.statCol}>
+                  <Text style={[styles.cardStatLabel, { color: subColor }]} numberOfLines={1}>
+                    {t('shareCard.newStreetsLabel')}
+                  </Text>
+                  <Text style={[styles.cardStatValue, { color: accentText }]} numberOfLines={1}>
+                    {newStreetsLabel}
                   </Text>
                 </View>
-                <Text
-                  style={[styles.cardTitle, { color: titleColor }, stickerShadow]}
-                  numberOfLines={2}
+              ) : null}
+              {typeof activity.explorerLevel === 'number' && activity.explorerLevel > 0 ? (
+                <View
+                  style={[
+                    styles.cardLevelPill,
+                    {
+                      backgroundColor: isDark ? 'rgba(217, 155, 38, 0.18)' : COLORS.rewardGoldSoft,
+                    },
+                  ]}
                 >
-                  {activity.title}
-                </Text>
-                {cityDeltaLabel && (
-                  <View style={[styles.cityDeltaPill, { backgroundColor: pillBg }]}>
-                    <Ionicons name="sparkles" size={11} color={accentText} />
-                    <Text style={[styles.cityDeltaText, { color: accentText }]} numberOfLines={1}>
+                  <Ionicons name="shield-checkmark" size={10} color={COLORS.rewardGold} />
+                  <Text
+                    style={[
+                      styles.cardLevelText,
+                      { color: isDark ? COLORS.rewardGold : COLORS.rewardGoldText },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    Lv.{activity.explorerLevel}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            <View style={[styles.cardWatermarkRow, { borderTopColor: cardBorder }]}>
+              <Text style={[styles.cardBrand, { color: titleColor }]}>rotas.cc</Text>
+              <Text style={[styles.cardTagline, { color: subColor }]} numberOfLines={1}>
+                {t('shareCard.tagline')}
+              </Text>
+            </View>
+          </View>
+        </View>
+      );
+    };
+
+    return [
+      {
+        id: 'paper',
+        label: t('shareCard.themePaper'),
+        isSticker: false,
+        renderCard: ({ width, height }) => renderFullCard(false, width, height),
+      },
+      {
+        id: 'dark',
+        label: t('shareCard.themeDark'),
+        isSticker: false,
+        renderCard: ({ width, height }) => renderFullCard(true, width, height),
+      },
+      {
+        id: 'sticker-stack',
+        label: t('shareCard.themeStickerStack'),
+        isSticker: true,
+        renderCard: ({ width, height }) => {
+          const mapSize = Math.round(Math.min(width - 42, height * 0.34));
+          return (
+            <View style={[styles.stickerStackCard, { width, height }]}>
+              <View style={styles.stickerStatsCol}>
+                <View style={styles.stickerStatBlock}>
+                  <Text style={styles.stickerLabel} numberOfLines={1}>
+                    {t('shareCard.distanceLabel')}
+                  </Text>
+                  <Text style={styles.stickerHeroValue} numberOfLines={1}>
+                    {formatActivityDistanceKm(activity.totalKm)}
+                  </Text>
+                </View>
+                {newStreetsLabel ? (
+                  <View style={styles.stickerStatBlock}>
+                    <Text style={styles.stickerLabel} numberOfLines={1}>
+                      {t('shareCard.newStreetsLabel')}
+                    </Text>
+                    <Text style={[styles.stickerSubValue, { color: '#4ade80' }]} numberOfLines={1}>
+                      {newStreetsLabel}
+                    </Text>
+                  </View>
+                ) : null}
+                {cityDeltaLabel ? (
+                  <View style={styles.stickerStatBlock}>
+                    <Text style={styles.stickerCityDelta} numberOfLines={1}>
                       {flag ? `${flag} ${cityDeltaLabel}` : cityDeltaLabel}
                     </Text>
                   </View>
-                )}
+                ) : null}
               </View>
 
-              {/* Hero Route Artwork */}
-              <View
-                style={[
-                  styles.mapFrame,
-                  {
-                    width: canvasW,
-                    height: canvasH,
-                    backgroundColor: mapBg,
-                    borderColor: cardBorder,
-                    borderWidth: isSticker ? 0 : 1,
-                  },
-                ]}
-              >
-                {artwork && artwork.hasRoute ? (
-                  <Canvas style={{ width: canvasW, height: canvasH }}>
-                    <Path
-                      path={artwork.routePath}
-                      color={routeCasing}
-                      style="stroke"
-                      strokeWidth={isSticker ? 7.5 : 6.5}
-                      strokeCap="round"
-                      strokeJoin="round"
-                    />
-                    <Path
-                      path={artwork.routePath}
-                      color={routeStroke}
-                      style="stroke"
-                      strokeWidth={3.4}
-                      strokeCap="round"
-                      strokeJoin="round"
-                    />
-                    {artwork.startPoint && (
-                      <>
-                        <Circle
-                          cx={artwork.startPoint[0]}
-                          cy={artwork.startPoint[1]}
-                          r={6}
-                          color="#FFFFFF"
-                        />
-                        <Circle
-                          cx={artwork.startPoint[0]}
-                          cy={artwork.startPoint[1]}
-                          r={4}
-                          color={startDotColor}
-                        />
-                      </>
-                    )}
-                    {artwork.endPoint && (
-                      <>
-                        <Circle
-                          cx={artwork.endPoint[0]}
-                          cy={artwork.endPoint[1]}
-                          r={6}
-                          color="#FFFFFF"
-                        />
-                        <Circle
-                          cx={artwork.endPoint[0]}
-                          cy={artwork.endPoint[1]}
-                          r={4}
-                          color={routeStroke}
-                        />
-                      </>
-                    )}
-                  </Canvas>
-                ) : (
-                  <View style={styles.emptyRoutePlaceholder}>
-                    <Ionicons name="map-outline" size={30} color={subColor} />
-                  </View>
-                )}
+              <ActivityRouteCanvas
+                routes={activity.routes}
+                width={mapSize}
+                height={mapSize}
+                padding={10}
+                routeStroke="#F06A57"
+                routeCasing="rgba(0,0,0,0.68)"
+                startDotColor="#4ade80"
+                showMarkers={false}
+                strokeWidth={3.4}
+              />
 
-                {/* Mascot discovery stamp badge */}
-                {featuredCat && (
-                  <View
-                    style={[
-                      styles.catStamp,
-                      featuredCat === 'limoncello' ? styles.catStampRare : styles.catStampDaily,
-                    ]}
-                  >
-                    <Image
-                      source={featuredCat === 'limoncello' ? LIMONCELLO_IMG : CAPPUCCINO_IMG}
-                      style={styles.catStampImg}
-                      resizeMode="contain"
+              <Text style={styles.stickerBrand}>rotas.cc</Text>
+            </View>
+          );
+        },
+      },
+      {
+        id: 'sticker-compact',
+        label: t('shareCard.themeStickerCompact'),
+        isSticker: true,
+        renderCard: ({ width, height }) => {
+          const miniSize = 30;
+          return (
+            <View style={[styles.stickerCompactCard, { width, height }]}>
+              <View style={styles.compactInner}>
+                <View style={styles.compactBrandRow}>
+                  <View style={styles.compactMiniFrame}>
+                    <ActivityRouteCanvas
+                      routes={activity.routes}
+                      width={miniSize}
+                      height={miniSize}
+                      padding={4}
+                      routeStroke="#F06A57"
+                      routeCasing="rgba(0,0,0,0.5)"
+                      startDotColor="#4ade80"
+                      showMarkers={false}
+                      strokeWidth={2}
                     />
-                    <Text
-                      style={[
-                        styles.catStampText,
-                        featuredCat === 'limoncello' && { color: '#92400e' },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {featuredCat === 'limoncello' ? 'Limoncello' : 'Cappuccino'}
-                    </Text>
                   </View>
-                )}
-              </View>
-
-              {/* Bottom Tabular Discovery Stats & Watermark */}
-              <View style={styles.cardFooter}>
-                <View style={styles.statsGrid}>
-                  <View style={styles.statCol}>
-                    <Text
-                      style={[styles.cardStatLabel, { color: subColor }, stickerShadow]}
-                      numberOfLines={1}
-                    >
+                  <Text style={styles.compactBrandText}>rotas.cc</Text>
+                </View>
+                <View style={styles.compactMetricsRow}>
+                  <View style={styles.compactMetric}>
+                    <Text style={styles.compactLabel} numberOfLines={1}>
                       {t('shareCard.distanceLabel')}
                     </Text>
-                    <Text
-                      style={[styles.cardStatValue, { color: titleColor }, stickerShadow]}
-                      numberOfLines={1}
-                    >
+                    <Text style={styles.compactValue} numberOfLines={1}>
                       {formatActivityDistanceKm(activity.totalKm)}
                     </Text>
                   </View>
-
                   {newStreetsLabel ? (
-                    <View style={styles.statCol}>
-                      <Text
-                        style={[styles.cardStatLabel, { color: subColor }, stickerShadow]}
-                        numberOfLines={1}
-                      >
+                    <View style={styles.compactMetric}>
+                      <Text style={styles.compactLabel} numberOfLines={1}>
                         {t('shareCard.newStreetsLabel')}
                       </Text>
-                      <Text
-                        style={[styles.cardStatValue, { color: accentText }, stickerShadow]}
-                        numberOfLines={1}
-                      >
+                      <Text style={[styles.compactValue, { color: '#4ade80' }]} numberOfLines={1}>
                         {newStreetsLabel}
                       </Text>
                     </View>
                   ) : null}
-
-                  {typeof activity.explorerLevel === 'number' && activity.explorerLevel > 0 ? (
-                    <View
-                      style={[
-                        styles.cardLevelPill,
-                        {
-                          backgroundColor: isSticker
-                            ? 'rgba(28, 27, 24, 0.78)'
-                            : isDark
-                              ? 'rgba(217, 155, 38, 0.18)'
-                              : COLORS.rewardGoldSoft,
-                        },
-                      ]}
-                    >
-                      <Ionicons name="shield-checkmark" size={12} color={COLORS.rewardGold} />
-                      <Text
-                        style={[
-                          styles.cardLevelText,
-                          {
-                            color: isDark || isSticker ? COLORS.rewardGold : COLORS.rewardGoldText,
-                          },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {t('progress.explorerLevel', { level: activity.explorerLevel })}
+                  {activity.cityName &&
+                  typeof activity.cityDeltaPct === 'number' &&
+                  activity.cityDeltaPct > 0 ? (
+                    <View style={styles.compactMetric}>
+                      <Text style={styles.compactLabel} numberOfLines={1}>
+                        {activity.cityName}
+                      </Text>
+                      <Text style={styles.compactValue} numberOfLines={1}>
+                        +
+                        {activity.cityDeltaPct < 0.1
+                          ? activity.cityDeltaPct.toFixed(3)
+                          : activity.cityDeltaPct.toFixed(2)}
+                        %
                       </Text>
                     </View>
                   ) : null}
                 </View>
-
-                <View
-                  style={[
-                    styles.cardWatermarkRow,
-                    {
-                      borderTopColor: isSticker ? 'rgba(255,255,255,0.28)' : cardBorder,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.cardBrand, { color: titleColor }, stickerShadow]}>
-                    rotas.cc
-                  </Text>
-                  <Text
-                    style={[styles.cardTagline, { color: subColor }, stickerShadow]}
-                    numberOfLines={1}
-                  >
-                    {t('shareCard.tagline')}
-                  </Text>
-                </View>
               </View>
             </View>
-          </View>
-          {isSticker && <Text style={styles.stickerHint}>{t('shareCard.stickerHint')}</Text>}
-        </View>
+          );
+        },
+      },
+    ];
+  }, [activity, t]);
 
-        {/* Share CTAs */}
-        <View style={styles.footerActions}>
-          {igAvailable ? (
-            <>
-              <Pressable
-                onPress={() => void handleShareInstagram()}
-                disabled={sharingMode !== null}
-                style={({ pressed }) => [
-                  styles.sharePrimaryBtn,
-                  (pressed || sharingMode !== null) && { opacity: 0.85 },
-                ]}
-              >
-                {sharingMode === 'ig' ? (
-                  <ActivityIndicator size="small" color={COLORS.textInverse} />
-                ) : (
-                  <>
-                    <Ionicons name="logo-instagram" size={18} color={COLORS.textInverse} />
-                    <Text style={styles.sharePrimaryText}>{t('shareCard.shareInstagram')}</Text>
-                  </>
-                )}
-              </Pressable>
-              <View style={styles.secondaryRow}>
-                <Pressable
-                  onPress={() => void handleSaveImage()}
-                  disabled={sharingMode !== null}
-                  style={({ pressed }) => [
-                    styles.shareSecondaryBtn,
-                    styles.secondaryRowBtn,
-                    (pressed || sharingMode !== null) && { opacity: 0.85 },
-                  ]}
-                >
-                  {sharingMode === 'save' ? (
-                    <ActivityIndicator size="small" color={COLORS.textPrimary} />
-                  ) : (
-                    <>
-                      <Ionicons name="download-outline" size={17} color={COLORS.textPrimary} />
-                      <Text style={styles.shareSecondaryText} numberOfLines={1}>
-                        {t('shareCard.saveImage')}
-                      </Text>
-                    </>
-                  )}
-                </Pressable>
-                <Pressable
-                  onPress={() => void handleShareSheet()}
-                  disabled={sharingMode !== null}
-                  style={({ pressed }) => [
-                    styles.shareSecondaryBtn,
-                    styles.secondaryRowBtn,
-                    (pressed || sharingMode !== null) && { opacity: 0.85 },
-                  ]}
-                >
-                  {sharingMode === 'sheet' ? (
-                    <ActivityIndicator size="small" color={COLORS.textPrimary} />
-                  ) : (
-                    <>
-                      <Ionicons name="share-outline" size={17} color={COLORS.textPrimary} />
-                      <Text style={styles.shareSecondaryText} numberOfLines={1}>
-                        {t('shareCard.moreOptions')}
-                      </Text>
-                    </>
-                  )}
-                </Pressable>
-              </View>
-            </>
-          ) : (
-            <>
-              <Pressable
-                onPress={() => void handleShareSheet()}
-                disabled={sharingMode !== null}
-                style={({ pressed }) => [
-                  styles.sharePrimaryBtn,
-                  (pressed || sharingMode !== null) && { opacity: 0.85 },
-                ]}
-              >
-                {sharingMode === 'sheet' ? (
-                  <ActivityIndicator size="small" color={COLORS.textInverse} />
-                ) : (
-                  <>
-                    <Ionicons name="share-outline" size={18} color={COLORS.textInverse} />
-                    <Text style={styles.sharePrimaryText}>{t('shareCard.shareButton')}</Text>
-                  </>
-                )}
-              </Pressable>
-              <Pressable
-                onPress={() => void handleSaveImage()}
-                disabled={sharingMode !== null}
-                style={({ pressed }) => [
-                  styles.shareSecondaryBtn,
-                  (pressed || sharingMode !== null) && { opacity: 0.85 },
-                ]}
-              >
-                {sharingMode === 'save' ? (
-                  <ActivityIndicator size="small" color={COLORS.textPrimary} />
-                ) : (
-                  <>
-                    <Ionicons name="download-outline" size={17} color={COLORS.textPrimary} />
-                    <Text style={styles.shareSecondaryText}>{t('shareCard.saveImage')}</Text>
-                  </>
-                )}
-              </Pressable>
-            </>
-          )}
-        </View>
-      </SafeAreaView>
-    </Modal>
+  if (!visible || !activity) return null;
+
+  return (
+    <ShareCardCarouselSheet
+      visible={visible}
+      title={t('shareCard.activityTitle')}
+      fileLabel={activity.title}
+      fileSuffix="activity"
+      dialogTitle={t('shareCard.activityDialogTitle', { title: activity.title })}
+      slides={slides}
+      onClose={onClose}
+    />
   );
 };
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: COLORS.bgCanvas,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderSubtle,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-    letterSpacing: -0.3,
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.bgSurfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  themeSegWrap: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.bgSurfaceMuted,
-    borderRadius: RADIUS.pill,
-    padding: 3,
-    gap: 3,
-    marginHorizontal: 16,
-    marginTop: 12,
-  },
-  themeSegBtn: {
-    flex: 1,
-    height: 32,
-    borderRadius: RADIUS.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
-  themeSegBtnActive: {
-    backgroundColor: COLORS.bgInk,
-  },
-  themeSegText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
-  },
-  themeSegTextActive: {
-    color: COLORS.textInverse,
-  },
-  previewStage: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    gap: 6,
-  },
-  previewFrame: {
-    borderRadius: 20,
-    overflow: 'hidden',
-  },
-  checkerWrap: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: 20,
-    overflow: 'hidden',
-  },
-  stickerHint: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-    paddingHorizontal: 24,
-  },
   storyCard: {
-    borderRadius: 20,
-    padding: 16,
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 14,
     justifyContent: 'space-between',
     overflow: 'hidden',
   },
   cardHeader: {
-    gap: 5,
+    gap: 4,
   },
   eyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
   },
   cardEyebrow: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '700',
-    letterSpacing: 0.7,
+    letterSpacing: 0.6,
     flex: 1,
   },
   cardTitle: {
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '800',
-    letterSpacing: -0.4,
-    lineHeight: 24,
+    letterSpacing: -0.3,
+    lineHeight: 19,
   },
   cityDeltaPill: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: RADIUS.pill,
-    marginTop: 2,
+    marginTop: 1,
   },
   cityDeltaText: {
-    fontSize: 11,
+    fontSize: 9,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   mapFrame: {
-    borderRadius: 14,
+    borderRadius: 12,
+    borderWidth: 1,
     overflow: 'hidden',
     position: 'relative',
   },
   emptyRoutePlaceholder: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   catStamp: {
     position: 'absolute',
-    top: 8,
-    right: 8,
+    top: 6,
+    right: 6,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
   },
@@ -874,112 +535,183 @@ const styles = StyleSheet.create({
     borderColor: '#fbbf24',
   },
   catStampImg: {
-    width: 20,
-    height: 20,
+    width: 16,
+    height: 16,
   },
   catStampText: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '800',
     color: '#2f4b2c',
   },
   cardFooter: {
-    gap: 10,
+    gap: 8,
   },
   statsGrid: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: 6,
   },
   statCol: {
     flexShrink: 1,
   },
   cardStatLabel: {
-    fontSize: 9,
+    fontSize: 8,
     fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   cardStatValue: {
-    fontSize: 15,
+    fontSize: 12,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
-    marginTop: 2,
+    marginTop: 1,
   },
   cardLevelPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: RADIUS.pill,
   },
   cardLevelText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 9,
+    fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
   cardWatermarkRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 8,
+    paddingTop: 6,
     borderTopWidth: 1,
   },
   cardBrand: {
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: '800',
     letterSpacing: -0.2,
   },
   cardTagline: {
-    fontSize: 11,
+    fontSize: 9,
     fontWeight: '500',
   },
-  stickerTextShadow: {
-    textShadowColor: 'rgba(0, 0, 0, 0.68)',
+  stickerStackCard: {
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 22,
+    paddingHorizontal: 14,
+  },
+  stickerStatsCol: {
+    alignItems: 'center',
+    gap: 8,
+  },
+  stickerStatBlock: {
+    alignItems: 'center',
+  },
+  stickerLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: 'rgba(255,255,255,0.88)',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    textShadowColor: 'rgba(0,0,0,0.75)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
   },
-  footerActions: {
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    paddingTop: 6,
-    gap: 8,
+  stickerHeroValue: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+    textShadowColor: 'rgba(0,0,0,0.75)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 5,
   },
-  sharePrimaryBtn: {
-    height: 48,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.brandPrimary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+  stickerSubValue: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+    textShadowColor: 'rgba(0,0,0,0.75)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
-  sharePrimaryText: {
-    fontSize: 15,
+  stickerCityDelta: {
+    fontSize: 12,
     fontWeight: '700',
-    color: COLORS.textInverse,
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+    textShadowColor: 'rgba(0,0,0,0.75)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
-  secondaryRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  secondaryRowBtn: {
-    flex: 1,
-    paddingHorizontal: 10,
-  },
-  shareSecondaryBtn: {
-    height: 44,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.bgSurfaceMuted,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-  },
-  shareSecondaryText: {
+  stickerBrand: {
     fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+    textShadowColor: 'rgba(0,0,0,0.8)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  stickerCompactCard: {
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  compactInner: {
+    width: '100%',
+    gap: 10,
+  },
+  compactBrandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  compactMiniFrame: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: 'rgba(20, 19, 17, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compactBrandText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+    textShadowColor: 'rgba(0,0,0,0.8)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  compactMetricsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  compactMetric: {
+    flex: 1,
+  },
+  compactLabel: {
+    fontSize: 9,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.8)',
+    textShadowColor: 'rgba(0,0,0,0.8)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  compactValue: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+    marginTop: 1,
+    textShadowColor: 'rgba(0,0,0,0.8)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
 });
