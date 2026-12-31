@@ -20,7 +20,13 @@
 
 When you want to explore somewhere new, the built-in **Novelty Planner** routes you through streets you haven't visited yet.
 
----
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://www.rotas.cc/api/public/share/nIaJG8bIq_6H4Kqw4cgPF_woEaEbIl1QKZOmIWg7NDE/weekly.svg?theme=dark" />
+  <img src="https://www.rotas.cc/api/public/share/nIaJG8bIq_6H4Kqw4cgPF_woEaEbIl1QKZOmIWg7NDE/weekly.svg?theme=paper" alt="Weekly recap card" loading="lazy" />
+</picture>
+</div>
+
 
 ## Core Features
 
