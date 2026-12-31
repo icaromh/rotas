@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [2.63.0] - 2026-12-31
+## [2.64.0] - 2026-12-31
 
 ### Added
 
@@ -11,7 +11,7 @@
   - Added a dedicated `completed_blocks` SQLite table (`saveCompletedBlocksForCity` / `loadAllCompletedBlocks`, capped at 2,500 per city / 5,000 total) and wired `setFogCompletedBlocks` through `RotasMap.tsx` → `RotasFogTilesModule.swift`.
   - Implemented pure-Swift scanline odd-even polygon rasterization into the 256×256 fog mask for persistent road-verified blocks (cached in RAM & `rotas-fog-tiles-v7` disk cache via `blocksFingerprint`), achieving 100% accuracy on squares, triangles, rotated Eixample blocks, and large plazas/parks while keeping blocks with unwalked interior alleys fogged.
 
-## [2.63.0] - 2026-12-31
+## [2.64.0] - 2026-12-31
 
 ### Fixed & Changed
 
