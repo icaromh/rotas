@@ -2,13 +2,18 @@ import {
   buildActivitySegmentGrid,
   computeGeometryBbox,
   createDivisionCoverageAccumulator,
+  extractCompletedBlocksFromRoadData,
   pointInGeometry,
   splitBboxIntoRoadChunks,
   type LocalActivity,
 } from '@rotas/core';
 import { API_BASE } from '../api/config';
 import { saveCloudCoverage } from '../api/client';
-import { saveCachedCities, type CachedCityAnalyticsRow } from '../storage/db';
+import {
+  saveCachedCities,
+  saveCompletedBlocksForCity,
+  type CachedCityAnalyticsRow,
+} from '../storage/db';
 import { useMobileStore } from '../store/useMobileStore';
 
 function normalizeName(name: string): string {
@@ -157,6 +162,17 @@ function toLatLngPolylines(acts: LocalActivity[]): [number, number][][] {
     .map((a) => a.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]));
 }
 
+function blockCentroidKey(ring: [number, number][]): string {
+  let sumLng = 0;
+  let sumLat = 0;
+  const n = Math.max(1, ring.length - 1);
+  for (let i = 0; i < n; i++) {
+    sumLng += ring[i][0];
+    sumLat += ring[i][1];
+  }
+  return `${Math.round((sumLat / n) * 1e4)},${Math.round((sumLng / n) * 1e4)}`;
+}
+
 async function computeCityCoverageChunked(
   geometry: any,
   bbox: [number, number, number, number],
@@ -165,6 +181,9 @@ async function computeCityCoverageChunked(
   const [w, s, e, n] = bbox;
   const chunks = splitBboxIntoRoadChunks([s, w, n, e], geometry, 4);
   const acc = createDivisionCoverageAccumulator(geometry, grid, 24, false, 24_000, false);
+  const completedBlockRings: [number, number][][] = [];
+  const seenBlockKeys = new Set<string>();
+  const MAX_CITY_BLOCKS = 2_500;
   let loadedCount = 0;
   const slicedChunks = chunks.slice(0, 16);
   for (let i = 0; i < slicedChunks.length; i++) {
@@ -187,6 +206,17 @@ async function computeCityCoverageChunked(
     const json = (await res.json()) as { elements?: any[] };
     if (json.elements && json.elements.length > 0) {
       acc.addRoadData(json, slicedChunks.length - i);
+      if (completedBlockRings.length < MAX_CITY_BLOCKS) {
+        const chunkBlocks = extractCompletedBlocksFromRoadData(json.elements, grid, 24);
+        for (const ring of chunkBlocks) {
+          if (completedBlockRings.length >= MAX_CITY_BLOCKS) break;
+          const k = blockCentroidKey(ring);
+          if (!seenBlockKeys.has(k)) {
+            seenBlockKeys.add(k);
+            completedBlockRings.push(ring);
+          }
+        }
+      }
       loadedCount += 1;
     }
   }
@@ -194,7 +224,10 @@ async function computeCityCoverageChunked(
   if (loadedCount === 0 || (slicedChunks.length >= 4 && loadedCount < slicedChunks.length * 0.75)) {
     return null;
   }
-  return acc.getResult();
+  return {
+    ...acc.getResult(),
+    completedBlockRings,
+  };
 }
 
 let inFlightDiscovery: Promise<CachedCityAnalyticsRow[]> | null = null;
@@ -259,6 +292,9 @@ export function runBackgroundCityDiscovery(
             discoveredByName.set(normKey, row);
 
             await saveCachedCities([row]).catch(() => {});
+            await saveCompletedBlocksForCity(row.divisionId, result.completedBlockRings).catch(
+              () => {},
+            );
             useMobileStore.getState().setCityCoverageSync({
               completedCount: discoveredByName.size,
             });

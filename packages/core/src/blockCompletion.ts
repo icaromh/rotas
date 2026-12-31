@@ -1,3 +1,4 @@
+import { isSegmentCompleted, type ActivitySegmentGrid } from './coverageMatcher';
 import { haversineMeters } from './routeTimeline';
 
 const METERS_PER_DEG_LAT = 111_320;
@@ -183,9 +184,22 @@ export function findCompletedBlocks(
     }
   }
 
-  const uncompletedEdges = Array.from(edgesMap.values()).filter(
-    (e) => !completedSegmentKeys.has(e.edgeKey),
-  );
+  // Index uncompleted edges into a ~220m 2D spatial grid so interior-street checks run in O(1)
+  // per candidate block instead of O(CompletedFaces * UncompletedEdges) on dense city chunks.
+  const UNCOMPLETED_CELL_DEG = 0.002;
+  const uncompletedGrid = new Map<string, RoadEdgeInfo[]>();
+  for (const e of edgesMap.values()) {
+    if (completedSegmentKeys.has(e.edgeKey)) continue;
+    const midLat = (e.uLat + e.vLat) * 0.5;
+    const midLng = (e.uLng + e.vLng) * 0.5;
+    const ck = `${Math.floor(midLat / UNCOMPLETED_CELL_DEG)},${Math.floor(midLng / UNCOMPLETED_CELL_DEG)}`;
+    let bucket = uncompletedGrid.get(ck);
+    if (!bucket) {
+      bucket = [];
+      uncompletedGrid.set(ck, bucket);
+    }
+    bucket.push(e);
+  }
 
   const visited = new Uint8Array(halfEdges.length);
   const completedBlocks: GeoJSON.Feature<GeoJSON.Polygon>[] = [];
@@ -269,14 +283,25 @@ export function findCompletedBlocks(
     }
 
     let hasUncompletedInterior = false;
-    for (const ue of uncompletedEdges) {
-      if (boundaryEdgeKeys.has(ue.edgeKey)) continue;
-      const midLat = (ue.uLat + ue.vLat) * 0.5;
-      const midLng = (ue.uLng + ue.vLng) * 0.5;
-      if (midLat < minLat || midLat > maxLat || midLng < minLng || midLng > maxLng) continue;
-      if (pointInRing(midLat, midLng, ringPts)) {
-        hasUncompletedInterior = true;
-        break;
+    const minCellLat = Math.floor(minLat / UNCOMPLETED_CELL_DEG);
+    const maxCellLat = Math.floor(maxLat / UNCOMPLETED_CELL_DEG);
+    const minCellLng = Math.floor(minLng / UNCOMPLETED_CELL_DEG);
+    const maxCellLng = Math.floor(maxLng / UNCOMPLETED_CELL_DEG);
+
+    outer: for (let cy = minCellLat; cy <= maxCellLat; cy++) {
+      for (let cx = minCellLng; cx <= maxCellLng; cx++) {
+        const bucket = uncompletedGrid.get(`${cy},${cx}`);
+        if (!bucket) continue;
+        for (const ue of bucket) {
+          const midLat = (ue.uLat + ue.vLat) * 0.5;
+          const midLng = (ue.uLng + ue.vLng) * 0.5;
+          if (midLat < minLat || midLat > maxLat || midLng < minLng || midLng > maxLng) continue;
+          if (boundaryEdgeKeys.has(ue.edgeKey)) continue;
+          if (pointInRing(midLat, midLng, ringPts)) {
+            hasUncompletedInterior = true;
+            break outer;
+          }
+        }
       }
     }
 
@@ -296,4 +321,62 @@ export function findCompletedBlocks(
   }
 
   return completedBlocks;
+}
+
+/**
+ * Convenience pipeline for background city coverage: matches each road segment in `elements`
+ * against `activityGrid` (using the exact same `isSegmentCompleted` matcher as coverage),
+ * runs `findCompletedBlocks`, and returns compact `[lng, lat][]` polygon rings.
+ * Raw road segments are never retained after extraction.
+ */
+export function extractCompletedBlocksFromRoadData(
+  elements: any[],
+  activityGrid: ActivitySegmentGrid,
+  toleranceMeters = 24,
+): [number, number][][] {
+  if (!Array.isArray(elements) || elements.length === 0 || activityGrid.segmentCount === 0) {
+    return [];
+  }
+
+  const nodes = new Map<number, { lat: number; lon: number }>();
+  for (const el of elements) {
+    if (el?.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
+      nodes.set(el.id, { lat: el.lat, lon: el.lon });
+    }
+  }
+
+  const completedSegmentKeys = new Set<string>();
+  for (const el of elements) {
+    if (el?.type !== 'way' || !Array.isArray(el.nodes) || el.nodes.length < 2) continue;
+    for (let i = 0; i < el.nodes.length - 1; i++) {
+      const posU = nodes.get(el.nodes[i]);
+      const posV = nodes.get(el.nodes[i + 1]);
+      if (!posU || !posV) continue;
+
+      const ku = quantizeKey(posU.lat, posU.lon);
+      const kv = quantizeKey(posV.lat, posV.lon);
+      if (ku === kv) continue;
+
+      const edgeKey = makeUndirectedEdgeKey(ku, kv);
+      if (completedSegmentKeys.has(edgeKey)) continue;
+
+      if (
+        isSegmentCompleted(posU.lat, posU.lon, posV.lat, posV.lon, activityGrid, toleranceMeters)
+      ) {
+        completedSegmentKeys.add(edgeKey);
+      }
+    }
+  }
+
+  if (completedSegmentKeys.size < 3) return [];
+
+  const features = findCompletedBlocks(elements, completedSegmentKeys);
+  const rings: [number, number][][] = [];
+  for (const feat of features) {
+    const ring = feat.geometry?.coordinates?.[0];
+    if (Array.isArray(ring) && ring.length >= 4) {
+      rings.push(ring as [number, number][]);
+    }
+  }
+  return rings;
 }

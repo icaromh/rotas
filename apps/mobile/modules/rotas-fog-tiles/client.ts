@@ -59,6 +59,7 @@ export interface RotasFogTilesNativeModule {
     completedBlocks: number[][][],
   ): Promise<string>;
   setClearCompletedBlocks(enabled: boolean): Promise<string>;
+  setCompletedBlocks?(blocks: number[][][]): Promise<string>;
   setCityStreets?(covered: number[][][], uncovered: number[][][]): Promise<string>;
   clearCityStreets?(): Promise<void>;
   getDebugStats(): Promise<FogDebugStats>;
@@ -185,6 +186,12 @@ export function createRotasFogTilesClient(nativeModule: RotasFogTilesNativeModul
     return url || null;
   }
 
+  async function setFogCompletedBlocks(blocks: number[][][]): Promise<string | null> {
+    if (!nativeModule?.setCompletedBlocks) return null;
+    const url = await nativeModule.setCompletedBlocks(blocks);
+    return url || null;
+  }
+
   async function setCityStreetsTiles(
     covered: number[][][],
     uncovered: number[][][],
@@ -230,6 +237,7 @@ export function createRotasFogTilesClient(nativeModule: RotasFogTilesNativeModul
     setFogActivities,
     setFogLiveState,
     setFogClearCompletedBlocks,
+    setFogCompletedBlocks,
     setCityStreetsTiles,
     clearCityStreetsTiles,
     getFogDebugStats,

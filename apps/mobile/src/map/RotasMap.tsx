@@ -37,10 +37,12 @@ import {
   isNativeFogTilesAvailable,
   setFogActivities,
   setFogClearCompletedBlocks,
+  setFogCompletedBlocks,
   setFogLiveState,
   setTrackTileStyle,
   subscribeTileServerRestarted,
 } from '../../modules/rotas-fog-tiles';
+import { loadAllCompletedBlocks } from '../storage/db';
 import { useMobileStore } from '../store/useMobileStore';
 import type { DailyCatSpawn } from '../utils/catEncounters';
 import {
@@ -356,6 +358,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
     );
     const mapTheme = useMobileStore((s) => s.mapTheme);
     const clearCompletedBlocks = useMobileStore((s) => s.clearCompletedBlocks);
+    const citySyncVersion = useMobileStore((s) => s.citySyncVersion);
     const showActivityTracks = useMobileStore((s) => s.showActivityTracks);
     const stravaColor = useMobileStore((s) => s.stravaColor);
     const stravaOpacity = useMobileStore((s) => s.stravaOpacity);
@@ -498,7 +501,11 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
         if (cancelled) return;
 
         if (fogEnabled) {
-          const fogUrl = (await setFogClearCompletedBlocks(clearCompletedBlocks)) ?? actUrl;
+          const blocks = clearCompletedBlocks ? await loadAllCompletedBlocks().catch(() => []) : [];
+          if (cancelled) return;
+          const blocksUrl = (await setFogCompletedBlocks(blocks)) ?? actUrl;
+          if (cancelled) return;
+          const fogUrl = (await setFogClearCompletedBlocks(clearCompletedBlocks)) ?? blocksUrl;
           if (!cancelled) {
             updateFogSource(fogUrl);
           }
@@ -522,6 +529,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
       showActivityTracks,
       isAnalyticsMode,
       clearCompletedBlocks,
+      citySyncVersion,
       stravaColor,
       stravaOpacity,
       updateFogSource,

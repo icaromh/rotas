@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { findCompletedBlocks } from '../src/utils/blockCompletion';
+import {
+  buildActivitySegmentGrid,
+  extractCompletedBlocksFromRoadData,
+  findCompletedBlocks,
+} from '@rotas/core';
 
 function quantize(lat: number, lng: number): string {
   return `${Math.round(lat * 1e5)},${Math.round(lng * 1e5)}`;
@@ -111,5 +115,38 @@ describe('blockCompletion', () => {
 
     const blocks = findCompletedBlocks(elements, completed);
     expect(blocks).toHaveLength(0);
+  });
+
+  it('extractCompletedBlocksFromRoadData matches GPS tracks directly against road graph and rejects blocks with unwalked interior streets (Issue #77)', () => {
+    const outerElements = [
+      { type: 'node', id: 1, lat: 41.39, lon: 2.17 },
+      { type: 'node', id: 2, lat: 41.39, lon: 2.1712 },
+      { type: 'node', id: 3, lat: 41.3909, lon: 2.1712 },
+      { type: 'node', id: 4, lat: 41.3909, lon: 2.17 },
+      { type: 'way', id: 10, nodes: [1, 2, 3, 4, 1] },
+    ];
+
+    const grid = buildActivitySegmentGrid([
+      [
+        [41.39, 2.17],
+        [41.39, 2.1712],
+        [41.3909, 2.1712],
+        [41.3909, 2.17],
+        [41.39, 2.17],
+      ],
+    ]);
+
+    const rings = extractCompletedBlocksFromRoadData(outerElements, grid, 24);
+    expect(rings).toHaveLength(1);
+    expect(rings[0].length).toBeGreaterThanOrEqual(4);
+
+    const withInteriorAlley = [
+      ...outerElements,
+      { type: 'node', id: 5, lat: 41.39045, lon: 2.17 },
+      { type: 'node', id: 6, lat: 41.39045, lon: 2.1712 },
+      { type: 'way', id: 11, nodes: [5, 6] },
+    ];
+    const ringsWithAlley = extractCompletedBlocksFromRoadData(withInteriorAlley, grid, 24);
+    expect(ringsWithAlley).toHaveLength(0);
   });
 });
