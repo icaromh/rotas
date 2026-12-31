@@ -64,6 +64,8 @@ export interface RotasFogTilesNativeModule {
   clearCityStreets?(): Promise<void>;
   getDebugStats(): Promise<FogDebugStats>;
   searchPlaces?(query: string, biasLat: number, biasLng: number): Promise<NativePlaceResult[]>;
+  canShareToInstagramStories?(): Promise<boolean>;
+  shareToInstagramStories?(fileUri: string, asSticker: boolean): Promise<boolean>;
   addListener?(
     eventName: 'onTileServerRestarted',
     listener: (event: TileServerRestartEvent) => void,
@@ -225,6 +227,27 @@ export function createRotasFogTilesClient(nativeModule: RotasFogTilesNativeModul
     }
   }
 
+  async function canShareToInstagramStoriesNative(): Promise<boolean> {
+    if (!nativeModule?.canShareToInstagramStories) return false;
+    try {
+      return Boolean(await nativeModule.canShareToInstagramStories());
+    } catch {
+      return false;
+    }
+  }
+
+  async function shareToInstagramStoriesNative(
+    fileUri: string,
+    asSticker: boolean,
+  ): Promise<boolean> {
+    if (!nativeModule?.shareToInstagramStories) return false;
+    try {
+      return Boolean(await nativeModule.shareToInstagramStories(fileUri, asSticker));
+    } catch {
+      return false;
+    }
+  }
+
   return {
     isNativeFogTilesAvailable: nativeModule != null,
     resetFogActivitiesSyncCache,
@@ -242,5 +265,7 @@ export function createRotasFogTilesClient(nativeModule: RotasFogTilesNativeModul
     clearCityStreetsTiles,
     getFogDebugStats,
     searchPlacesNative,
+    canShareToInstagramStoriesNative,
+    shareToInstagramStoriesNative,
   };
 }

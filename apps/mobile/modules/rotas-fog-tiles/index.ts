@@ -31,4 +31,6 @@ export const {
   clearCityStreetsTiles,
   getFogDebugStats,
   searchPlacesNative,
+  canShareToInstagramStoriesNative,
+  shareToInstagramStoriesNative,
 } = client;

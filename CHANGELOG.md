@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [2.65.0] - 2026-12-31
+
+### Added
+
+- **Instagram Stories & Activity Share Cards (`apps/mobile/src/components/ActivityShareModal.tsx`, `apps/mobile/src/utils/activityShareGeometry.ts`, `apps/mobile/src/utils/instagramShare.ts`, `apps/mobile/src/components/CityShareModal.tsx`, `apps/mobile/src/components/SyncSummaryModal.tsx`, `apps/mobile/src/components/LibrarySheet.tsx`, `apps/mobile/modules/rotas-fog-tiles/`, `tests/activityShareGeometry.test.ts`)**:
+  - Added 9:16 Cartógrafo de Bolso **Activity Share Cards** (`ActivityShareModal`) with Skia route projection (`projectActivityShareArtwork`), start/end markers, tabular discovery stats (`+X.XX km` new streets, city `%` delta, total distance, Explorer Level), Cappuccino/Limoncello discovery stamp badges, and `rotas.cc` watermark.
+  - Added **Share story** entry points in `SyncSummaryModal` (post-recording, GPX import, and Strava webhook sync) and `LibrarySheet` (any past recorded or imported activity).
+  - Added **Transparent Sticker** mode to both `ActivityShareModal` and `CityShareModal` (alongside **Paper atlas** and **Dark field**) for overlaying transparent PNGs onto photos in Instagram Stories.
+  - Added direct native `instagram-stories://share` handoff via `UIPasteboard` (`com.instagram.sharedSticker.backgroundImage` / `stickerImage`) with `LSApplicationQueriesSchemes` (`instagram-stories`) and automatic fallback to the native iOS Share Sheet (`expo-sharing`).
+  - Localized all new share card strings across `en-US`, `pt-BR`, and `es-ES` in both `packages/core/src/locales/` and `src/i18n/locales/`, and added unit tests in `tests/activityShareGeometry.test.ts`.
+
 ## [2.64.1] - 2026-12-31
 
 ### Fixed

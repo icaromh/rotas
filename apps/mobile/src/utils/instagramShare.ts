@@ -1,0 +1,37 @@
+import { Linking, Platform } from 'react-native';
+import {
+  canShareToInstagramStoriesNative,
+  shareToInstagramStoriesNative,
+} from '../../modules/rotas-fog-tiles';
+
+const INSTAGRAM_STORIES_URL = 'instagram-stories://share';
+
+/**
+ * Checks whether Instagram is installed and can accept a direct
+ * `instagram-stories://share` handoff on this device.
+ */
+export async function isInstagramStoriesAvailable(): Promise<boolean> {
+  if (Platform.OS !== 'ios') return false;
+  const nativeOk = await canShareToInstagramStoriesNative();
+  if (nativeOk) return true;
+  try {
+    return await Linking.canOpenURL(INSTAGRAM_STORIES_URL);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Hands off a rendered PNG share card directly to Instagram Stories via the
+ * official iOS UIPasteboard + `instagram-stories://share` URL scheme.
+ *
+ * Returns `true` when Instagram opened successfully, or `false` so callers can
+ * cleanly fall back to the native iOS Share Sheet (`expo-sharing`).
+ */
+export async function openInInstagramStories(
+  fileUri: string,
+  options: { asSticker?: boolean } = {},
+): Promise<boolean> {
+  if (Platform.OS !== 'ios') return false;
+  return shareToInstagramStoriesNative(fileUri, Boolean(options.asSticker));
+}

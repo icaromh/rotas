@@ -2035,5 +2035,48 @@ public class RotasFogTilesModule: Module {
         promise.resolve(results)
       }
     }
+
+    AsyncFunction("canShareToInstagramStories") { (promise: Promise) in
+      DispatchQueue.main.async {
+        guard let url = URL(string: "instagram-stories://share") else {
+          promise.resolve(false)
+          return
+        }
+        promise.resolve(UIApplication.shared.canOpenURL(url))
+      }
+    }
+
+    AsyncFunction("shareToInstagramStories") { (fileUri: String, asSticker: Bool, promise: Promise) in
+      let fileURL: URL
+      if fileUri.hasPrefix("file://"), let parsed = URL(string: fileUri) {
+        fileURL = parsed
+      } else {
+        fileURL = URL(fileURLWithPath: fileUri)
+      }
+      guard let pngData = try? Data(contentsOf: fileURL), !pngData.isEmpty else {
+        promise.resolve(false)
+        return
+      }
+      DispatchQueue.main.async {
+        let sourceApp = Bundle.main.bundleIdentifier ?? "com.icaromh.rotas"
+        guard let shareURL = URL(string: "instagram-stories://share?source_application=\(sourceApp)"),
+              UIApplication.shared.canOpenURL(shareURL)
+        else {
+          promise.resolve(false)
+          return
+        }
+        let pasteboardKey = asSticker
+          ? "com.instagram.sharedSticker.stickerImage"
+          : "com.instagram.sharedSticker.backgroundImage"
+        let pasteboardItems: [[String: Any]] = [[pasteboardKey: pngData]]
+        let pasteboardOptions: [UIPasteboard.OptionsKey: Any] = [
+          .expirationDate: Date().addingTimeInterval(300)
+        ]
+        UIPasteboard.general.setItems(pasteboardItems, options: pasteboardOptions)
+        UIApplication.shared.open(shareURL, options: [:]) { success in
+          promise.resolve(success)
+        }
+      }
+    }
   }
 }

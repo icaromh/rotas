@@ -505,7 +505,8 @@
     "deleteActivityTitle": "Excluir atividade?",
     "deleteActivityConfirm": "Remover \"{{name}}\" deste dispositivo e da sua conta na nuvem?",
     "activityDeleted": "Atividade excluída.",
-    "showMore": "Mostrar mais ({{count}} restantes)"
+    "showMore": "Mostrar mais ({{count}} restantes)",
+    "shareStory": "Compartilhar"
   },
   "progress": {
     "citiesTab": "Cidades",
@@ -626,6 +627,7 @@
     "badgesUnlocked": "Novas conquistas desbloqueadas",
     "catsFound": "Gatinhos encontrados!",
     "viewProgress": "Ver progresso",
+    "shareStory": "Compartilhar story",
     "done": "Concluir"
   },
   "quests": {
@@ -716,13 +718,27 @@
   },
   "shareCard": {
     "title": "Compartilhar cidade",
+    "activityTitle": "Compartilhar atividade",
     "themePaper": "Atlas claro",
     "themeDark": "Campo escuro",
+    "themeSticker": "Adesivo",
+    "stickerHint": "PNG transparente para sobrepor em fotos nos Stories",
     "streetsExplored": "Ruas exploradas",
+    "distanceLabel": "Distância",
+    "newStreetsLabel": "Ruas novas",
     "tagline": "Cada rua descoberta",
     "shareButton": "Compartilhar nos Stories",
+    "shareInstagram": "Compartilhar nos Stories do Instagram",
+    "moreOptions": "Mais opções de envio",
     "dialogTitle": "Progresso em {{city}}",
+    "activityDialogTitle": "{{title}} no Rotas",
     "unavailable": "Compartilhamento não disponível neste dispositivo.",
-    "error": "Não foi possível gerar a imagem."
+    "error": "Não foi possível gerar a imagem.",
+    "sport": {
+      "walk": "Caminhada",
+      "run": "Corrida",
+      "bike": "Pedal",
+      "activity": "Atividade"
+    }
   }
 }
