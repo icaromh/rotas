@@ -127,7 +127,11 @@ export async function handleCoverageRequest(
            subtype = excluded.subtype,
            total_meters = excluded.total_meters,
            covered_meters = excluded.covered_meters,
-           updated_at = datetime('now')`,
+           updated_at = datetime('now')
+         WHERE user_division_progress.division_name != excluded.division_name
+            OR user_division_progress.subtype != excluded.subtype
+            OR user_division_progress.total_meters != excluded.total_meters
+            OR user_division_progress.covered_meters != excluded.covered_meters`,
       );
       await db.batch(
         valid.map((v) =>

@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [2.67.0] - 2026-12-31
+
+### Changed
+
+- **Stage 1 Worker & D1 Scalability Optimizations (`worker/polyline.ts`, `worker/activities.ts`, `worker/strava.ts`, `worker/coverage.ts`, `worker/planner.ts`, `worker/auth.ts`, `migrations/0007_activities_sync_index.sql`, `tests/workerOptimizations.test.ts`, #81)**:
+  - Added compact `poly5:` Google Encoded Polyline storage codec (`worker/polyline.ts`) for `activities.coordinates_json`, shrinking new D1 activity rows by 5–8× while remaining 100% backward-compatible with legacy JSON coordinate rows across `/api/activities`, `/api/activities/batch`, and `/api/plan`.
+  - Eliminated redundant D1 writes on unchanged rows via conditional `ON CONFLICT DO UPDATE ... WHERE` guards in `/api/activities` and `/api/coverage`, and switched historical `/api/strava/backfill` to `ON CONFLICT DO NOTHING` (preserving higher-resolution webhook GPS streams and cutting backfill re-sync writes to zero).
+  - Added covering composite D1 indexes (`idx_activities_user_started` and `idx_activities_user_created` in `migrations/0007_activities_sync_index.sql`) plus incremental delta manifest support (`GET /api/activities?ids_only=1&since=<iso>` with `serverTime`).
+  - Added a bounded 30-second in-isolate session cache in `worker/auth.ts` (invalidated on `/api/auth/logout`) to avoid repeated `sessions JOIN users` D1 reads during bursty batch syncs.
+
 ## [2.66.0] - 2026-12-31
 
 ### Added

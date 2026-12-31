@@ -1,4 +1,5 @@
 import { getAuthenticatedUser } from './auth';
+import { decodeStoredCoordinates, encodeStoredCoordinates } from './polyline';
 
 export interface StoredActivityPayload {
   id: string;
@@ -48,7 +49,7 @@ function parseActivityRows(
   const activities: StoredActivityPayload[] = [];
   for (const row of results || []) {
     try {
-      const coordinates = JSON.parse(row.coordinates_json) as [number, number][];
+      const coordinates = decodeStoredCoordinates(row.coordinates_json);
       if (!Array.isArray(coordinates) || coordinates.length < 2) continue;
       activities.push({
         id: row.id,
@@ -115,15 +116,38 @@ export async function handleActivitiesRequest(
   if (request.method === 'GET') {
     const url = new URL(request.url);
 
-    // Lightweight manifest: GET /api/activities?ids_only=1 (zero coordinates_json, <15ms even for 10k rows)
+    // Lightweight manifest: GET /api/activities?ids_only=1 (zero coordinates_json, index-only scan)
+    // Optional incremental delta: &since=<ISO timestamp> reads only newly created rows
     if (url.searchParams.get('ids_only') === '1' || url.searchParams.get('ids_only') === 'true') {
+      const sinceParam = url.searchParams.get('since')?.trim();
+      const serverTime = new Date().toISOString();
+      if (sinceParam) {
+        const parsedSince = Date.parse(sinceParam);
+        if (Number.isFinite(parsedSince)) {
+          // SQLite datetime('now') stores 'YYYY-MM-DD HH:MM:SS' in UTC
+          const sqliteSince = new Date(parsedSince).toISOString().slice(0, 19).replace('T', ' ');
+          const { results } = await db
+            .prepare(
+              `SELECT id FROM activities
+               WHERE user_id = ? AND created_at >= ?
+               ORDER BY created_at DESC, id DESC`,
+            )
+            .bind(user.id, sqliteSince)
+            .all<{ id: string }>();
+          return Response.json({
+            ids: (results || []).map((r) => r.id),
+            since: sinceParam,
+            serverTime,
+          });
+        }
+      }
       const { results } = await db
         .prepare(
           `SELECT id FROM activities WHERE user_id = ? ORDER BY started_at DESC, created_at DESC`,
         )
         .bind(user.id)
         .all<{ id: string }>();
-      return Response.json({ ids: (results || []).map((r) => r.id) });
+      return Response.json({ ids: (results || []).map((r) => r.id), serverTime });
     }
 
     // Optional pagination: GET /api/activities?limit=50&offset=0
@@ -211,7 +235,11 @@ export async function handleActivitiesRequest(
          min_lat = excluded.min_lat,
          max_lat = excluded.max_lat,
          min_lng = excluded.min_lng,
-         max_lng = excluded.max_lng`,
+         max_lng = excluded.max_lng
+       WHERE activities.name != excluded.name
+          OR activities.sport != excluded.sport
+          OR COALESCE(activities.started_at, '') != COALESCE(excluded.started_at, '')
+          OR activities.coordinates_json != excluded.coordinates_json`,
     );
 
     for (let i = 0; i < valid.length; i += BATCH_SIZE) {
@@ -225,7 +253,7 @@ export async function handleActivitiesRequest(
             a.name,
             a.sport,
             a.startedAt ?? null,
-            JSON.stringify(a.coordinates),
+            encodeStoredCoordinates(a.coordinates),
             bb?.minLat ?? null,
             bb?.maxLat ?? null,
             bb?.minLng ?? null,

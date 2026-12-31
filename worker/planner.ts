@@ -1,6 +1,7 @@
 import { getAuthenticatedUser } from './auth';
 import { handleOverpassRequest, isAllowedOrigin } from './overpass';
 import { handleRoadsRequest } from './overture';
+import { decodeStoredCoordinates } from './polyline';
 import { MAX_PLAN_DISTANCE_KM, solvePlanRequest } from '../src/workers/optimizer.worker';
 
 export interface LatLng {
@@ -344,7 +345,7 @@ async function loadUserActivityPaths(
   for (const row of results) {
     if (remaining < 2) break;
     try {
-      const coords = JSON.parse(row.coordinates_json) as [number, number][];
+      const coords = decodeStoredCoordinates(row.coordinates_json);
       if (!Array.isArray(coords) || coords.length < 2) continue;
       const runs = clipPathToBbox(coords, bboxArr, remaining);
       for (const run of runs) {

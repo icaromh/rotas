@@ -1,5 +1,7 @@
 const SESSION_COOKIE_NAME = 'rotas_session';
 const SESSION_TTL_DAYS = 30;
+const SESSION_CACHE_TTL_MS = 30_000;
+const SESSION_CACHE_MAX_ENTRIES = 500;
 const PBKDF2_ITERATIONS = 100_000;
 const DUMMY_SALT_HEX = '0123456789abcdef0123456789abcdef';
 const MAX_EMAIL_LEN = 254;
@@ -9,6 +11,22 @@ export interface AuthUser {
   id: string;
   email: string;
   name: string;
+}
+
+const sessionCache = new Map<string, { user: AuthUser; cacheExpiresAt: number }>();
+
+export function clearSessionCacheForTests(): void {
+  sessionCache.clear();
+}
+
+function setCachedSession(tokenHash: string, user: AuthUser, sessionExpiresAtMs: number): void {
+  const cacheExpiresAt = Math.min(Date.now() + SESSION_CACHE_TTL_MS, sessionExpiresAtMs);
+  if (cacheExpiresAt <= Date.now()) return;
+  if (sessionCache.size >= SESSION_CACHE_MAX_ENTRIES) {
+    const oldestKey = sessionCache.keys().next().value;
+    if (oldestKey !== undefined) sessionCache.delete(oldestKey);
+  }
+  sessionCache.set(tokenHash, { user, cacheExpiresAt });
 }
 
 function toHex(bytes: Uint8Array): string {
@@ -109,6 +127,14 @@ export async function getAuthenticatedUser(
   if (!token) return null;
 
   const tokenHash = await sha256Hex(token);
+  const cached = sessionCache.get(tokenHash);
+  if (cached) {
+    if (cached.cacheExpiresAt > Date.now()) {
+      return cached.user;
+    }
+    sessionCache.delete(tokenHash);
+  }
+
   const row = await db
     .prepare(
       `SELECT u.id, u.email, u.name, s.expires_at
@@ -120,12 +146,15 @@ export async function getAuthenticatedUser(
     .first<{ id: string; email: string; name: string; expires_at: string }>();
 
   if (!row) return null;
-  if (new Date(row.expires_at).getTime() <= Date.now()) {
+  const expiresAtMs = new Date(row.expires_at).getTime();
+  if (expiresAtMs <= Date.now()) {
     await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
     return null;
   }
 
-  return { id: row.id, email: row.email, name: row.name };
+  const user: AuthUser = { id: row.id, email: row.email, name: row.name };
+  setCachedSession(tokenHash, user, expiresAtMs);
+  return user;
 }
 
 async function createSession(
@@ -160,6 +189,7 @@ export async function handleAuthRequest(
     const token = extractSessionToken(request);
     if (token) {
       const tokenHash = await sha256Hex(token);
+      sessionCache.delete(tokenHash);
       await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
     }
     return Response.json(

@@ -1,4 +1,7 @@
 import { getAuthenticatedUser } from './auth';
+import { decodePolyline, encodeStoredCoordinates, wrapRawPolyline } from './polyline';
+
+export { decodePolyline };
 
 export interface StravaEnv {
   DB: D1Database;
@@ -35,40 +38,6 @@ function timingSafeEqual(a: string, b: string): boolean {
     diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
   return diff === 0;
-}
-
-export function decodePolyline(encoded: string): [number, number][] {
-  const coords: [number, number][] = [];
-  let index = 0;
-  let lat = 0;
-  let lng = 0;
-
-  while (index < encoded.length) {
-    let shift = 0;
-    let result = 0;
-    let byte: number;
-    do {
-      byte = encoded.charCodeAt(index++) - 63;
-      result |= (byte & 0x1f) << shift;
-      shift += 5;
-    } while (byte >= 0x20 && index < encoded.length);
-    const dlat = result & 1 ? ~(result >> 1) : result >> 1;
-    lat += dlat;
-
-    shift = 0;
-    result = 0;
-    do {
-      byte = encoded.charCodeAt(index++) - 63;
-      result |= (byte & 0x1f) << shift;
-      shift += 5;
-    } while (byte >= 0x20 && index < encoded.length);
-    const dlng = result & 1 ? ~(result >> 1) : result >> 1;
-    lng += dlng;
-
-    // GeoJSON [lng, lat]
-    coords.push([lng / 1e5, lat / 1e5]);
-  }
-  return coords;
 }
 
 export function mapStravaSport(sportType?: string | null): 'bike' | 'run' | 'walk' {
@@ -250,7 +219,7 @@ export async function processStravaWebhookEvent(
       name,
       sport,
       startedAt,
-      JSON.stringify(coordinates),
+      encodeStoredCoordinates(coordinates),
       bbox?.minLat ?? null,
       bbox?.maxLat ?? null,
       bbox?.minLng ?? null,
@@ -571,22 +540,14 @@ export async function handleStravaAuthRequest(
         env.DB.prepare(
           `INSERT INTO activities (id, user_id, name, sport, started_at, coordinates_json, min_lat, max_lat, min_lng, max_lng)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(user_id, id) DO UPDATE SET
-             name = excluded.name,
-             sport = excluded.sport,
-             started_at = excluded.started_at,
-             coordinates_json = excluded.coordinates_json,
-             min_lat = excluded.min_lat,
-             max_lat = excluded.max_lat,
-             min_lng = excluded.min_lng,
-             max_lng = excluded.max_lng`,
+           ON CONFLICT(user_id, id) DO NOTHING`,
         ).bind(
           activityId,
           user.id,
           name,
           sport,
           startedAt,
-          JSON.stringify(coordinates),
+          wrapRawPolyline(poly),
           bbox?.minLat ?? null,
           bbox?.maxLat ?? null,
           bbox?.minLng ?? null,
