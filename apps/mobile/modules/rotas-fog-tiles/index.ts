@@ -33,4 +33,5 @@ export const {
   searchPlacesNative,
   canShareToInstagramStoriesNative,
   shareToInstagramStoriesNative,
+  saveImageToPhotosNative,
 } = client;

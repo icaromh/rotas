@@ -66,6 +66,7 @@ export interface RotasFogTilesNativeModule {
   searchPlaces?(query: string, biasLat: number, biasLng: number): Promise<NativePlaceResult[]>;
   canShareToInstagramStories?(): Promise<boolean>;
   shareToInstagramStories?(fileUri: string, asSticker: boolean): Promise<boolean>;
+  saveImageToPhotos?(fileUri: string): Promise<'saved' | 'denied' | 'error'>;
   addListener?(
     eventName: 'onTileServerRestarted',
     listener: (event: TileServerRestartEvent) => void,
@@ -248,6 +249,17 @@ export function createRotasFogTilesClient(nativeModule: RotasFogTilesNativeModul
     }
   }
 
+  async function saveImageToPhotosNative(
+    fileUri: string,
+  ): Promise<'saved' | 'denied' | 'error' | null> {
+    if (!nativeModule?.saveImageToPhotos) return null;
+    try {
+      return await nativeModule.saveImageToPhotos(fileUri);
+    } catch {
+      return 'error';
+    }
+  }
+
   return {
     isNativeFogTilesAvailable: nativeModule != null,
     resetFogActivitiesSyncCache,
@@ -267,5 +279,6 @@ export function createRotasFogTilesClient(nativeModule: RotasFogTilesNativeModul
     searchPlacesNative,
     canShareToInstagramStoriesNative,
     shareToInstagramStoriesNative,
+    saveImageToPhotosNative,
   };
 }
