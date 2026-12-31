@@ -232,12 +232,57 @@ describe('Web Progress map & cloud-merge regressions', () => {
     expect(km).toBeLessThan(1.0);
   });
 
-  it('Analytics.tsx does not render aggregate KPI cards or fitBounds across all worldwide activities', () => {
+  it('Analytics.tsx uses 24m tolerance, remainingChunks distribution, uncapped polylines, and no worldwide fitBounds', () => {
     const src = readFileSync(resolve(__dirname, '../src/pages/Analytics.tsx'), 'utf8');
     expect(src).not.toContain("t('coverage.completedCitiesLabel')");
     expect(src).not.toContain("t('coverage.totalCoverageLabel')");
     expect(src).not.toContain('for (const f of stravaPaths.features)');
     expect(src).toContain('mergeCloudWithLocalCities');
     expect(src).toContain('pickInitialFocusTarget');
+    expect(src).toContain('accumulator.addRoadData(results[j], remainingChunks)');
+    expect(src).toContain('uncoveredPolylines');
+    expect(src).toContain('fetchRoadChunkWithRetry');
+  });
+
+  it('preserves coveredPolylines and uncoveredPolylines across cloud merges and deduplication', () => {
+    const localRows: AnalyzedCityRecord[] = [
+      {
+        divisionId: 'relation/347950',
+        divisionName: 'Barcelona',
+        subtype: 'city',
+        sport: 'bike',
+        country: 'ES',
+        totalMeters: 1_200_000,
+        coveredMeters: 240_000,
+        geometry: BARCELONA_POLY,
+        coveredPolylines: [
+          [
+            [2.168, 41.387],
+            [2.169, 41.388],
+          ],
+        ],
+        uncoveredPolylines: [
+          [
+            [2.155, 41.435],
+            [2.16, 41.44],
+          ],
+        ],
+      },
+    ];
+    const cloudRows: DivisionProgress[] = [
+      {
+        divisionId: 'overture-bcn',
+        divisionName: 'Barcelona',
+        subtype: 'city',
+        sport: 'all',
+        totalMeters: 1_200_000,
+        coveredMeters: 245_000,
+      },
+    ];
+
+    const merged = mergeCloudWithLocalCities(cloudRows, localRows);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].coveredPolylines).toHaveLength(1);
+    expect(merged[0].uncoveredPolylines).toHaveLength(1);
   });
 });

@@ -7,6 +7,8 @@ export interface AnalyzedCityRecord extends DivisionProgress {
   bbox?: BboxTuple;
   coveredSegments?: [[number, number], [number, number]][];
   uncoveredSegments?: [[number, number], [number, number]][];
+  coveredPolylines?: [number, number][][];
+  uncoveredPolylines?: [number, number][][];
 }
 
 export type InitialFocusResult =
@@ -30,6 +32,9 @@ export function normalizeCityKey(nameOrId: string): string {
 function rowRichnessScore(row: AnalyzedCityRecord): number {
   return (
     (row.geometry ? 100_000 : 0) +
+    ((row.coveredPolylines?.length || 0) > 0 || (row.uncoveredPolylines?.length || 0) > 0
+      ? 75_000
+      : 0) +
     ((row.coveredSegments?.length || 0) > 0 ? 50_000 : 0) +
     ((row.uncoveredSegments?.length || 0) > 0 ? 25_000 : 0) +
     (row.country ? 5_000 : 0) +
@@ -70,6 +75,14 @@ export function dedupeAnalyzedCities<T extends AnalyzedCityRecord>(rows: T[]): T
         (primary.uncoveredSegments?.length || 0) > 0
           ? primary.uncoveredSegments
           : secondary.uncoveredSegments,
+      coveredPolylines:
+        (primary.coveredPolylines?.length || 0) > 0
+          ? primary.coveredPolylines
+          : secondary.coveredPolylines,
+      uncoveredPolylines:
+        (primary.uncoveredPolylines?.length || 0) > 0
+          ? primary.uncoveredPolylines
+          : secondary.uncoveredPolylines,
     });
   }
   return Array.from(map.values());
@@ -121,6 +134,8 @@ export function mergeCloudWithLocalCities<T extends AnalyzedCityRecord>(
       geometry: cached?.geometry,
       coveredSegments: cached?.coveredSegments,
       uncoveredSegments: cached?.uncoveredSegments,
+      coveredPolylines: cached?.coveredPolylines,
+      uncoveredPolylines: cached?.uncoveredPolylines,
     } as T;
   });
 

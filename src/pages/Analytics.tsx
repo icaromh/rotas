@@ -471,9 +471,10 @@ export const Analytics: React.FC = () => {
       const selected = sportCities.find(
         (it) => normalizeCityKey(it.divisionName || it.divisionId) === selectedId,
       );
-      const toFC = (segs?: [[number, number], [number, number]][]): GeoJSON.FeatureCollection => ({
-        type: 'FeatureCollection',
-        features: (segs || []).map(([a, b]) => ({
+      const segmentsToFeatures = (
+        segs?: [[number, number], [number, number]][],
+      ): GeoJSON.Feature[] =>
+        (segs || []).map(([a, b]) => ({
           type: 'Feature',
           properties: {},
           geometry: {
@@ -483,20 +484,44 @@ export const Analytics: React.FC = () => {
               [b[1], b[0]],
             ],
           },
-        })),
-      });
+        }));
 
-      // Always keep completed (emerald) streets visible for all cached cities, plus remaining (gray) streets for the clicked/selected city
-      const allCovered: [[number, number], [number, number]][] = [];
+      const polylinesToFeatures = (lines?: [number, number][][]): GeoJSON.Feature[] =>
+        (lines || []).map((coords) => ({
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'LineString',
+            coordinates: coords,
+          },
+        }));
+
+      // Always keep completed (emerald) streets visible for all cached cities (preferring uncapped polylines)
+      const coveredFeatures: GeoJSON.Feature[] = [];
       for (const city of sportCities) {
-        if (city.coveredSegments?.length) {
-          for (const seg of city.coveredSegments) allCovered.push(seg);
+        if (city.coveredPolylines?.length) {
+          for (const f of polylinesToFeatures(city.coveredPolylines)) coveredFeatures.push(f);
+        } else if (city.coveredSegments?.length) {
+          for (const f of segmentsToFeatures(city.coveredSegments)) coveredFeatures.push(f);
         }
       }
 
-      covSrc?.setData(allCovered.length > 0 ? toFC(allCovered) : EMPTY_FC);
+      // Render 100% of remaining (gray) streets for the clicked/selected city via uncapped polylines
+      const uncoveredFeatures: GeoJSON.Feature[] = selected?.uncoveredPolylines?.length
+        ? polylinesToFeatures(selected.uncoveredPolylines)
+        : selected?.uncoveredSegments?.length
+          ? segmentsToFeatures(selected.uncoveredSegments)
+          : [];
+
+      covSrc?.setData(
+        coveredFeatures.length > 0
+          ? { type: 'FeatureCollection', features: coveredFeatures }
+          : EMPTY_FC,
+      );
       uncovSrc?.setData(
-        selected?.uncoveredSegments?.length ? toFC(selected.uncoveredSegments) : EMPTY_FC,
+        uncoveredFeatures.length > 0
+          ? { type: 'FeatureCollection', features: uncoveredFeatures }
+          : EMPTY_FC,
       );
     };
 
@@ -513,7 +538,14 @@ export const Analytics: React.FC = () => {
     void saveCachedCityAnalytics(merged).catch(() => {});
     try {
       const serializable = merged.map(
-        ({ geometry: _g, coveredSegments: _c, uncoveredSegments: _u, ...rest }) => rest,
+        ({
+          geometry: _g,
+          coveredSegments: _c,
+          uncoveredSegments: _u,
+          coveredPolylines: _cp,
+          uncoveredPolylines: _up,
+          ...rest
+        }) => rest,
       );
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(serializable));
     } catch {
@@ -521,6 +553,24 @@ export const Analytics: React.FC = () => {
     }
     return merged;
   }, []);
+
+  const fetchRoadChunkWithRetry = async (
+    chunk: [number, number, number, number],
+    mode: 'bike' | 'walk',
+  ) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const data = await fetchRoadNetworkBbox(chunk, mode, 'any', 'overture');
+        if (data?.elements?.length) return data;
+      } catch {
+        // retry once on transient network / worker error
+      }
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+    }
+    return { elements: [] };
+  };
 
   const analyzeCity = async (
     city: DiscoveredCity,
@@ -531,18 +581,23 @@ export const Analytics: React.FC = () => {
     const chunks = splitBboxIntoRoadChunks(city.bbox, city.geometry, 4);
     if (chunks.length === 0) return null;
 
-    const accumulator = createDivisionCoverageAccumulator(city.geometry, activityGrid, 15);
+    // Match mobile parity: 24 m GPS tolerance, evenly distributed segment cap, AND 100% uncapped polylines
+    const accumulator = createDivisionCoverageAccumulator(
+      city.geometry,
+      activityGrid,
+      24,
+      true,
+      24_000,
+      true,
+    );
     let completedChunks = 0;
 
     for (let i = 0; i < chunks.length; i += ROAD_CHUNK_CONCURRENCY) {
       const batch = chunks.slice(i, i + ROAD_CHUNK_CONCURRENCY);
-      const results = await Promise.all(
-        batch.map((chunk) =>
-          fetchRoadNetworkBbox(chunk, mode, 'any', 'overture').catch(() => ({ elements: [] })),
-        ),
-      );
-      for (const roadData of results) {
-        accumulator.addRoadData(roadData);
+      const results = await Promise.all(batch.map((chunk) => fetchRoadChunkWithRetry(chunk, mode)));
+      for (let j = 0; j < results.length; j++) {
+        const remainingChunks = chunks.length - (i + j);
+        accumulator.addRoadData(results[j], remainingChunks);
       }
       completedChunks += batch.length;
       onChunkProgress(completedChunks, chunks.length);
@@ -563,6 +618,8 @@ export const Analytics: React.FC = () => {
       bbox: city.bbox,
       coveredSegments: res.coveredSegments,
       uncoveredSegments: res.uncoveredSegments,
+      coveredPolylines: res.coveredPolylines,
+      uncoveredPolylines: res.uncoveredPolylines,
     };
   };
 
@@ -650,8 +707,15 @@ export const Analytics: React.FC = () => {
           );
           await saveCloudCoverage(
             computed.map(
-              ({ geometry: _g, bbox: _b, coveredSegments: _c, uncoveredSegments: _u, ...rest }) =>
-                rest,
+              ({
+                geometry: _g,
+                bbox: _b,
+                coveredSegments: _c,
+                uncoveredSegments: _u,
+                coveredPolylines: _cp,
+                uncoveredPolylines: _up,
+                ...rest
+              }) => rest,
             ),
           ).catch(() => {});
         }
@@ -750,8 +814,8 @@ export const Analytics: React.FC = () => {
       );
     }
 
-    // If this city was loaded from saved cache without geometry/streets, fetch them on demand
-    if (!item.geometry || (!item.coveredSegments?.length && !item.uncoveredSegments?.length)) {
+    // If this city was loaded from saved cache without geometry or uncapped polylines, fetch them on demand
+    if (!item.geometry || (!item.coveredPolylines?.length && !item.uncoveredPolylines?.length)) {
       void hydrateCityOnDemand(item);
     }
   };

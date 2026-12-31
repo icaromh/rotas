@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [2.64.1] - 2026-12-31
+
+### Fixed
+
+- **Web Progress Northern Barcelona / Large-City Street Cutoff Parity (`src/pages/Analytics.tsx`, `src/utils/webAnalyticsHelpers.ts`, `tests/webAnalyticsProgress.test.ts`)**:
+  - Enabled uncapped `coveredPolylines` / `uncoveredPolylines` rendering (`collectPolylines = true`) in Web Progress so 100% of streets across large cities (including northern Barcelona districts like Horta and Nou Barris) render without hitting the 24,000-segment cutoff.
+  - Matched mobile's `24 m` GPS matching tolerance (fixing dashed gaps on wide avenues), passed `remainingChunks` to `accumulator.addRoadData` to distribute segment caps evenly across chunks, added road-chunk retry with backoff (`fetchRoadChunkWithRetry`), and auto-rehydrated legacy cached cities lacking polylines on focus.
+
+### Added
+
+- **Cross-Platform Parity Ledger (`docs/CROSS_PLATFORM_PARITY_LEDGER.md`)**:
+  - Documented the complete inventory of iOS features, bug fixes, and scale guardrails across Fog of War, Progress, Planner, Gamification, and Sync with live status tracking for **iOS → Web → Android**.
+
 ## [2.64.0] - 2026-12-31
 
 ### Added
