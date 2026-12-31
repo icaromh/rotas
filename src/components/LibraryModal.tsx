@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { encodeRoute, haversineMeters, type LocalActivity } from '@rotas/core';
 import { useAppStore } from '../store/useAppStore';
-import { fetchCloudActivities } from '../api/auth';
+import { fetchCloudActivities, resetCloudActivitiesCache } from '../api/auth';
 import { deleteStoredActivity, loadStoredActivities } from '../utils/activityStorage';
 import { downloadGpx, exportRecordedGpx } from '../utils/gpxExport';
 import {
@@ -117,6 +117,7 @@ export const LibraryModal: React.FC<Props> = ({ onClose, initialTab = 'saved' })
     setActivities((prev) => prev.filter((a) => a.id !== act.id));
     await deleteStoredActivity(act.id).catch(() => {});
     if (user) {
+      resetCloudActivitiesCache();
       await fetch(`/api/activities?id=${encodeURIComponent(act.id)}`, {
         method: 'DELETE',
         credentials: 'include',

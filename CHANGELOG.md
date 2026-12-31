@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [2.68.3] - 2026-12-31
+
+### Performance
+
+- **Incremental `&since=` Activity Delta Sync on Mobile & Web (`apps/mobile/src/api/client.ts`, `src/api/auth.ts`, `src/components/LibraryModal.tsx`, `tests/webActivitiesBatch.test.ts`, `tests/oomGuardrails.test.ts`)**:
+  - Updated Mobile `refreshAndCacheActivities()` to persist `lastCloudSyncServerTime` and pass `&since=` (with a 5-second overlap window for SQLite second-granularity timestamps) to `GET /api/activities?ids_only=1`, cutting routine app-open D1 manifest scans from all user activities down to only newly created rows.
+  - Added an in-session activity cache + incremental `&since=` delta sync to Web `fetchCloudActivities()` (automatically invalidated on login, register, logout, clear, and single-activity delete) so switching views/modals avoids re-downloading the entire activity library.
+
 ## [2.68.2] - 2026-12-31
 
 ### Fixed

@@ -106,7 +106,8 @@ describe('Mobile OOM & Large-Scale Memory Guardrails', () => {
 
     const fnBody = authSrc.slice(fnStart, fnEnd);
     expect(fnBody).toContain('/api/activities?ids_only=1');
-    expect(fnBody).toContain('/api/activities/batch');
+    expect(fnBody).toContain('&since=');
+    expect(authSrc).toContain('/api/activities/batch');
     expect(fnBody).not.toMatch(/fetch\(\s*['"`]\/api\/activities['"`]/);
   });
 });

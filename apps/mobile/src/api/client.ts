@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import type { BboxTuple, LocalActivity } from '@rotas/core';
 import { API_BASE } from './config';
 import {
+  loadAllPrefs,
   loadLocalActivities,
   loadPendingActivities,
   markActivitiesSynced,
@@ -133,15 +134,30 @@ export async function logoutMobile(): Promise<void> {
   await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
   await setAuthToken(null);
   await setCachedUser(null);
+  await savePref('lastCloudSyncServerTime', '').catch(() => {});
 }
 
 const DOWNLOAD_BATCH_SIZE = 40;
+const DELTA_SYNC_OVERLAP_MS = 5_000;
 
-export async function fetchCloudActivityIds(): Promise<string[]> {
-  const res = await apiFetch('/api/activities?ids_only=1');
+export async function fetchCloudActivityManifest(
+  since?: string,
+): Promise<{ ids: string[]; serverTime?: string }> {
+  const qs = since
+    ? `/api/activities?ids_only=1&since=${encodeURIComponent(since)}`
+    : '/api/activities?ids_only=1';
+  const res = await apiFetch(qs);
   if (!res.ok) throw new Error('Failed to load cloud activity manifest.');
-  const data = (await res.json()) as { ids?: string[] };
-  return Array.isArray(data.ids) ? data.ids : [];
+  const data = (await res.json()) as { ids?: string[]; serverTime?: string };
+  return {
+    ids: Array.isArray(data.ids) ? data.ids : [],
+    serverTime: typeof data.serverTime === 'string' ? data.serverTime : undefined,
+  };
+}
+
+export async function fetchCloudActivityIds(since?: string): Promise<string[]> {
+  const manifest = await fetchCloudActivityManifest(since);
+  return manifest.ids;
 }
 
 export async function fetchCloudActivitiesBatch(ids: string[]): Promise<LocalActivity[]> {
@@ -215,16 +231,32 @@ export async function syncPendingActivitiesToCloud(): Promise<{
   }
 }
 
-export async function refreshAndCacheActivities(): Promise<LocalActivity[]> {
+export async function refreshAndCacheActivities(options?: {
+  forceFull?: boolean;
+}): Promise<LocalActivity[]> {
   await syncPendingActivitiesToCloud();
   const local = await loadLocalActivities();
   const localIds = new Set(local.map((a) => a.id));
 
-  // Lightweight delta check: only download activities missing from local SQLite, in safe 40-item batches
-  const cloudIds = await fetchCloudActivityIds();
-  const missingIds = cloudIds.filter((id) => !localIds.has(id));
+  // Incremental delta sync: when local SQLite already has cached activities and a server
+  // cursor, pass &since= (with a 5s overlap for SQLite second-granularity timestamps) so D1
+  // scans only newly created rows instead of the entire user manifest on every app open.
+  let sinceCursor: string | undefined;
+  if (!options?.forceFull && local.length > 0) {
+    const prefs = await loadAllPrefs().catch(() => ({}) as Record<string, string>);
+    const savedServerTime = prefs.lastCloudSyncServerTime;
+    const parsedMs = savedServerTime ? Date.parse(savedServerTime) : NaN;
+    if (Number.isFinite(parsedMs)) {
+      sinceCursor = new Date(Math.max(0, parsedMs - DELTA_SYNC_OVERLAP_MS)).toISOString();
+    }
+  }
+
+  const manifest = await fetchCloudActivityManifest(sinceCursor);
+  const missingIds = manifest.ids.filter((id) => !localIds.has(id));
+  const nextServerTime = manifest.serverTime || new Date().toISOString();
 
   if (missingIds.length === 0) {
+    await savePref('lastCloudSyncServerTime', nextServerTime).catch(() => {});
     await savePref('lastCloudSyncAt', new Date().toISOString()).catch(() => {});
     return local;
   }
@@ -237,6 +269,7 @@ export async function refreshAndCacheActivities(): Promise<LocalActivity[]> {
     }
   }
 
+  await savePref('lastCloudSyncServerTime', nextServerTime).catch(() => {});
   await savePref('lastCloudSyncAt', new Date().toISOString()).catch(() => {});
   return loadLocalActivities();
 }

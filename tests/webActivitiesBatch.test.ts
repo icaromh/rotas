@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { fetchCloudActivities } from '../src/api/auth';
+import { fetchCloudActivities, resetCloudActivitiesCache } from '../src/api/auth';
 import type { LocalActivity } from '../src/utils/activityParser';
 
 function makeActivity(id: string): LocalActivity {
@@ -24,6 +24,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 describe('fetchCloudActivities (batched web sync)', () => {
   afterEach(() => {
+    resetCloudActivitiesCache();
     vi.restoreAllMocks();
   });
 
@@ -121,5 +122,59 @@ describe('fetchCloudActivities (batched web sync)', () => {
       .mockResolvedValueOnce(jsonResponse({ ids: ['a1', 'a2'] }))
       .mockResolvedValueOnce(jsonResponse({ error: 'Batch failed' }, 503));
     await expect(fetchCloudActivities()).rejects.toThrow('Batch failed');
+  });
+
+  it('uses incremental &since= delta manifest on subsequent calls and downloads only new activities', async () => {
+    const requestedUrls: string[] = [];
+    const batchRequests: string[][] = [];
+    let manifestCall = 0;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      requestedUrls.push(url);
+
+      if (url.startsWith('/api/activities?ids_only=1')) {
+        manifestCall += 1;
+        if (manifestCall === 1) {
+          return jsonResponse({
+            ids: ['act-1', 'act-2'],
+            serverTime: '2026-12-31T12:00:00.000Z',
+          });
+        }
+        if (manifestCall === 2) {
+          return jsonResponse({
+            ids: ['act-2'],
+            serverTime: '2026-12-31T12:05:00.000Z',
+          });
+        }
+        return jsonResponse({
+          ids: ['act-3'],
+          serverTime: '2026-12-31T12:10:00.000Z',
+        });
+      }
+
+      if (url === '/api/activities/batch') {
+        const payload = JSON.parse(String(init?.body)) as { ids: string[] };
+        batchRequests.push(payload.ids);
+        return jsonResponse({ activities: payload.ids.map(makeActivity) });
+      }
+
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const first = await fetchCloudActivities();
+    expect(first.map((a) => a.id)).toEqual(['act-1', 'act-2']);
+    expect(requestedUrls[0]).toBe('/api/activities?ids_only=1');
+    expect(batchRequests).toEqual([['act-1', 'act-2']]);
+
+    const second = await fetchCloudActivities();
+    expect(second.map((a) => a.id)).toEqual(['act-1', 'act-2']);
+    expect(requestedUrls[2]).toContain('&since=');
+    expect(decodeURIComponent(requestedUrls[2])).toContain('2026-12-31T11:59:55.000Z');
+    expect(batchRequests).toHaveLength(1);
+
+    const third = await fetchCloudActivities();
+    expect(third.map((a) => a.id)).toEqual(['act-3', 'act-1', 'act-2']);
+    expect(batchRequests).toEqual([['act-1', 'act-2'], ['act-3']]);
   });
 });

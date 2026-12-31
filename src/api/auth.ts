@@ -34,6 +34,7 @@ export async function loginUser(email: string, password: string): Promise<AuthUs
     throw new Error(await parseErrorMessage(res, 'Login failed.'));
   }
   const data = (await res.json()) as { user: AuthUser };
+  resetCloudActivitiesCache();
   return data.user;
 }
 
@@ -52,10 +53,12 @@ export async function registerUser(
     throw new Error(await parseErrorMessage(res, 'Registration failed.'));
   }
   const data = (await res.json()) as { user: AuthUser };
+  resetCloudActivitiesCache();
   return data.user;
 }
 
 export async function logoutUser(): Promise<void> {
+  resetCloudActivitiesCache();
   await fetch('/api/auth/logout', {
     method: 'POST',
     credentials: 'include',
@@ -64,16 +67,18 @@ export async function logoutUser(): Promise<void> {
 
 const DOWNLOAD_BATCH_SIZE = 40;
 const DOWNLOAD_BATCH_CONCURRENCY = 3;
+const DELTA_SYNC_OVERLAP_MS = 5_000;
 
-export async function fetchCloudActivities(): Promise<LocalActivity[]> {
-  const manifestRes = await fetch('/api/activities?ids_only=1', { credentials: 'include' });
-  if (!manifestRes.ok) {
-    throw new Error(await parseErrorMessage(manifestRes, 'Failed to load activities.'));
-  }
-  const manifest = (await manifestRes.json()) as { ids?: string[] };
-  const ids = Array.isArray(manifest.ids) ? manifest.ids : [];
+let cachedCloudActivities: LocalActivity[] | null = null;
+let cachedCloudServerTime: string | null = null;
+
+export function resetCloudActivitiesCache(): void {
+  cachedCloudActivities = null;
+  cachedCloudServerTime = null;
+}
+
+async function fetchActivitiesInBatches(ids: string[]): Promise<LocalActivity[]> {
   if (ids.length === 0) return [];
-
   const chunks: string[][] = [];
   for (let i = 0; i < ids.length; i += DOWNLOAD_BATCH_SIZE) {
     chunks.push(ids.slice(i, i + DOWNLOAD_BATCH_SIZE));
@@ -103,8 +108,55 @@ export async function fetchCloudActivities(): Promise<LocalActivity[]> {
 
   const workerCount = Math.min(DOWNLOAD_BATCH_CONCURRENCY, chunks.length);
   await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
-
   return batchResults.flat();
+}
+
+export async function fetchCloudActivities(options?: {
+  forceFull?: boolean;
+}): Promise<LocalActivity[]> {
+  const canUseDelta =
+    !options?.forceFull && cachedCloudActivities !== null && cachedCloudServerTime !== null;
+
+  let manifestUrl = '/api/activities?ids_only=1';
+  if (canUseDelta && cachedCloudServerTime) {
+    const parsedMs = Date.parse(cachedCloudServerTime);
+    if (Number.isFinite(parsedMs)) {
+      const sinceIso = new Date(Math.max(0, parsedMs - DELTA_SYNC_OVERLAP_MS)).toISOString();
+      manifestUrl = `/api/activities?ids_only=1&since=${encodeURIComponent(sinceIso)}`;
+    }
+  }
+
+  const manifestRes = await fetch(manifestUrl, { credentials: 'include' });
+  if (!manifestRes.ok) {
+    throw new Error(await parseErrorMessage(manifestRes, 'Failed to load activities.'));
+  }
+  const manifest = (await manifestRes.json()) as { ids?: string[]; serverTime?: string };
+  const ids = Array.isArray(manifest.ids) ? manifest.ids : [];
+  const nextServerTime =
+    typeof manifest.serverTime === 'string' ? manifest.serverTime : new Date().toISOString();
+
+  if (canUseDelta && cachedCloudActivities !== null) {
+    const existingIds = new Set(cachedCloudActivities.map((a) => a.id));
+    const missingIds = ids.filter((id) => !existingIds.has(id));
+    cachedCloudServerTime = nextServerTime;
+    if (missingIds.length === 0) {
+      return cachedCloudActivities;
+    }
+    const added = await fetchActivitiesInBatches(missingIds);
+    cachedCloudActivities = [...added, ...cachedCloudActivities];
+    return cachedCloudActivities;
+  }
+
+  if (ids.length === 0) {
+    cachedCloudActivities = [];
+    cachedCloudServerTime = nextServerTime;
+    return [];
+  }
+
+  const allActivities = await fetchActivitiesInBatches(ids);
+  cachedCloudActivities = allActivities;
+  cachedCloudServerTime = nextServerTime;
+  return allActivities;
 }
 
 const UPLOAD_CHUNK_SIZE = 50;
@@ -130,6 +182,7 @@ export async function uploadCloudActivities(activities: LocalActivity[]): Promis
 }
 
 export async function clearCloudActivities(): Promise<void> {
+  resetCloudActivitiesCache();
   const res = await fetch('/api/activities', {
     method: 'DELETE',
     credentials: 'include',
