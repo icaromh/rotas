@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [2.63.0] - 2026-12-31
+
+### Fixed & Changed
+
+- **Web Progress Map Zoom-Out & Disappearing Boundaries Fix + Mobile UI Parity (`src/pages/Analytics.tsx`, `src/utils/webAnalyticsHelpers.ts`, `tests/webAnalyticsProgress.test.ts`)**:
+  - Fixed a race condition where cloud coverage sync (`/api/coverage`) matched cached rows strictly by `${divisionId}:${sport}`, wiping out locally cached city polygons, country codes, and covered/uncovered street segments whenever mobile (`sport: 'all'`, Overture IDs) and web (`sport: 'bike'`, Overpass IDs) rows differed.
+  - Replaced the worldwide `fitBounds` across all synced activities with `pickInitialFocusTarget`, focusing once on the current/top city (or single most recent activity) and preventing late-arriving async loads from hijacking the camera after user selection.
+  - Brought Web Progress to visual and functional parity with Mobile Progress: removed the aggregate "Cities completed" and "Combined coverage" KPI number cards and oversized refresh button, and added the accessible **Cities | Recent** segmented tab switcher, **Current city** spotlight card (with **Share** and **Plan nearby** actions), horizontal **country filter chips** (filtering the list and focusing the map), and compact `% / km / A–Z` sort pill.
+  - Added automated regression tests in `tests/webAnalyticsProgress.test.ts`.
+
 ## [2.62.1] - 2026-12-31
 
 ### Fixed

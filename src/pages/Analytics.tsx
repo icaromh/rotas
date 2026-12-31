@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import * as maplibregl from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -16,6 +17,7 @@ import {
   computeUnifiedXp,
   groupCitiesByCountry,
   isValidCountryCode,
+  pointInGeometry,
   resolveLevelFromXp,
   type LocalActivity,
   type QuestItem,
@@ -57,8 +59,6 @@ import {
   extractActivityPolylines,
   sampleActivityPoints,
   splitBboxIntoRoadChunks,
-  type BboxTuple,
-  type PolygonGeometry,
 } from '../utils/divisionCoverage';
 import type { ActivityFeatureCollection } from '../utils/activityParser';
 import {
@@ -66,17 +66,35 @@ import {
   loadCachedCityAnalytics,
   saveCachedCityAnalytics,
 } from '../utils/activityStorage';
+import {
+  computeActivityDistanceKm,
+  dedupeAnalyzedCities,
+  mergeCloudWithLocalCities,
+  normalizeCityKey,
+  pickInitialFocusTarget,
+  type AnalyzedCityRecord,
+} from '../utils/webAnalyticsHelpers';
 
-interface AnalyzedCity extends DivisionProgress {
-  geometry?: PolygonGeometry;
-  bbox?: BboxTuple;
-  coveredSegments?: [[number, number], [number, number]][];
-  uncoveredSegments?: [[number, number], [number, number]][];
-}
+type AnalyzedCity = AnalyzedCityRecord;
+type SortMode = 'pct' | 'distance' | 'name';
 
 const LOCAL_STORAGE_KEY = 'rotas_city_progress_v2';
 const COMPLETED_THRESHOLD_PCT = 90;
 const ROAD_CHUNK_CONCURRENCY = 3;
+
+function formatActivityDate(iso: string, locale: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  try {
+    return d.toLocaleDateString(locale || 'en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
 
 function completionColor(pct: number): string {
   if (pct >= COMPLETED_THRESHOLD_PCT) return '#15803d'; // completed deep green
@@ -132,6 +150,7 @@ function featureCollectionToLocalActivities(fc: ActivityFeatureCollection | null
 
 export const Analytics: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
   const user = useAppStore((state) => state.user);
 
   const [stravaPaths, setStravaPaths] = useState<ActivityFeatureCollection | null>(null);
@@ -139,9 +158,10 @@ export const Analytics: React.FC = () => {
 
   const [items, setItems] = useState<AnalyzedCity[]>([]);
   const [hasLoadedSaved, setHasLoadedSaved] = useState(false);
+  const [activeTab, setActiveTab] = useState<'cities' | 'recent'>('cities');
+  const [selectedCountry, setSelectedCountry] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [filterMode, setFilterMode] = useState<'all' | 'completed'>('all');
-  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [sortMode, setSortMode] = useState<SortMode>('pct');
   const [mobileSheetState, setMobileSheetState] = useState<'peek' | 'half' | 'expanded'>('half');
   const [isScanning, setIsScanning] = useState(false);
   const [scanStatus, setScanStatus] = useState<string | null>(null);
@@ -157,7 +177,7 @@ export const Analytics: React.FC = () => {
   const mapInstance = useRef<maplibregl.Map | null>(null);
   const mapLoadedRef = useRef(false);
   const cityMarkersRef = useRef<maplibregl.Marker[]>([]);
-  const hasFittedActivitiesRef = useRef(false);
+  const hasAutoFocusedRef = useRef(false);
   const autoScanTriggeredRef = useRef(false);
   const hydratingCityRef = useRef<string | null>(null);
   const scanAbortRef = useRef<number>(0);
@@ -246,7 +266,9 @@ export const Analytics: React.FC = () => {
       map.on('click', 'analytics-cities-fill', (e) => {
         const key = e.features?.[0]?.properties?.key;
         if (typeof key !== 'string') return;
-        const found = sportCitiesRef.current.find((c) => `${c.divisionId}:${c.sport}` === key);
+        const found = sportCitiesRef.current.find(
+          (c) => normalizeCityKey(c.divisionName || c.divisionId) === key,
+        );
         if (found) {
           handleFocusCityRef.current(found);
         } else {
@@ -296,7 +318,7 @@ export const Analytics: React.FC = () => {
 
       // Immediately render offline cached polygons & street segments without waiting for network
       if (localRows.length > 0) {
-        setItems(localRows);
+        setItems(dedupeAnalyzedCities(localRows));
       }
 
       if (user && navigator.onLine !== false) {
@@ -304,23 +326,10 @@ export const Analytics: React.FC = () => {
           const rows = await fetchCloudCoverage();
           if (cancelled) return;
           const cityRows = rows.filter((r) => r.subtype === 'city');
-          const localByKey = new Map<string, AnalyzedCity>();
-          for (const lr of localRows) {
-            localByKey.set(`${lr.divisionId}:${lr.sport}`, lr);
-          }
-
           if (cityRows.length > 0) {
-            const merged = cityRows.map((r) => {
-              const cached = localByKey.get(`${r.divisionId}:${r.sport}`);
-              return {
-                ...r,
-                bbox: cached?.bbox,
-                geometry: cached?.geometry,
-                coveredSegments: cached?.coveredSegments,
-                uncoveredSegments: cached?.uncoveredSegments,
-              };
-            });
-            setItems(merged);
+            setItems((prev) =>
+              mergeCloudWithLocalCities(cityRows, prev.length > 0 ? prev : localRows),
+            );
           }
         } catch {
           // Offline or cloud fetch error: keep local IndexedDB cache
@@ -338,70 +347,52 @@ export const Analytics: React.FC = () => {
     };
   }, [user]);
 
-  // Unified city list (all walks + rides combined, deduplicated by divisionId)
-  const sportCities = useMemo(() => {
-    const byCity = new Map<string, AnalyzedCity>();
-    for (const it of items) {
-      if (it.subtype !== 'city') continue;
-      const existing = byCity.get(it.divisionId);
-      if (
-        !existing ||
-        (it.geometry && !existing.geometry) ||
-        it.coveredMeters > existing.coveredMeters
-      ) {
-        byCity.set(it.divisionId, it);
-      }
-    }
-    return Array.from(byCity.values());
-  }, [items]);
+  // Unified city list (all walks + rides combined, deduplicated by normalized city name while preserving geometry & segments)
+  const sportCities = useMemo(() => dedupeAnalyzedCities(items), [items]);
 
-  const completedCities = useMemo(() => {
-    return sportCities.filter((it) => getCityPct(it) >= COMPLETED_THRESHOLD_PCT);
-  }, [sportCities]);
-
-  const displayedCities = useMemo(() => {
-    const base = filterMode === 'completed' ? completedCities : sportCities;
-    return [...base].sort((a, b) => {
-      const pctA = getCityPct(a);
-      const pctB = getCityPct(b);
-      if (pctA !== pctB) {
-        return sortOrder === 'desc' ? pctB - pctA : pctA - pctB;
-      }
+  const sortedCities = useMemo(() => {
+    return [...sportCities].sort((a, b) => {
+      if (sortMode === 'name') return a.divisionName.localeCompare(b.divisionName);
+      if (sortMode === 'distance') return b.coveredMeters - a.coveredMeters;
+      const pctDiff = getCityPct(b) - getCityPct(a);
+      if (pctDiff !== 0) return pctDiff;
       return b.coveredMeters - a.coveredMeters;
     });
-  }, [sportCities, completedCities, filterMode, sortOrder]);
+  }, [sportCities, sortMode]);
 
-  const summary = useMemo(() => {
-    let totalMeters = 0;
-    let coveredMeters = 0;
-    for (const item of sportCities) {
-      totalMeters += item.totalMeters;
-      coveredMeters += item.coveredMeters;
-    }
-    const pct = totalMeters > 0 ? (coveredMeters / totalMeters) * 100 : 0;
-    return {
-      totalCities: sportCities.length,
-      completedCount: completedCities.length,
-      totalKm: totalMeters / 1000,
-      coveredKm: coveredMeters / 1000,
-      pct,
-    };
-  }, [sportCities, completedCities]);
-
-  // Fit map bounds once when activities load (without rendering raw orange GPS paths on Analytics)
+  // Auto-focus ONCE on the user's current/top city (or single most recent activity) — never zoom out to the whole world
   useEffect(() => {
     const map = mapInstance.current;
-    if (!map || hasFittedActivitiesRef.current || !stravaPaths?.features?.length) return;
+    if (!map || hasAutoFocusedRef.current) return;
+
+    const target = pickInitialFocusTarget(sportCities, stravaPaths);
+    if (!target) return;
 
     const fit = () => {
-      if (hasFittedActivitiesRef.current) return;
-      const bounds = new maplibregl.LngLatBounds();
-      for (const f of stravaPaths.features) {
-        extendBoundsFromCoords(bounds, f?.geometry?.coordinates);
-      }
-      if (!bounds.isEmpty()) {
-        hasFittedActivitiesRef.current = true;
-        map.fitBounds(bounds, { padding: 40, maxZoom: 13, duration: 450 });
+      if (hasAutoFocusedRef.current) return;
+      if (target.type === 'geometry') {
+        const bounds = getGeometryBounds(target.geometry);
+        if (bounds) {
+          hasAutoFocusedRef.current = true;
+          map.fitBounds(bounds, { padding: 40, maxZoom: 13.5, duration: 450 });
+        }
+      } else if (target.type === 'bbox') {
+        const [minLat, minLng, maxLat, maxLng] = target.bbox;
+        hasAutoFocusedRef.current = true;
+        map.fitBounds(
+          [
+            [minLng, minLat],
+            [maxLng, maxLat],
+          ],
+          { padding: 40, maxZoom: 13.5, duration: 450 },
+        );
+      } else if (target.type === 'coords') {
+        const bounds = new maplibregl.LngLatBounds();
+        extendBoundsFromCoords(bounds, target.coords);
+        if (!bounds.isEmpty()) {
+          hasAutoFocusedRef.current = true;
+          map.fitBounds(bounds, { padding: 40, maxZoom: 13, duration: 450 });
+        }
       }
     };
 
@@ -410,7 +401,7 @@ export const Analytics: React.FC = () => {
     } else {
       map.once('load', fit);
     }
-  }, [stravaPaths]);
+  }, [sportCities, stravaPaths]);
 
   // Render city completion polygons + % badges on MapLibre
   useEffect(() => {
@@ -427,7 +418,7 @@ export const Analytics: React.FC = () => {
       for (const item of withGeom) {
         const pct = getCityPct(item);
         const color = completionColor(pct);
-        const key = `${item.divisionId}:${item.sport}`;
+        const key = normalizeCityKey(item.divisionName || item.divisionId);
         const isSelected = key === selectedId;
 
         features.push({
@@ -464,7 +455,7 @@ export const Analytics: React.FC = () => {
     }
   }, [sportCities, selectedId]);
 
-  // Render completed (emerald) vs remaining (red) street segments for the selected city
+  // Render completed (emerald) vs remaining (gray) street segments for the selected city
   useEffect(() => {
     const map = mapInstance.current;
     if (!map) return;
@@ -477,7 +468,9 @@ export const Analytics: React.FC = () => {
         | maplibregl.GeoJSONSource
         | undefined;
 
-      const selected = sportCities.find((it) => `${it.divisionId}:${it.sport}` === selectedId);
+      const selected = sportCities.find(
+        (it) => normalizeCityKey(it.divisionName || it.divisionId) === selectedId,
+      );
       const toFC = (segs?: [[number, number], [number, number]][]): GeoJSON.FeatureCollection => ({
         type: 'FeatureCollection',
         features: (segs || []).map(([a, b]) => ({
@@ -515,14 +508,7 @@ export const Analytics: React.FC = () => {
   }, [sportCities, selectedId]);
 
   const mergeAndPersist = useCallback((base: AnalyzedCity[], incoming: AnalyzedCity[]) => {
-    const mergedMap = new Map<string, AnalyzedCity>();
-    for (const existing of base) {
-      mergedMap.set(`${existing.divisionId}:${existing.sport}`, existing);
-    }
-    for (const next of incoming) {
-      mergedMap.set(`${next.divisionId}:${next.sport}`, next);
-    }
-    const merged = Array.from(mergedMap.values());
+    const merged = dedupeAnalyzedCities([...base, ...incoming]);
     // Persist full offline geometries & street segments in IndexedDB for instant offline loads
     void saveCachedCityAnalytics(merged).catch(() => {});
     try {
@@ -655,7 +641,7 @@ export const Analytics: React.FC = () => {
         // Select the city with the highest coverage percentage
         const top = [...computed].sort((a, b) => getCityPct(b) - getCityPct(a))[0];
         if (top) {
-          setSelectedId(`${top.divisionId}:${top.sport}`);
+          setSelectedId(normalizeCityKey(top.divisionName || top.divisionId));
         }
 
         if (user) {
@@ -696,11 +682,12 @@ export const Analytics: React.FC = () => {
   // Hydrate boundary polygon + gray remaining streets on demand when clicking a saved city
   const hydrateCityOnDemand = useCallback(
     async (item: AnalyzedCity) => {
-      if (isScanning || hydratingCityRef.current === item.divisionId) return;
+      const itemKey = normalizeCityKey(item.divisionName || item.divisionId);
+      if (isScanning || hydratingCityRef.current === itemKey) return;
       const polylines = extractActivityPolylines(stravaPaths);
       if (polylines.length === 0) return;
 
-      hydratingCityRef.current = item.divisionId;
+      hydratingCityRef.current = itemKey;
       setScanStatus(t('coverage.scanningCity', { current: 1, total: 1, name: item.divisionName }));
       try {
         const samplePts: [number, number][] = item.bbox
@@ -709,20 +696,25 @@ export const Analytics: React.FC = () => {
         const cities = await fetchCitiesForPoints(samplePts);
         const match =
           cities.find((c) => c.id === item.divisionId) ||
-          cities.find((c) => c.name.toLowerCase() === item.divisionName.toLowerCase());
+          cities.find((c) => normalizeCityKey(c.name) === itemKey);
         if (!match) return;
 
         const activityGrid = buildActivitySegmentGrid(polylines);
         const hydrated = await analyzeCity(match, activityGrid, 'bike', () => {});
         if (!hydrated) return;
 
-        setItems((prev) => mergeAndPersist(prev, [hydrated]));
-        setSelectedId(`${hydrated.divisionId}:${hydrated.sport}`);
+        const mergedEntry: AnalyzedCity = {
+          ...hydrated,
+          country: hydrated.country || item.country,
+        };
+        setItems((prev) => mergeAndPersist(prev, [mergedEntry]));
+        setSelectedId(normalizeCityKey(mergedEntry.divisionName || mergedEntry.divisionId));
 
         const map = mapInstance.current;
-        if (map && hydrated.geometry) {
-          const bounds = getGeometryBounds(hydrated.geometry);
+        if (map && mergedEntry.geometry) {
+          const bounds = getGeometryBounds(mergedEntry.geometry);
           if (bounds) {
+            hasAutoFocusedRef.current = true;
             map.fitBounds(bounds, { padding: 40, maxZoom: 14, duration: 450 });
           }
         }
@@ -737,7 +729,8 @@ export const Analytics: React.FC = () => {
   );
 
   const handleFocusCity = (item: AnalyzedCity) => {
-    setSelectedId(`${item.divisionId}:${item.sport}`);
+    hasAutoFocusedRef.current = true;
+    setSelectedId(normalizeCityKey(item.divisionName || item.divisionId));
     setMobileSheetState('peek');
     const map = mapInstance.current;
 
@@ -897,17 +890,90 @@ export const Analytics: React.FC = () => {
   const countryGroups = useMemo(
     () =>
       groupCitiesByCountry(
-        displayedCities,
+        sortedCities,
         (code) => formatCountryLabel(code, i18n.language || 'en-US'),
         countryCodeToFlag,
       ),
-    [displayedCities, i18n.language],
+    [sortedCities, i18n.language],
   );
 
+  const visibleCountryGroups = useMemo(() => {
+    if (!selectedCountry) return countryGroups;
+    return countryGroups.filter((g) => g.code === selectedCountry);
+  }, [countryGroups, selectedCountry]);
+
   const ungroupedCities = useMemo(
-    () => displayedCities.filter((c) => !isValidCountryCode(c.country)),
-    [displayedCities],
+    () => (selectedCountry ? [] : sortedCities.filter((c) => !isValidCountryCode(c.country))),
+    [sortedCities, selectedCountry],
   );
+
+  const recentActivities = useMemo(() => {
+    return [...localActivities]
+      .sort((a, b) => Date.parse(b.importedAt || '') - Date.parse(a.importedAt || ''))
+      .slice(0, 20)
+      .map((act) => ({
+        ...act,
+        distanceKm: computeActivityDistanceKm(act.coordinates),
+      }));
+  }, [localActivities]);
+
+  const currentCity = useMemo(() => {
+    if (sortedCities.length === 0) return null;
+    const latestCoord = recentActivities[0]?.coordinates?.[0];
+    if (latestCoord) {
+      const [lng, lat] = latestCoord;
+      const matched = sortedCities.find((c) => c.geometry && pointInGeometry(lat, lng, c.geometry));
+      if (matched) return matched;
+    }
+    return sortedCities[0];
+  }, [sortedCities, recentActivities]);
+
+  const cycleSort = () => {
+    setSortMode((m) => (m === 'pct' ? 'distance' : m === 'distance' ? 'name' : 'pct'));
+  };
+
+  const openShareForCity = (item: AnalyzedCity) => {
+    const code = item.country && isValidCountryCode(item.country) ? item.country : '';
+    setShareCity({
+      divisionName: item.divisionName,
+      countryFlag: code ? countryCodeToFlag(code) : '🌍',
+      countryName: code ? formatCountryLabel(code, i18n.language || 'en-US') : '',
+      coveredMeters: item.coveredMeters,
+      totalMeters: item.totalMeters,
+      explorerLevel: levelState.level,
+      geometry: item.geometry,
+      bbox: item.bbox,
+      coveredSegments: item.coveredSegments,
+      uncoveredSegments: item.uncoveredSegments,
+    });
+  };
+
+  const handleSelectCountry = (code: string | null) => {
+    const next = selectedCountry === code ? null : code;
+    setSelectedCountry(next);
+    if (!next) return;
+    const group = countryGroups.find((g) => g.code === next);
+    const firstCity = group?.cities.find((c) => c.geometry || c.bbox);
+    const map = mapInstance.current;
+    if (!firstCity || !map) return;
+
+    hasAutoFocusedRef.current = true;
+    if (firstCity.geometry) {
+      const bounds = getGeometryBounds(firstCity.geometry);
+      if (bounds) {
+        map.fitBounds(bounds, { padding: 40, maxZoom: 12.5, duration: 450 });
+      }
+    } else if (firstCity.bbox) {
+      const [minLat, minLng, maxLat, maxLng] = firstCity.bbox;
+      map.fitBounds(
+        [
+          [minLng, minLat],
+          [maxLng, maxLat],
+        ],
+        { padding: 40, maxZoom: 12.5, duration: 450 },
+      );
+    }
+  };
 
   useEffect(() => {
     sportCitiesRef.current = sportCities;
@@ -917,9 +983,8 @@ export const Analytics: React.FC = () => {
   const activityCount = stravaPaths?.features?.length ?? 0;
 
   const renderCityCard = (item: AnalyzedCity) => {
-    const key = `${item.divisionId}:${item.sport}`;
+    const key = normalizeCityKey(item.divisionName || item.divisionId);
     const pct = getCityPct(item);
-    const isCompleted = pct >= COMPLETED_THRESHOLD_PCT;
     const color = completionColor(pct);
     const isSelected = key === selectedId;
     return (
@@ -927,21 +992,14 @@ export const Analytics: React.FC = () => {
         key={key}
         type="button"
         onClick={() => handleFocusCity(item)}
-        className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer flex flex-col gap-2 ${
+        className={`text-left p-3 rounded-2xl border transition-all cursor-pointer flex flex-col gap-1.5 ${
           isSelected
             ? 'border-brand bg-brand-soft/60 shadow-xs'
             : 'border-border-subtle bg-surface hover:bg-surface-muted/60'
         }`}
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-sm font-bold text-ink truncate">{item.divisionName}</span>
-            {isCompleted && (
-              <span className="text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-brand-soft text-brand shrink-0">
-                {t('coverage.completedBadge')}
-              </span>
-            )}
-          </div>
+          <span className="text-sm font-bold text-ink truncate">{item.divisionName}</span>
           <div className="flex items-center gap-1.5 shrink-0">
             <span
               className="text-xs font-extrabold px-2 py-0.5 rounded-full text-white tabular-nums shrink-0"
@@ -955,37 +1013,13 @@ export const Analytics: React.FC = () => {
               aria-label={t('shareCard.title')}
               onClick={(e) => {
                 e.stopPropagation();
-                const code = item.country && isValidCountryCode(item.country) ? item.country : '';
-                setShareCity({
-                  divisionName: item.divisionName,
-                  countryFlag: code ? countryCodeToFlag(code) : '🌍',
-                  countryName: code ? formatCountryLabel(code, i18n.language || 'en-US') : '',
-                  coveredMeters: item.coveredMeters,
-                  totalMeters: item.totalMeters,
-                  explorerLevel: levelState.level,
-                  geometry: item.geometry,
-                  bbox: item.bbox,
-                  coveredSegments: item.coveredSegments,
-                  uncoveredSegments: item.uncoveredSegments,
-                });
+                openShareForCity(item);
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   e.stopPropagation();
-                  const code = item.country && isValidCountryCode(item.country) ? item.country : '';
-                  setShareCity({
-                    divisionName: item.divisionName,
-                    countryFlag: code ? countryCodeToFlag(code) : '🌍',
-                    countryName: code ? formatCountryLabel(code, i18n.language || 'en-US') : '',
-                    coveredMeters: item.coveredMeters,
-                    totalMeters: item.totalMeters,
-                    explorerLevel: levelState.level,
-                    geometry: item.geometry,
-                    bbox: item.bbox,
-                    coveredSegments: item.coveredSegments,
-                    uncoveredSegments: item.uncoveredSegments,
-                  });
+                  openShareForCity(item);
                 }
               }}
               className="w-7 h-7 rounded-full bg-surface-muted hover:bg-border-subtle text-ink flex items-center justify-center text-xs font-bold transition-colors"
@@ -994,14 +1028,6 @@ export const Analytics: React.FC = () => {
             </span>
           </div>
         </div>
-
-        <progress
-          className="city-progress-bar"
-          max={100}
-          value={Math.min(100, pct)}
-          aria-label={`${item.divisionName}: ${pct.toFixed(1)}%`}
-          style={{ '--progress-bar-fill': color } as React.CSSProperties}
-        />
 
         <div className="flex items-center justify-between text-[11px] text-ink-secondary tabular-nums">
           <span>
@@ -1020,6 +1046,14 @@ export const Analytics: React.FC = () => {
             </span>
           ) : null}
         </div>
+
+        <progress
+          className="city-progress-bar"
+          max={100}
+          value={Math.min(100, pct)}
+          aria-label={`${item.divisionName}: ${pct.toFixed(1)}%`}
+          style={{ '--progress-bar-fill': color } as React.CSSProperties}
+        />
       </button>
     );
   };
@@ -1061,33 +1095,29 @@ export const Analytics: React.FC = () => {
             <span className="w-10 h-1.5 rounded-full bg-border-subtle" />
           </button>
 
-          <div className="px-4 pt-1 pb-3 md:p-4 border-b border-border-subtle flex flex-col gap-2.5 md:gap-3 shrink-0 bg-canvas">
+          <div className="px-4 pt-1 pb-3 md:p-4 border-b border-border-subtle flex flex-col gap-2.5 shrink-0 bg-canvas">
             <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h1 className="text-base md:text-lg font-extrabold text-ink truncate">
-                  {t('coverage.title')}
-                </h1>
-                <p className="hidden md:block text-xs text-ink-secondary">
-                  {t('coverage.subtitle')}
-                </p>
-              </div>
+              <h1 className="text-base md:text-lg font-extrabold text-ink truncate">
+                {t('nav.analytics')}
+              </h1>
 
-              {/* Compact Mobile Refresh Button (saves vertical height) */}
-              {summary.totalCities > 0 && (
+              {sportCities.length > 0 && (
                 <button
                   type="button"
+                  id="analytics-scan-btn"
                   onClick={handleAnalyzeCities}
                   disabled={isScanning || activityCount === 0}
                   aria-label={t('coverage.refreshCitiesButton')}
-                  className="md:hidden min-h-[40px] px-3 rounded-full bg-brand-soft active:bg-brand/20 text-brand text-xs font-extrabold flex items-center gap-1.5 shrink-0 disabled:opacity-50 cursor-pointer"
+                  title={t('coverage.refreshCitiesButton')}
+                  className="h-8 px-2.5 rounded-full bg-surface-muted hover:bg-border-subtle/70 text-ink-secondary hover:text-ink text-xs font-semibold flex items-center gap-1.5 shrink-0 disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   <svg
-                    width="14"
-                    height="14"
+                    width="13"
+                    height="13"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth="2.5"
+                    strokeWidth="2.4"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     className={isScanning ? 'animate-spin' : ''}
@@ -1095,7 +1125,7 @@ export const Analytics: React.FC = () => {
                     <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
                     <path d="M21 3v5h-5" />
                   </svg>
-                  <span>
+                  <span className="hidden sm:inline">
                     {isScanning
                       ? t('coverage.scanning')
                       : t('coverage.refreshCitiesButton').split(' ')[0]}
@@ -1151,79 +1181,61 @@ export const Analytics: React.FC = () => {
               </div>
             </div>
 
-            {/* Compact Mobile Inline KPI Strip */}
-            {summary.totalCities > 0 && (
-              <div className="md:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-surface border border-border-subtle text-xs">
-                <div className="flex items-baseline gap-1">
-                  <span className="text-sm font-extrabold text-brand tabular-nums">
-                    {summary.completedCount}/{summary.totalCities}
-                  </span>
-                  <span className="text-[11px] font-semibold text-ink-secondary">
-                    {t('coverage.completedCitiesLabel')}
-                  </span>
-                </div>
-                <div className="flex items-baseline gap-1.5 tabular-nums">
-                  <span className="text-sm font-extrabold text-brand">
-                    {summary.pct.toFixed(1)}%
-                  </span>
-                  <span className="text-[11px] text-ink-secondary">
-                    ({summary.coveredKm.toFixed(0)}/{summary.totalKm.toFixed(0)} km)
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Desktop Full KPI Cards */}
-            {summary.totalCities > 0 && (
-              <div className="hidden md:grid grid-cols-2 gap-2">
-                <div className="p-3 rounded-2xl bg-surface border border-border-subtle flex flex-col gap-0.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-ink-secondary">
-                    {t('coverage.completedCitiesLabel')}
-                  </span>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-xl font-extrabold text-brand tabular-nums">
-                      {summary.completedCount}
-                    </span>
-                    <span className="text-xs font-semibold text-ink-tertiary tabular-nums">
-                      / {summary.totalCities}
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-ink-tertiary">
-                    {t('coverage.completedThresholdHint', { pct: COMPLETED_THRESHOLD_PCT })}
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-2xl bg-surface border border-border-subtle flex flex-col gap-0.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-ink-secondary">
-                    {t('coverage.totalCoverageLabel')}
-                  </span>
-                  <span className="text-xl font-extrabold text-brand tabular-nums">
-                    {summary.pct.toFixed(1)}%
-                  </span>
-                  <span className="text-[10px] font-medium text-ink-secondary tabular-nums truncate">
-                    {summary.coveredKm.toFixed(1)} / {summary.totalKm.toFixed(1)} km
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <Button
-              type="button"
-              id="analytics-scan-btn"
-              onClick={handleAnalyzeCities}
-              disabled={isScanning || activityCount === 0}
-              variant="primary"
-              size="md"
-              className={`${
-                summary.totalCities > 0 ? 'hidden md:flex' : 'flex'
-              } w-full justify-center text-xs md:text-sm`}
+            {/* Cities | Recent segmented tab switcher (mobile feature parity) */}
+            <div
+              role="tablist"
+              aria-label={t('nav.analytics')}
+              className="grid grid-cols-2 p-1 rounded-full bg-surface-muted border border-border-subtle gap-1"
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  setActiveTab((prev) => (prev === 'cities' ? 'recent' : 'cities'));
+                }
+              }}
             >
-              {isScanning
-                ? t('coverage.scanning')
-                : summary.totalCities > 0
-                  ? t('coverage.refreshCitiesButton')
-                  : t('coverage.scanCitiesButton')}
-            </Button>
+              <button
+                type="button"
+                id="progress-tab-cities"
+                role="tab"
+                aria-selected={activeTab === 'cities'}
+                onClick={() => setActiveTab('cities')}
+                className={`h-8 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                  activeTab === 'cities'
+                    ? 'bg-ink text-white shadow-xs'
+                    : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                {t('progress.citiesTab')} ({sortedCities.length})
+              </button>
+              <button
+                type="button"
+                id="progress-tab-recent"
+                role="tab"
+                aria-selected={activeTab === 'recent'}
+                onClick={() => setActiveTab('recent')}
+                className={`h-8 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                  activeTab === 'recent'
+                    ? 'bg-ink text-white shadow-xs'
+                    : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                {t('progress.recentTab')}
+              </button>
+            </div>
+
+            {sportCities.length === 0 && (
+              <Button
+                type="button"
+                id="analytics-scan-btn"
+                onClick={handleAnalyzeCities}
+                disabled={isScanning || activityCount === 0}
+                variant="primary"
+                size="md"
+                className="flex w-full justify-center text-xs md:text-sm"
+              >
+                {isScanning ? t('coverage.scanning') : t('coverage.scanCitiesButton')}
+              </Button>
+            )}
 
             {scanStatus && (
               <p
@@ -1245,78 +1257,199 @@ export const Analytics: React.FC = () => {
             )}
           </div>
 
-          {/* Filter Tabs + Country-Grouped City List */}
+          {/* Scrollable Cities / Recent Tab Panel */}
           <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 custom-scrollbar">
-            {sportCities.length > 0 && (
-              <div className="flex items-center justify-between gap-2">
-                <div className="inline-flex p-0.5 bg-surface-muted rounded-xl border border-border-subtle text-xs font-bold">
-                  <button
-                    type="button"
-                    onClick={() => setFilterMode('all')}
-                    className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
-                      filterMode === 'all'
-                        ? 'bg-surface text-ink shadow-xs'
-                        : 'text-ink-secondary hover:text-ink'
-                    }`}
+            {activeTab === 'cities' ? (
+              <div
+                role="tabpanel"
+                aria-labelledby="progress-tab-cities"
+                className="flex flex-col gap-3"
+              >
+                {/* Current City Spotlight Card */}
+                {currentCity && (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleFocusCity(currentCity)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleFocusCity(currentCity);
+                      }
+                    }}
+                    className="p-3.5 rounded-2xl bg-brand-soft/60 border border-brand/25 hover:border-brand/50 transition-colors cursor-pointer flex flex-col gap-2"
                   >
-                    {t('coverage.filterAll', { count: summary.totalCities })}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFilterMode('completed')}
-                    className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
-                      filterMode === 'completed'
-                        ? 'bg-surface text-brand shadow-xs'
-                        : 'text-ink-secondary hover:text-ink'
-                    }`}
-                  >
-                    {t('coverage.filterCompleted', { count: summary.completedCount })}
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setSortOrder((s) => (s === 'desc' ? 'asc' : 'desc'))}
-                  className="text-xs font-bold text-brand hover:underline cursor-pointer"
-                >
-                  {sortOrder === 'desc' ? t('coverage.sortHighest') : t('coverage.sortLowest')}
-                </button>
-              </div>
-            )}
-
-            {displayedCities.length > 0 ? (
-              <div className="flex flex-col gap-4">
-                {countryGroups.map((group) => (
-                  <div key={group.code} className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between px-1">
-                      <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-ink-secondary">
-                        <span>{group.flag}</span>
-                        <span>{group.label}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-brand">
+                        {t('progress.currentCity')}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openShareForCity(currentCity);
+                          }}
+                          aria-label={t('shareCard.title')}
+                          className="w-7 h-7 rounded-full bg-surface border border-border-subtle hover:bg-surface-muted text-brand flex items-center justify-center text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          ↗
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void navigate({ to: '/' });
+                          }}
+                          className="h-7 px-2.5 rounded-full bg-brand hover:bg-brand/90 text-white text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <span>{t('progress.planNearby')}</span>
+                        </button>
                       </div>
-                      <span className="text-[11px] font-bold text-ink-tertiary tabular-nums">
-                        {group.cities.length}
+                    </div>
+
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-base font-extrabold text-ink truncate">
+                        {currentCity.country && isValidCountryCode(currentCity.country)
+                          ? `${countryCodeToFlag(currentCity.country)} `
+                          : ''}
+                        {currentCity.divisionName}
+                      </span>
+                      <span className="text-base font-extrabold text-brand tabular-nums shrink-0">
+                        {getCityPct(currentCity).toFixed(1)}%
                       </span>
                     </div>
-                    <div className="flex flex-col gap-2">
-                      {group.cities.map((item) => renderCityCard(item))}
-                    </div>
-                  </div>
-                ))}
 
-                {ungroupedCities.length > 0 && (
-                  <div className="flex flex-col gap-2">
-                    {ungroupedCities.map((item) => renderCityCard(item))}
+                    <progress
+                      className="city-progress-bar"
+                      max={100}
+                      value={Math.min(100, getCityPct(currentCity))}
+                      aria-label={`${currentCity.divisionName}: ${getCityPct(currentCity).toFixed(1)}%`}
+                      style={
+                        {
+                          '--progress-bar-fill': completionColor(getCityPct(currentCity)),
+                        } as React.CSSProperties
+                      }
+                    />
+
+                    <span className="text-[11px] font-medium text-ink-secondary tabular-nums">
+                      {(currentCity.coveredMeters / 1000).toFixed(1)} /{' '}
+                      {(currentCity.totalMeters / 1000).toFixed(1)} km
+                    </span>
                   </div>
                 )}
+
+                {/* Horizontal Country Filter Chips + List-Scoped Sort Pill */}
+                {(countryGroups.length > 1 || sortedCities.length > 1) && (
+                  <div className="flex items-center gap-2">
+                    {countryGroups.length > 1 ? (
+                      <div className="flex-1 flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCountry(null)}
+                          className={`px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                            selectedCountry === null
+                              ? 'bg-brand text-white'
+                              : 'bg-surface-muted text-ink-secondary hover:text-ink'
+                          }`}
+                        >
+                          {t('activities.all')} ({sortedCities.length})
+                        </button>
+                        {countryGroups.map((g) => {
+                          const active = selectedCountry === g.code;
+                          return (
+                            <button
+                              key={g.code}
+                              type="button"
+                              onClick={() => handleSelectCountry(g.code)}
+                              className={`px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-brand text-white'
+                                  : 'bg-surface-muted text-ink-secondary hover:text-ink'
+                              }`}
+                            >
+                              {g.flag} {g.label} ({g.cities.length})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="flex-1" />
+                    )}
+
+                    {sortedCities.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={cycleSort}
+                        className="h-7 px-2.5 rounded-full bg-surface-muted hover:bg-border-subtle/70 text-ink-secondary text-xs font-semibold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
+                      >
+                        <span>⇅</span>
+                        <span>
+                          {sortMode === 'pct' ? '%' : sortMode === 'distance' ? 'km' : 'A–Z'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {sortedCities.length > 0 ? (
+                  <div className="flex flex-col gap-3">
+                    {visibleCountryGroups.map((group) => (
+                      <div key={group.code} className="flex flex-col gap-2">
+                        {countryGroups.length > 1 && !selectedCountry && (
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-ink-secondary px-1 pt-1">
+                            {group.flag} {group.label} · {group.cities.length}
+                          </div>
+                        )}
+                        <div className="flex flex-col gap-2">
+                          {group.cities.map((item) => renderCityCard(item))}
+                        </div>
+                      </div>
+                    ))}
+
+                    {ungroupedCities.length > 0 && (
+                      <div className="flex flex-col gap-2">
+                        {ungroupedCities.map((item) => renderCityCard(item))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-ink-secondary text-center py-6">
+                    {activityCount > 0 ? t('coverage.emptyHint') : t('coverage.noActivities')}
+                  </p>
+                )}
               </div>
-            ) : sportCities.length > 0 && filterMode === 'completed' ? (
-              <p className="text-xs text-ink-secondary text-center py-6">
-                {t('coverage.noCompletedCitiesYet', { pct: COMPLETED_THRESHOLD_PCT })}
-              </p>
             ) : (
-              <p className="text-xs text-ink-secondary text-center py-6">
-                {activityCount > 0 ? t('coverage.emptyHint') : t('coverage.noActivities')}
-              </p>
+              <div
+                role="tabpanel"
+                aria-labelledby="progress-tab-recent"
+                className="flex flex-col gap-2"
+              >
+                {recentActivities.length > 0 ? (
+                  recentActivities.map((act) => (
+                    <div
+                      key={act.id}
+                      className="p-3 rounded-2xl bg-surface border border-border-subtle flex flex-col gap-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-ink truncate">{act.name}</span>
+                        {act.distanceKm > 0 && (
+                          <span className="text-xs font-bold text-brand tabular-nums shrink-0">
+                            {act.distanceKm.toFixed(1)} km
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-ink-secondary">
+                        {formatActivityDate(act.importedAt, i18n.language)}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-xs text-ink-secondary text-center py-6">
+                    {t('progress.noRecentImpacts')}
+                  </p>
+                )}
+              </div>
             )}
           </div>
         </aside>
