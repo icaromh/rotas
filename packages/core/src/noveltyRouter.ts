@@ -280,49 +280,93 @@ export function solveOnNoveltyRoadGraph(
     throw new Error('No routable streets found between start and destination.');
   }
 
-  // Snap start and end to nearest connected graph nodes
-  let startNode = -1;
-  let endNode = -1;
-  let bestStartDist = Infinity;
-  let bestEndDist = Infinity;
+  // Collect top-K nearest candidate nodes for both start and destination so a nearby
+  // disconnected courtyard, bike-lane stub, or one-way source/sink never causes a false
+  // "No connected street path found" failure (especially in directed `bike` mode).
+  // Cap snap radius to 35% of straight-line distance (35m..120m) so start and destination
+  // never snap across a disconnected gap into each other's island.
+  const straightDistM = haversineMeters(start, end);
+  const MAX_SNAP_CANDIDATES = 16;
+  const MAX_SNAP_RADIUS_M = Math.min(120, Math.max(35, straightDistM * 0.35));
+
+  const startCandidates: Array<{ node: number; dist: number }> = [];
+  const endCandidates: Array<{ node: number; dist: number }> = [];
+  let closestStart: { node: number; dist: number } | null = null;
+  let closestEnd: { node: number; dist: number } | null = null;
+
+  const insertTopK = (
+    list: Array<{ node: number; dist: number }>,
+    item: { node: number; dist: number },
+  ) => {
+    if (list.length < MAX_SNAP_CANDIDATES) {
+      list.push(item);
+      list.sort((a, b) => a.dist - b.dist);
+    } else if (item.dist < list[list.length - 1].dist) {
+      list[list.length - 1] = item;
+      list.sort((a, b) => a.dist - b.dist);
+    }
+  };
 
   for (const nodeId of adj.keys()) {
     const pos = nodes.get(nodeId);
     if (!pos) continue;
     const ds = haversineMeters(start, pos);
-    if (ds < bestStartDist) {
-      bestStartDist = ds;
-      startNode = nodeId;
-    }
-    const de = haversineMeters(end, pos);
-    if (de < bestEndDist) {
-      bestEndDist = de;
-      endNode = nodeId;
-    }
+    if (!closestStart || ds < closestStart.dist) closestStart = { node: nodeId, dist: ds };
+    if (ds <= MAX_SNAP_RADIUS_M) insertTopK(startCandidates, { node: nodeId, dist: ds });
   }
 
-  if (startNode === -1 || endNode === -1) {
+  for (const [nodeId, pos] of nodes.entries()) {
+    const de = haversineMeters(end, pos);
+    if (!closestEnd || de < closestEnd.dist) closestEnd = { node: nodeId, dist: de };
+    if (de <= MAX_SNAP_RADIUS_M) insertTopK(endCandidates, { node: nodeId, dist: de });
+  }
+
+  if (startCandidates.length === 0 && closestStart) startCandidates.push(closestStart);
+  if (endCandidates.length === 0 && closestEnd) endCandidates.push(closestEnd);
+
+  if (startCandidates.length === 0 || endCandidates.length === 0) {
     throw new Error('Could not snap start or destination to the street network.');
   }
-  if (startNode === endNode) {
-    const pos = nodes.get(startNode)!;
+  if (startCandidates[0].node === endCandidates[0].node && startCandidates[0].dist < 40) {
+    const pos = nodes.get(startCandidates[0].node)!;
     return { path: [pos], distanceKm: 0, newDistanceKm: 0, repeatedDistanceKm: 0 };
   }
+
+  const endTargetDist = new Map<number, number>();
+  for (const c of endCandidates) endTargetDist.set(c.node, c.dist);
 
   const distMap = new Map<number, number>();
   const prevNode = new Map<number, number>();
   const prevEdge = new Map<number, DirectedEdge>();
   const heap = new MinHeap();
 
-  distMap.set(startNode, 0);
-  heap.push(startNode, 0);
+  // Seed multi-source Dijkstra with snap distance bias so closer valid nodes always win
+  const SNAP_WEIGHT = 3;
+  for (const c of startCandidates) {
+    const initCost = c.dist * SNAP_WEIGHT;
+    if (initCost < (distMap.get(c.node) ?? Infinity)) {
+      distMap.set(c.node, initCost);
+      heap.push(c.node, initCost);
+    }
+  }
 
   const effPenalty = Math.max(1, penaltyMultiplier);
+  let bestEndNode = -1;
+  let bestEndScore = Infinity;
 
   while (heap.size > 0) {
     const curr = heap.pop()!;
-    if (curr.node === endNode) break;
+    if (curr.dist >= bestEndScore) break;
     if (curr.dist > (distMap.get(curr.node) ?? Infinity)) continue;
+
+    const endSnapDist = endTargetDist.get(curr.node);
+    if (endSnapDist !== undefined && (prevNode.has(curr.node) || straightDistM <= 50)) {
+      const score = curr.dist + endSnapDist * SNAP_WEIGHT;
+      if (score < bestEndScore) {
+        bestEndScore = score;
+        bestEndNode = curr.node;
+      }
+    }
 
     const edges = adj.get(curr.node);
     if (!edges) continue;
@@ -339,9 +383,11 @@ export function solveOnNoveltyRoadGraph(
     }
   }
 
-  if (!prevNode.has(endNode)) {
+  if (bestEndNode === -1) {
     throw new Error('No connected street path found between start and destination.');
   }
+
+  const endNode = bestEndNode;
 
   const nodeChain: number[] = [];
   let totalMeters = 0;

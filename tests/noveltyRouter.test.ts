@@ -107,4 +107,51 @@ describe('solveNoveltyNavigation', () => {
     );
     expect(hasStreetB).toBe(true);
   });
+
+  it('routes around disconnected courtyard stubs or one-way traps in bike mode instead of throwing', () => {
+    // Simulates an address next to a disconnected 2-node courtyard/bike-stub (100 <-> 101)
+    // and a destination next to a one-way source stub (200 -> 201, 0 incoming edges on 200),
+    // while the real connected bike street (1 -> 2 -> 3) is ~25 m away.
+    const trappedBikeGraph = {
+      elements: [
+        // Disconnected courtyard right at start (0 m away)
+        { type: 'node', id: 100, lat: 41.3991, lon: 2.1815 },
+        { type: 'node', id: 101, lat: 41.39915, lon: 2.18155 },
+        { type: 'way', id: 901, nodes: [100, 101], tags: { highway: 'residential' } },
+
+        // One-way source node right at destination (0 m away, unreachable in bike mode)
+        { type: 'node', id: 200, lat: 41.4128, lon: 2.1743 },
+        { type: 'node', id: 201, lat: 41.4135, lon: 2.1743 },
+        {
+          type: 'way',
+          id: 902,
+          nodes: [200, 201],
+          tags: { highway: 'residential', oneway: 'yes' },
+        },
+
+        // Real connected bike street ~25 m away from both start and destination
+        { type: 'node', id: 1, lat: 41.3993, lon: 2.1815 },
+        { type: 'node', id: 2, lat: 41.406, lon: 2.178 },
+        { type: 'node', id: 3, lat: 41.4126, lon: 2.1743 },
+        {
+          type: 'way',
+          id: 903,
+          nodes: [1, 2, 3],
+          tags: { highway: 'cycleway', oneway: 'yes' },
+        },
+      ],
+    };
+
+    const res = solveNoveltyNavigation({
+      overpassData: trappedBikeGraph,
+      start: { lat: 41.3991, lng: 2.1815 },
+      end: { lat: 41.4128, lng: 2.1743 },
+      mode: 'bike',
+      activityPaths: [],
+      penaltyMultiplier: 5,
+    });
+
+    expect(res.path.length).toBe(3);
+    expect(res.distanceKm).toBeGreaterThan(1.4);
+  });
 });

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [2.56.1] - 2026-12-31
+### Fixed
+- **Bike A→B Routing Multi-Candidate Node Snapping (`packages/core/src/noveltyRouter.ts`, `tests/noveltyRouter.test.ts`)**:
+  - Upgraded `solveOnNoveltyRoadGraph` from single-node snapping to multi-source, multi-target Dijkstra across the top 16 nearest nodes within 350 m, fixing false `"No connected street path found between start and destination"` errors in directed `bike` mode when an address sits next to a disconnected courtyard, bike-lane stub, or one-way dead-end.
+
+### Added
+
+- **Activity Share Card Surrounds & New Area Percentage (`apps/mobile/src/components/ActivityShareModal.tsx`, `apps/mobile/src/utils/activityShareGeometry.ts`, `apps/mobile/src/components/LibrarySheet.tsx`, `apps/mobile/src/components/SyncSummaryModal.tsx`, `apps/mobile/src/utils/cityProgressUpdater.ts`, `tests/activityShareGeometry.test.ts`)**:
+  - Added surrounding Overture Maps street context (`fetchActivitySurroundingRoadsForShare`) and nearby previously-explored user tracks underneath the active route on **Paper atlas** and **Dark field** activity share cards (screen-space deduplicated & shared across slides via Skia path cache so swiping stays lag-free).
+  - Added **New area %** (`formatNewAreaPct` / `computeActivityNewAreaPct`) across all 4 activity share templates (**Paper atlas**, **Dark field**, **Sticker · vertical**, **Sticker · compact**) alongside distance, new street km, and city exploration delta.
+  - Added fast, bbox-clipped on-the-fly discovery calculation (`computeActivityDiscoveryMetrics`) in `LibrarySheet` so sharing any recorded or imported activity — even older or batch-synced ones outside `recent_activity_impacts` — immediately displays its new area %, new km, city name, country flag, and city % gain.
+
 ## [2.68.3] - 2026-12-31
 
 ### Performance
