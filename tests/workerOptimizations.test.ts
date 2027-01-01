@@ -233,10 +233,24 @@ describe('worker/activities D1 read/write optimizations', () => {
       [16.38, 48.21],
     ]);
 
-    const { db } = makeMockDb({
+    const { db, queries } = makeMockDb({
       onAll: () => [
-        { id: 'a1', name: 'Poly', sport: 'run', started_at: null, coordinates_json: polyRow },
-        { id: 'a2', name: 'Legacy', sport: 'bike', started_at: null, coordinates_json: legacyRow },
+        {
+          id: 'a2',
+          name: 'Legacy Older',
+          sport: 'bike',
+          started_at: '2026-12-29T08:00:00Z',
+          created_at: '2026-12-29 08:00:00',
+          coordinates_json: legacyRow,
+        },
+        {
+          id: 'a1',
+          name: 'Poly Newer',
+          sport: 'run',
+          started_at: '2026-12-30T08:00:00Z',
+          created_at: '2026-12-30 08:00:00',
+          coordinates_json: polyRow,
+        },
       ],
     });
 
@@ -254,10 +268,17 @@ describe('worker/activities D1 read/write optimizations', () => {
       activities: Array<{ id: string; coordinates: number[][] }>;
     };
     expect(data.activities).toHaveLength(2);
+    // Sorted newest-first in JS without forcing a SQL ORDER BY full-user index scan
+    expect(data.activities[0].id).toBe('a1');
     expect(data.activities[0].coordinates).toHaveLength(2);
+    expect(data.activities[1].id).toBe('a2');
     expect(data.activities[1].coordinates).toEqual([
       [16.37, 48.2],
       [16.38, 48.21],
     ]);
+
+    const batchQuery = queries.find((q) => q.sql.includes('id IN ('));
+    expect(batchQuery).toBeDefined();
+    expect(batchQuery?.sql).not.toMatch(/ORDER BY/i);
   });
 });

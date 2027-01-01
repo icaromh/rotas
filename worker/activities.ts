@@ -94,12 +94,14 @@ export async function handleActivitiesRequest(
       return Response.json({ activities: [] });
     }
     const placeholders = cleanIds.map(() => '?').join(',');
+    // Intentionally omit SQL ORDER BY so SQLite uses PRIMARY KEY (user_id, id) point lookups
+    // instead of scanning the entire user's idx_activities_user_started index on every batch.
+    // We sort the <=50 returned rows in JS below.
     const { results } = await db
       .prepare(
-        `SELECT id, name, sport, started_at, coordinates_json
+        `SELECT id, name, sport, started_at, created_at, coordinates_json
          FROM activities
-         WHERE user_id = ? AND id IN (${placeholders})
-         ORDER BY started_at DESC, created_at DESC`,
+         WHERE user_id = ? AND id IN (${placeholders})`,
       )
       .bind(user.id, ...cleanIds)
       .all<{
@@ -107,10 +109,20 @@ export async function handleActivitiesRequest(
         name: string;
         sport: string;
         started_at: string | null;
+        created_at: string | null;
         coordinates_json: string;
       }>();
 
-    return Response.json({ activities: parseActivityRows(results || []) });
+    const sortedRows = [...(results || [])].sort((a, b) => {
+      const sa = a.started_at ?? '';
+      const sb = b.started_at ?? '';
+      if (sa !== sb) return sb.localeCompare(sa);
+      const ca = a.created_at ?? '';
+      const cb = b.created_at ?? '';
+      return cb.localeCompare(ca);
+    });
+
+    return Response.json({ activities: parseActivityRows(sortedRows) });
   }
 
   if (request.method === 'GET') {
