@@ -53,7 +53,22 @@ describe('coverageMatcher', () => {
     expect(completed).toBe(false);
   });
 
-  it('ignores GPS pause/teleport jumps longer than 150m', () => {
+  it('preserves simplified straight-avenue Strava summary_polyline segments (160-350m) without leaving gaps', () => {
+    // Reproduces Passeig de Maragall gap where Strava summary_polyline simplified a straight
+    // stretch into a ~205m segment between two vertices.
+    const grid = buildActivitySegmentGrid([
+      [
+        [41.4241, 2.17727],
+        [41.42259, 2.17867], // ~205m straight avenue segment
+      ],
+    ]);
+
+    expect(grid.segmentCount).toBe(1);
+    const completed = isSegmentCompleted(41.42394, 2.17748, 41.42293, 2.17842, grid, 24);
+    expect(completed).toBe(true);
+  });
+
+  it('ignores GPS pause/teleport jumps longer than 450m', () => {
     const grid = buildActivitySegmentGrid([
       [
         [41.387, 2.168],

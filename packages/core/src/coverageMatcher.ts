@@ -22,7 +22,9 @@ export interface ActivitySegmentGrid {
 
 const DEFAULT_CELL_DEG = 0.0003; // ~33m in latitude (ensures 3x3 cell search covers 24m boulevard tolerance)
 const METERS_PER_DEG_LAT = 111_320;
-const MAX_ACTIVITY_SEGMENT_METERS = 150; // Ignore GPS pauses / metro jumps / teleport lines
+// Allow simplified Strava summary_polyline segments along straight avenues (typically 160-350m)
+// while still rejecting genuine metro / GPS teleport jumps (>450m).
+const MAX_ACTIVITY_SEGMENT_METERS = 450;
 
 /**
  * Computes undirected line axis angle in [0, 180) degrees using local equirectangular coords.
@@ -86,8 +88,8 @@ export function pointToSegmentMeters(
 
 /**
  * Indexes `[lat, lng][]` activity polylines into a uniform spatial grid for O(1) lookup.
- * Skips GPS jump/pause segments longer than 150m so straight teleport lines don't falsely
- * mark streets as completed.
+ * Skips GPS jump/pause segments longer than 450m so straight teleport lines don't falsely
+ * mark streets as completed, while preserving simplified Strava summary_polyline straight avenues.
  */
 export function buildActivitySegmentGrid(
   polylines: [number, number][][],
