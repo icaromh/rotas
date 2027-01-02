@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import type { BboxTuple, LocalActivity } from '@rotas/core';
-import { API_BASE } from './config';
+import { fetchWithApiFallback } from './config';
 import {
   loadAllPrefs,
   loadLocalActivities,
@@ -65,7 +65,7 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  return fetch(`${API_BASE}${path}`, { ...init, headers });
+  return fetchWithApiFallback(path, { ...init, headers });
 }
 
 export async function fetchCurrentUser(): Promise<AuthUser | null> {
@@ -428,7 +428,7 @@ export interface StravaStatus {
 export async function fetchStravaStatus(): Promise<StravaStatus> {
   const res = await apiFetch('/api/strava/status');
   if (!res.ok) {
-    return { configured: false, connected: false, athleteId: null, connectedAt: null };
+    throw new Error(`Strava status check failed (HTTP ${res.status})`);
   }
   const data = (await res.json()) as Partial<StravaStatus>;
   return {

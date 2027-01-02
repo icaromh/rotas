@@ -8,7 +8,7 @@ import {
   type LocalActivity,
   type PolygonGeometry,
 } from '@rotas/core';
-import { API_BASE } from '../api/config';
+import { fetchWithApiFallback } from '../api/config';
 import { getAuthToken, saveCloudCoverage } from '../api/client';
 import {
   loadAllPrefs,
@@ -236,7 +236,7 @@ async function fetchFallbackCitiesForActivity(
   ];
 
   try {
-    const res = await fetch(`${API_BASE}/api/neighborhoods`, {
+    const res = await fetchWithApiFallback('/api/neighborhoods', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bbox, mode: 'cities' }),
@@ -307,7 +307,7 @@ async function fetchRoadChunk(
   mode: 'bike' | 'walk',
 ): Promise<{ elements?: any[] } | null> {
   try {
-    const res = await fetch(`${API_BASE}/api/roads`, {
+    const res = await fetchWithApiFallback('/api/roads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bbox: chunk, mode, safety: 'any' }),

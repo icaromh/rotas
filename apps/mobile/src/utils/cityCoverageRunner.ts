@@ -7,7 +7,7 @@ import {
   splitBboxIntoRoadChunks,
   type LocalActivity,
 } from '@rotas/core';
-import { API_BASE } from '../api/config';
+import { fetchWithApiFallback } from '../api/config';
 import { saveCloudCoverage } from '../api/client';
 import {
   saveCachedCities,
@@ -100,7 +100,7 @@ async function fetchOvertureCityPolygons(bbox: [number, number, number, number])
   }>
 > {
   try {
-    const res = await fetch(`${API_BASE}/api/neighborhoods`, {
+    const res = await fetchWithApiFallback('/api/neighborhoods', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bbox, mode: 'cities' }),
@@ -190,7 +190,7 @@ async function computeCityCoverageChunked(
     const chunk = slicedChunks[i];
     let res: Response | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
-      res = await fetch(`${API_BASE}/api/roads`, {
+      res = await fetchWithApiFallback('/api/roads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

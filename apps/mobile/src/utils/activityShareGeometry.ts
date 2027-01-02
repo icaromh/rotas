@@ -8,7 +8,7 @@ import {
   type LocalActivity,
   type PolygonGeometry,
 } from '@rotas/core';
-import { API_BASE } from '../api/config';
+import { fetchWithApiFallback } from '../api/config';
 
 export type ShareCardTheme = 'paper' | 'dark' | 'sticker-stack' | 'sticker-compact' | 'sticker';
 
@@ -361,7 +361,7 @@ export async function fetchActivitySurroundingRoadsForShare(
     const batch = chunks.slice(i, i + 4);
     const responses = await Promise.all(
       batch.map((chunk) =>
-        fetch(`${API_BASE}/api/roads`, {
+        fetchWithApiFallback('/api/roads', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ bbox: chunk, mode: 'walk', safety: 'any' }),

@@ -6,7 +6,7 @@ import {
   type NoveltyRoadGraph,
 } from '@rotas/core';
 import { getAuthToken } from '../api/client';
-import { API_BASE } from '../api/config';
+import { fetchWithApiFallback } from '../api/config';
 import { useMobileStore } from '../store/useMobileStore';
 
 export interface LatLngPoint {
@@ -106,7 +106,7 @@ async function fetchLocalRoadsForBbox(
   signal?: AbortSignal,
 ): Promise<{ elements?: any[] } | null> {
   try {
-    const res = await fetch(`${API_BASE}/api/roads`, {
+    const res = await fetchWithApiFallback('/api/roads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Rotas-Client': 'mobile' },
       body: JSON.stringify({ bbox, mode, safety, includeFootways }),
@@ -323,7 +323,7 @@ async function requestBackendPlan(
   const timer = setTimeout(() => controller.abort(), 35_000);
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/api/plan`, {
+    res = await fetchWithApiFallback('/api/plan', {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),

@@ -115,6 +115,7 @@ export default function SettingsScreen() {
   const lastCloudSyncAt = useMobileStore((s) => s.lastCloudSyncAt);
   const setLastCloudSyncAt = useMobileStore((s) => s.setLastCloudSyncAt);
   const stravaBackfill = useMobileStore((s) => s.stravaBackfill);
+  const stravaBackfilledAthleteId = useMobileStore((s) => s.stravaBackfilledAthleteId);
   const setStravaBackfilledAthleteId = useMobileStore((s) => s.setStravaBackfilledAthleteId);
   const clearRecentSearches = useMobileStore((s) => s.clearRecentSearches);
   const setCurrentCityBoundary = useMobileStore((s) => s.setCurrentCityBoundary);
@@ -471,19 +472,23 @@ export default function SettingsScreen() {
                   )}
                 </Pressable>
               </View>
-              {stravaStatus?.configured ? (
+              {stravaStatus?.configured !== false ? (
                 <>
                   <View style={styles.divider} />
                   <View style={styles.switchRow}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.fieldLabel}>{t('mobile.stravaTitle')}</Text>
                       <Text style={styles.helpText}>
-                        {stravaStatus.connected
+                        {(
+                          stravaStatus ? stravaStatus.connected : Boolean(stravaBackfilledAthleteId)
+                        )
                           ? t('mobile.stravaConnectedSub')
                           : t('mobile.stravaDisconnectedSub')}
                       </Text>
                     </View>
-                    {stravaStatus.connected ? (
+                    {(
+                      stravaStatus ? stravaStatus.connected : Boolean(stravaBackfilledAthleteId)
+                    ) ? (
                       <Pressable
                         onPress={handleDisconnectStrava}
                         disabled={stravaBusy}
@@ -509,7 +514,8 @@ export default function SettingsScreen() {
                       </Pressable>
                     )}
                   </View>
-                  {stravaStatus.connected && stravaBackfill.running ? (
+                  {(stravaStatus?.connected ?? Boolean(stravaBackfilledAthleteId)) &&
+                  stravaBackfill.running ? (
                     <View style={styles.backfillCard}>
                       <View style={styles.switchRow}>
                         <View style={styles.loadingRow}>
@@ -535,7 +541,8 @@ export default function SettingsScreen() {
                         })}
                       </Text>
                     </View>
-                  ) : stravaStatus.connected && stravaBackfill.error ? (
+                  ) : (stravaStatus?.connected ?? Boolean(stravaBackfilledAthleteId)) &&
+                    stravaBackfill.error ? (
                     <Text style={styles.dangerText}>{stravaBackfill.error}</Text>
                   ) : null}
                 </>

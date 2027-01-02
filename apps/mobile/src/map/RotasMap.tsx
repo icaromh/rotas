@@ -27,7 +27,7 @@ const MAP_SPRITE_IMAGES = {
   'nav-arrow': require('../../assets/map/nav-arrow.png'),
 };
 import { CLASSIC_VECTOR_STYLE, pointInGeometry, type LocalActivity } from '@rotas/core';
-import { API_BASE } from '../api/config';
+import { fetchWithApiFallback } from '../api/config';
 import { loadCachedCities } from '../storage/db';
 import {
   ensureTileServerHealthy,
@@ -748,7 +748,7 @@ export const RotasMap = forwardRef<RotasMapRef, Props>(
 
           // 2. Fallback to edge-cached Overture city polygons (~120ms)
           const pad = 0.02;
-          const res = await fetch(`${API_BASE}/api/neighborhoods`, {
+          const res = await fetchWithApiFallback('/api/neighborhoods', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

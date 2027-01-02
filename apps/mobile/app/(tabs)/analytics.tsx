@@ -38,7 +38,7 @@ import {
   fetchCloudGamificationState,
   saveCloudCoverage,
 } from '../../src/api/client';
-import { API_BASE } from '../../src/api/config';
+import { fetchWithApiFallback } from '../../src/api/config';
 import { useMobileStore } from '../../src/store/useMobileStore';
 import { computeProgressStats } from '../../src/utils/achievements';
 import {
@@ -214,7 +214,7 @@ async function fetchOvertureCityPolygons(bbox: [number, number, number, number])
   }>
 > {
   try {
-    const res = await fetch(`${API_BASE}/api/neighborhoods`, {
+    const res = await fetchWithApiFallback('/api/neighborhoods', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bbox, mode: 'cities' }),
@@ -333,7 +333,7 @@ async function computeCityCoverageChunked(
   const slicedChunks = chunks.slice(0, 16);
   for (let i = 0; i < slicedChunks.length; i++) {
     const chunk = slicedChunks[i];
-    const res = await fetch(`${API_BASE}/api/roads`, {
+    const res = await fetchWithApiFallback('/api/roads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

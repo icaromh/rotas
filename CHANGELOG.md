@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Fixed
+- **Automatic Mobile API Failover & Resilient Strava Settings (`apps/mobile/src/api/config.ts`, `apps/mobile/src/api/client.ts`, `apps/mobile/app/(tabs)/settings.tsx`, `tests/apiFallback.test.ts`)**:
+  - Added `fetchWithApiFallback()` across all mobile API callers (`/api/auth/*`, `/api/strava/*`, `/api/activities*`, `/api/roads`, `/api/plan`, `/api/neighborhoods`) so when `https://www.rotas.cc` times out (e.g. during regional ISP Cloudflare IP blocks in Spain), requests automatically fail over within 4.5s to `https://rotas.icaromh.com` and stay on the healthy origin for 10 minutes.
+  - Prevented the Strava connection row in Settings from silently disappearing when `/api/strava/status` fails or times out; it now stays visible using the last known connection state and only hides if the server explicitly reports `configured: false`.
+- **Straight-Avenue Coverage Gaps on Simplified Strava Polylines (`packages/core/src/coverageMatcher.ts`, `tests/coverageMatcher.test.ts`)**:
+  - Raised `MAX_ACTIVITY_SEGMENT_METERS` from `150 m` to `450 m` in `buildActivitySegmentGrid()` so simplified Strava `summary_polyline` straight-avenue segments (typically `160–350 m`, e.g. Passeig de Maragall) are matched cleanly without gaps on both Web and Mobile Progress maps, while still rejecting genuine metro/GPS teleport jumps (`> 450 m`).
+
+### Performance
+- **D1 Batch Lookup Primary-Key Optimization & Redundant Index Cleanup (`worker/activities.ts`, `migrations/0009_drop_redundant_activities_user_idx.sql`, `tests/workerOptimizations.test.ts`)**:
+  - Removed SQL `ORDER BY` from `POST /api/activities/batch` and sorted the ≤50 returned rows in JS instead, switching SQLite from a full-user `idx_activities_user_started` index scan (~2,533 rows per batch) to direct `PRIMARY KEY (user_id, id)` point lookups (**~64× fewer D1 rows read** during full syncs).
+  - Dropped the now-redundant single-column `idx_activities_user_id` index (`0009_drop_redundant_activities_user_idx.sql`) to reduce D1 write amplification on every activity insert/update.
+
+### Added
+- **Public Blog Share Cards, Weekly Cron & Settings Showcase (`worker/publicShareCard.ts`, `worker/index.ts`, `wrangler.jsonc`, `migrations/0008_public_share_cards.sql`, `src/api/shareCard.ts`, `src/components/BlogShareCardsSection.tsx`, `src/pages/Settings.tsx`, `tests/publicShareCard.test.ts`)**:
+  - Added opt-in public SVG share card endpoints (`GET /api/public/share/:token/city.svg`, `GET /api/public/share/:token/weekly.svg`, and `GET /api/public/share/:token/data.json`) gated by 256-bit CSPRNG capability tokens hashed with SHA-256 at rest.
+  - Supported query-selectable themes (`?theme=paper`, `?theme=dark`, and `?theme=auto` with `prefers-color-scheme: dark`) for seamless light/dark blog embedding.
+  - Added authenticated management endpoints (`GET/POST/DELETE /api/share-card/config`, `POST /api/share-card/refresh`) and a weekly Cloudflare Worker Cron Trigger (`0 6 * * 1`) that precomputes compact SVG track snapshots in D1 so public blog requests consume near-zero Worker CPU.
+  - Added a **Public blog share cards** section to Web Settings (`BlogShareCardsSection`) showcasing live Paper/Dark/Auto SVG previews of both cards with one-click copy buttons for `<picture>` dark-mode HTML snippets, city/display-name editing, manual refresh, token rotation, and revocation (localized in `en-US`, `pt-BR`, and `es-ES`).
+
 ## [2.69.0] - 2026-12-31
 ### Fixed
 - **Bike A→B Routing Multi-Candidate Node Snapping (`packages/core/src/noveltyRouter.ts`, `tests/noveltyRouter.test.ts`)**:

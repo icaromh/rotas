@@ -4,7 +4,7 @@ import {
   type LocalActivity,
   type PolygonGeometry,
 } from '@rotas/core';
-import { API_BASE } from '../api/config';
+import { fetchWithApiFallback } from '../api/config';
 
 export interface CityShareGeometryInput {
   geometry?: { type: string; coordinates: any } | null;
@@ -268,7 +268,7 @@ export async function fetchCityStreetGridForShare(
     const batch = chunks.slice(i, i + 4);
     const responses = await Promise.all(
       batch.map((chunk) =>
-        fetch(`${API_BASE}/api/roads`, {
+        fetchWithApiFallback('/api/roads', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ bbox: chunk, mode: 'walk', safety: 'any' }),
